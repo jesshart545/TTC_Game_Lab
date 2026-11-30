@@ -223,7 +223,46 @@ export default function ProjectWorkspace() {
   }
   function fixChecklistIssue(issue: BuildIssue) {
     if (issue.kind === "asset") { setSelectedAssetKey(issue.targetId); openSavedWorkshop(1); return; }
+    // A tool whose CONTENT is unfinished (choose its question pool, add
+    // its entries, pick its card list) is customized in Imagine and
+    // Create, where its settings and the library live — the checklist
+    // sends the creator there, to that tool's own folder (Jessica,
+    // 2026-11-29: the row said "Fix in Set the Stage" for work Set the
+    // Stage cannot do). Wiring problems (connect a button, add to the
+    // overlay) and control problems stay with Set the Stage, whose
+    // Build Space holds the dashboard those fixes act on.
+    if (issue.kind === "tool" && issue.fix === "customize") { openWorkshopToolForFix(issue.targetId); return; }
     requestBuildFix(issue.kind, issue.targetId);
+  }
+  // Land on one tool's customize folder in Imagine and Create: open the
+  // Assets & tools section, unfold the tools folder and the tool's own
+  // folder, and flash the shared fix highlight on it.
+  function openWorkshopToolForFix(toolId: string) {
+    if (workflowStep !== 0 || workshopStep !== 1) chooseWorkflowStep(0, 1);
+    requestAnimationFrame(() => {
+      const area = document.getElementById("workshop-tools");
+      const outer = area?.querySelector<HTMLButtonElement>('[data-folder-title] > button');
+      if (outer?.getAttribute("aria-expanded") === "false") outer.click();
+      requestAnimationFrame(() => {
+        const folder = document.getElementById(`workshop-tool-${toolId}`);
+        if (!folder) { area?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+        const toggle = folder.querySelector<HTMLButtonElement>('[data-folder-title] > button');
+        if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+        requestAnimationFrame(() => {
+          folder.scrollIntoView({ behavior: "smooth", block: "center" });
+          folder.classList.add("fix-highlight");
+          window.setTimeout(() => folder.classList.remove("fix-highlight"), 1900);
+        });
+      });
+    });
+  }
+  // The publish checklist's no-background row: a background is made or
+  // chosen in Imagine and Create — background-first with Jewel, from
+  // the library that lives there — never in Set the Stage, which holds
+  // no library. (Set the Stage's own background PLACEMENT step keeps
+  // its separate entry, requestBuildEntry("background"), untouched.)
+  function fixMissingBackground() {
+    openJewelForGeneration();
   }
   function finishBuildEntry(request: number) {
     setBuildEntryRequest(current => current?.request === request ? null : current);
@@ -2533,8 +2572,8 @@ export default function ProjectWorkspace() {
           return <ul className="publish-checklist">
             <li><span aria-hidden="true">{titleOk ? "✓" : "!"}</span><span>{titleOk ? `Title is set: "${project.name}".` : "Your project still has a placeholder title — give it its real name so viewers and your library show it."}</span>{!titleOk && <button type="button" className="outline-btn" onClick={openGamePlanEntry}>Fix in Imagine and Create</button>}</li>
             {review.dashboardRow && <li><span aria-hidden="true">{buttonsOk ? "✓" : "!"}</span><span>{buttonsOk ? `${project.controls.length} dashboard button${project.controls.length === 1 ? "" : "s"} ready for the host.` : "No dashboard buttons yet — the host will have nothing to press during the show."}</span>{!buttonsOk && <button type="button" className="outline-btn" onClick={() => requestBuildEntry("add", true)}>Fix in Set the Stage</button>}</li>}
-            {issues.map(issue => <li key={issue.id}><span aria-hidden="true">!</span><span>{issue.message}</span><button type="button" className="outline-btn" onClick={() => fixChecklistIssue(issue)}>{issue.kind === "asset" ? "Fix in Imagine and Create" : "Fix in Set the Stage"}</button></li>)}
-            {!hasBackground && <li><span aria-hidden="true">–</span><span>No background set — the overlay starts as a plain dark screen. Fine if that is the look you want.</span><button type="button" className="outline-btn" onClick={() => requestBuildEntry("background", true)}>Fix in Set the Stage</button></li>}
+            {issues.map(issue => <li key={issue.id}><span aria-hidden="true">!</span><span>{issue.message}</span><button type="button" className="outline-btn" onClick={() => fixChecklistIssue(issue)}>{issue.kind === "asset" || (issue.kind === "tool" && issue.fix === "customize") ? "Fix in Imagine and Create" : "Fix in Set the Stage"}</button></li>)}
+            {!hasBackground && <li><span aria-hidden="true">–</span><span>No background set — the overlay starts as a plain dark screen. Fine if that is the look you want.</span><button type="button" className="outline-btn" onClick={fixMissingBackground}>Fix in Imagine and Create</button></li>}
             {review.checksOut && <li><span aria-hidden="true">✓</span><span>Everything checks out — you are ready to publish.</span></li>}
           </ul>;
         })()}

@@ -8,7 +8,7 @@ import { timerControlRequest } from "../../../lib/timer-controls";
 import { coinCycleRequest } from "../../../lib/coin-cycle";
 import { creatableTools, applyBuildChanges } from "../../../lib/build-edits";
 import { groundedResearchCards } from "../../../lib/research-cards";
-import { validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets } from "../../../lib/ai-edit-validation";
+import { validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateButtonCoverageClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets } from "../../../lib/ai-edit-validation";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
@@ -482,10 +482,16 @@ Attaching media to the case: media already saved in this project attaches by set
       }
       if (Array.isArray(parsed.changes.gameTools) && parsed.changes.gameTools.some((tool: any) => !body.project?.gameTools?.some((existing: any) => existing.id === tool.id))) throw new Error("New tools must use the tool action");
       if (body.searchEvidence) parsed.changes = groundedResearchCards(parsed.changes, body.searchEvidence, body.project?.gameTools || [], String(body.request || ""));
+      // The project this response leaves behind: the saved draft when the
+      // response carries no changes, the applied result when it does.
+      // Jewel's coverage claims are judged against it, never against the
+      // draft she started from.
+      let resultingProject: any = body.project;
       if (Object.keys(parsed.changes).length && Array.isArray(body.project?.assets) && Array.isArray(body.project?.controls) && Array.isArray(body.project?.gameTools)) {
         // Client context omits media URLs; saved storage keys still identify connectable assets.
         const validationProject = { ...body.project, assets: body.project.assets.map((asset: any) => ({ ...asset, url: asset.url || (asset.storageKey ? "saved-asset:" + asset.storageKey : undefined) })) };
         const checked = applyBuildChanges(validationProject, parsed.changes, { createArea: body.workspaceStage !== "build" });
+        resultingProject = checked.project;
         validateSequenceBehavior(validationProject, checked.project, parsed.changes);
         if (checked.warnings.length) throw new Error(checked.warnings.join(" "));
         if (!checked.applied) throw new Error("No requested edit could be applied. Use the exact saved item IDs and the documented changes fields, or ask for the missing information.");
@@ -517,6 +523,10 @@ Attaching media to the case: media already saved in this project attaches by set
           : `Some parts of your request aren't built yet: ${names}. Everything else above is saved — ask me and I'll build them next.`;
         reply = reply ? `${reply}\n\n${note}` : note;
       }
+      // Button coverage truth: a blanket claim that every tool has its
+      // dashboard button is refused while the resulting project still
+      // has an in-game tool without one (the correction names them).
+      validateButtonCoverageClaim({ ...parsed, reply }, resultingProject);
       const outcome = action ? "action" : Object.keys(parsed.changes).length ? "edit" : parsed.needsClarification === true ? "clarification" : parsed.outcome === "unsupported" ? "unsupported" : "answer";
       // Navigation directive: validated against the progress model and the
       // project itself, so Jewel can only ever direct the creator to a

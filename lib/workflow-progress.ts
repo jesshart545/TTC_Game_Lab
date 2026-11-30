@@ -1,6 +1,7 @@
 import { assetPlaced } from "./asset-filing";
 import { backgroundAssets, promptPresent } from "./backdrop-text";
 import { buildReadiness } from "./build-readiness";
+import { unlinkedInGameTools } from "./tool-linkage";
 import { listCards, savedListEntries } from "./card-lists";
 import { questionPool } from "./question-cards";
 import { quizQuestionsOf } from "./quiz";
@@ -105,7 +106,12 @@ function placedComplete(project: Project): boolean {
 
 function buttonsComplete(project: Project): boolean {
   const controls = project.controls || [];
-  return controls.length > 0 && controls.every(control => Boolean(control.action) && control.action !== "unassigned");
+  if (!controls.length || !controls.every(control => Boolean(control.action) && control.action !== "unassigned")) return false;
+  // Coverage runs the other way too (Jessica, 2026-11-29): every tool
+  // that is part of the game must have a dashboard button the host can
+  // press. Counting only the buttons that exist let this step check off
+  // — and Jewel announce it — while in-game tools had no button at all.
+  return unlinkedInGameTools(project).length === 0;
 }
 
 function readinessComplete(project: Project): boolean {
@@ -241,7 +247,7 @@ const STAGE_STEPS: { id: WorkflowStageId; label: string; steps: (project: Projec
     id: "stage", label: "Set the Stage", steps: () => [
       { id: "background", label: "Set your background", checkLine: "your opening scene is set — the backdrop is on the overlay.", evaluate: backgroundComplete },
       { id: "placed", label: "Place your pieces", checkLine: "your pieces are placed on the stage, each one added by your own choice.", evaluate: placedComplete },
-      { id: "buttons", label: "Decide what each button does", checkLine: "every button on your dashboard has a decided job.", evaluate: buttonsComplete },
+      { id: "buttons", label: "Decide what each button does", checkLine: "every tool in your game has its dashboard button, and every button has a decided job.", evaluate: buttonsComplete },
       { id: "rehearsed", label: "Rehearse your show", checkLine: "you rehearsed your show with the draft dashboard.", evaluate: (project: Project) => project.workflowProgress?.rehearsed === true },
       { id: "readiness", label: "Check you're ready to publish", checkLine: "no connection issues remain — you're ready to publish.", evaluate: readinessComplete },
     ],

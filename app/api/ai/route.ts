@@ -12,7 +12,7 @@ import {groundedResearchCards} from "../../../lib/research-cards";
 import { checkedBoardRegenerateAction, checkedGenerationAction, checkedTriviaAction } from "../../../lib/jewel-generation";
 import { checkedCharacterAttach } from "../../../lib/characters";
 import { GENERATOR_VOICES } from "../../../lib/generator-voices";
-import {validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets} from "../../../lib/ai-edit-validation";
+import {validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateButtonCoverageClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets} from "../../../lib/ai-edit-validation";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
@@ -219,10 +219,16 @@ export async function POST(request: Request) {
       if (raw && !action) throw new Error(`The action ${String(raw.type||'unknown')} is not supported in that format. Edit an existing pool using changes.gameTools with its saved ID; create a new pool using changes.newTools; return action null for these saved edits.`);
       if (Array.isArray(parsed.changes.gameTools) && parsed.changes.gameTools.some((tool:any)=>!body.project?.gameTools?.some((existing:any)=>existing.id===tool.id))) throw new Error("New tools must use the tool action");
       if(body.searchEvidence)parsed.changes=groundedResearchCards(parsed.changes,body.searchEvidence,body.project?.gameTools||[],String(body.request||''));
+      // The project this response leaves behind: the saved draft when the
+      // response carries no changes, the applied result when it does.
+      // Jewel's coverage claims are judged against it, never against the
+      // draft she started from.
+      let resultingProject:any=body.project;
       if(Object.keys(parsed.changes).length&&Array.isArray(body.project?.assets)&&Array.isArray(body.project?.controls)&&Array.isArray(body.project?.gameTools)){
         // Client context omits media URLs; saved storage keys still identify connectable assets.
         const validationProject={...body.project,assets:body.project.assets.map((asset:any)=>({...asset,url:asset.url||(asset.storageKey?'saved-asset:'+asset.storageKey:undefined)}))};
         const checked=applyBuildChanges(validationProject,parsed.changes,{createArea:body.workspaceStage!=="build"});
+        resultingProject=checked.project;
         validateSequenceBehavior(validationProject, checked.project, parsed.changes);
         if(checked.warnings.length)throw new Error(checked.warnings.join(' '));
         if(!checked.applied)throw new Error('No requested edit could be applied. Use the exact saved item IDs and the documented changes fields, or ask for the missing information.');
@@ -238,6 +244,10 @@ export async function POST(request: Request) {
         else if (parsed.needsClarification === true) throw new Error("Ask the actual missing user-facing task question, without JSON or internal repair details.");
       }
       if (!reply && !action && !Object.keys(parsed.changes).length) throw new Error("Return the requested pool edit and a nonempty reply; the previous response contained neither.");
+      // Button coverage truth: a blanket claim that every tool has its
+      // dashboard button is refused while the resulting project still
+      // has an in-game tool without one (the correction names them).
+      validateButtonCoverageClaim({ ...parsed, reply }, resultingProject);
       const outcome = action ? "action" : Object.keys(parsed.changes).length ? "edit" : parsed.needsClarification === true ? "clarification" : parsed.outcome === "unsupported" ? "unsupported" : "answer";
       return NextResponse.json({ configured: true, outcome, action, reply, needsClarification: parsed.needsClarification === true, changes: parsed.changes, manualSteps: Array.isArray(parsed.manualSteps) ? parsed.manualSteps.filter((x: unknown) => typeof x === "string").slice(0, 6) : [] });
     } catch(validationError) {

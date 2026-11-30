@@ -13,6 +13,7 @@ type Props = {
   expandKey?: string;
   bulkAction?: FolderBulkAction;
   keepMounted?: boolean;
+  sectionId?: string;
 };
 
 export function rememberFolderState(storageKey: string, open: boolean) {
@@ -21,7 +22,7 @@ export function rememberFolderState(storageKey: string, open: boolean) {
 
 export default function CollapsibleFolder({
   title, count, description, children, storageKey, defaultOpen = false,
-  expandKey = "", bulkAction, keepMounted = false,
+  expandKey = "", bulkAction, keepMounted = false, sectionId,
 }: Props) {
   const id = useId();
   const [open, setOpen] = useState(defaultOpen || Boolean(expandKey));
@@ -48,7 +49,7 @@ export default function CollapsibleFolder({
   }, [storageKey, defaultOpen, expandKey]);
 
   return (
-    <section className={`asset-folder${open ? " is-open" : ""}`} data-folder-title={title}>
+    <section id={sectionId} className={`asset-folder${open ? " is-open" : ""}`} data-folder-title={title}>
       <button
         type="button" className="asset-folder-toggle" id={`${id}-heading`}
         aria-expanded={open} aria-controls={`${id}-contents`}

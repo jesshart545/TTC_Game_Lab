@@ -12,6 +12,7 @@ import type { Project } from './project';
 import { controlConnectionError } from './control-connections';
 import { questionPool } from './question-cards';
 import { timerAction } from './timer-controls';
+import { toolLinkedToDashboard } from './tool-linkage';
 export type BuildIssue = { id: string; message: string; kind: 'tool'|'control'|'asset'; targetId: string; fix?: 'connect'|'customize'|'background' };
 export type PublishReviewSummary = { titleOk: boolean; dashboardRow: boolean; checksOut: boolean };
 // The publish-review panel's summary state, kept pure so it is testable. A
@@ -66,14 +67,7 @@ export function buildReadiness(project: Project): BuildIssue[] {
   // wiring grounds — there is no generic "add a dashboard button"
   // demand. The one check that consults this is the countdown's: its
   // specific-button rule applies only once the timer is connected.
-  const linked=project.controls.some(c=>{
-   if(c.toolIds?.includes(tool.id))return true;
-   if(c.action===`tool.${tool.id}`||c.action===`coin.cycle.${tool.id}`)return true;
-   const timer=timerAction(c.action||'');if(timer&&timer.toolId===tool.id)return true;
-   if(c.action?.startsWith('cards.')&&c.action.endsWith('.'+tool.id))return true;
-   if(c.action==='sequence'&&c.chain?.some(s=>s.kind==='control'&&project.controls.some(x=>x.id===s.refId&&x.toolIds?.includes(tool.id))))return true;
-   return false;
-  });
+  const linked=toolLinkedToDashboard(project,tool);
   if(infoTypes.includes(tool.type)&&(!gameEntries(tool).length||gameEntries(tool).some(e=>!e.name.trim()||(tool.type==='game-tool-list'&&!e.meaning?.trim()))))issues.push({id:'entries-'+tool.id,message:tool.name+': add named entries'+(tool.type==='game-tool-list'?' with their game actions':'')+'.',kind:'tool',targetId:tool.id,fix:'customize'});
   if(tool.type==='random-picker'&&!pickerCards(project,tool).length)issues.push({id:'list-'+tool.id,message:tool.name+': choose an image pool or card list containing saved items.',kind:'tool',targetId:tool.id,fix:'customize'});
   if(tool.type==='question-card'){
