@@ -266,7 +266,7 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     <p className="empty-note">{isTalk ? "Edit your quiz, cards and show tools below, or customize them in chat with Jewel." : "Choose templates from Creation Tools above. Edit appearance and settings below, or customize them in chat, then add finished boards to the overlay and finished tools to the dashboard toolbox."}</p>
     <div className="tool-config-list">
       <div className="background-destination"><h3>{isTalk ? "Create cards for your show" : "Create cards for your game"}</h3><button type="button" onClick={()=>createWorkshopCard("question")}>Create question and answer cards</button><button type="button" onClick={()=>createWorkshopCard("blank")}>Create blank card</button></div>{visibleTools.map(tool => (
-        <CollapsibleFolder key={tool.id} title={tool.name} description={tool.type.replace(/-/g," ")} storageKey={`${project.id}:tool:${tool.id}`} keepMounted><div className="tool-config">
+        <CollapsibleFolder key={tool.id} title={tool.name} description={tool.type.replace(/-/g," ")} storageKey={`${project.id}:tool:${tool.id}`} sectionId={`workshop-tool-${tool.id}`} keepMounted><div className="tool-config">
           <div>
             <b>{tool.name}</b>
             <em>{tool.type}</em>{(tool.type==="blank-board"||tool.type==="trivia-board")&&<button type="button" onClick={()=>setBoardDesignerId(tool.id)}>Open board designer</button>}

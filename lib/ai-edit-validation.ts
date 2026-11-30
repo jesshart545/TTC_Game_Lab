@@ -1,5 +1,6 @@
 import {assignControlAction,controlConnectionError} from './control-connections';
 import {requestedFont,resolveFont,isSupportedFont} from './fonts';
+import {unlinkedInGameTools} from './tool-linkage';
 const record=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,any>:{};
 
 function validateOverlayResult(value:unknown){
@@ -121,6 +122,37 @@ export function validateCompletionClaim(response:unknown) {
  const r=record(response),changes=record(r.changes);
  if(/\bI(?: have|'ve|’ve)?\s+(?:removed|deleted)\s+(?:(?:the|your|my|a|an|automatic|blank)\s+){0,4}(?:sequence|button|control|tool|board)\b/i.test(String(r.reply||'')))throw new Error('A draft proposal has not executed any removal. Describe what the prepared patch will remove only when removal is requested; never narrate rejected proposals as saved changes.');
  if(!r.action&&!Object.keys(changes).length&&(r.outcome==='edit'||/\b(?:I(?: have|'ve|’ve)?|I've|I’ve)\s+(?:successfully\s+)?(?:updated|changed|created|connected|configured|applied|added|removed|completed|made)\b|^\s*(?:done|completed|updated)[.!\s]/i.test(String(r.reply||''))))throw new Error('A completion claim has no executable action or saved changes. Return the actual supported edits, or a truthful clarification/limitation; do not report success from text alone.');
+}
+
+// Blanket dashboard-coverage claims ("every tool has a button",
+// "everything is wired up", "your buttons are all set") are checked
+// against the project the response leaves behind (Jessica, 2026-11-29:
+// Jewel announced full button coverage in a project whose Game Wheel
+// and Scoreboard had no button at all). When an in-game tool still has
+// no dashboard button, the claim is refused and the correction names
+// the tools still missing one, so the retry can say the true thing
+// instead. A reply that names a still-buttonless tool is talking about
+// the gap, not papering over it, and passes; so does any reply that
+// makes no coverage claim, and every reply once coverage is real.
+const buttonCoverageClaimPatterns=[
+ /\b(?:every|all|each)\s+(?:of\s+)?(?:the\s+|your\s+)?(?:game\s+)?tools?\b[^.!?\n]{0,80}?\b(?:buttons?|connected|wired|assigned|hooked up)\b/i,
+ /\beverything\b[^.!?\n]{0,50}?\b(?:buttons?|connected|wired|assigned|hooked up)\b/i,
+ /\ball\s+(?:of\s+)?(?:the\s+|your\s+)?buttons?\b[^.!?\n]{0,40}?\b(?:set|assigned|wired|connected|covered|done|ready|decided)\b/i,
+ /\bbuttons?\s+are\s+all\s+(?:set|assigned|wired|connected|covered|done|ready|decided)\b/i,
+ /\bevery\s+buttons?\b[^.!?\n]{0,50}?\bdecided\s+job\b/i,
+ /\ball\s+(?:wired|connected|hooked up)\b/i,
+ /\bno\s+(?:game\s+)?tools?\b[^.!?\n]{0,50}?\bwithout\b[^.!?\n]{0,30}?\bbuttons?\b/i,
+];
+export function validateButtonCoverageClaim(response:unknown,project:unknown) {
+ const reply=String(record(response).reply||'');
+ if(!reply||!project||typeof project!=='object')return;
+ const unlinked=unlinkedInGameTools(project as any);
+ if(!unlinked.length)return;
+ if(!buttonCoverageClaimPatterns.some(pattern=>pattern.test(reply)))return;
+ const lowered=reply.toLowerCase();
+ if(unlinked.some(tool=>tool.name&&lowered.includes(tool.name.toLowerCase())))return;
+ const names=unlinked.map(tool=>tool.name||tool.type).join(', ');
+ throw new Error(`Your reply claims every tool has a dashboard button, but ${names} still ${unlinked.length===1?'has':'have'} no dashboard button. Do not claim full button coverage. Name the tools still missing a button instead — ${names} — and say they can be connected in Set the Stage, or connect them now if that is what the creator asked for.`);
 }
 
 export function validateSequenceBehavior(before:any,after:any,input:unknown) {
