@@ -10,6 +10,7 @@ import { creatableTools, applyBuildChanges } from "../../../lib/build-edits";
 import { groundedResearchCards } from "../../../lib/research-cards";
 import { validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateButtonCoverageClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets } from "../../../lib/ai-edit-validation";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
+import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { canUseCityCrimeScene, checkedCcssAttach } from "../../../lib/city-crime-scene";
@@ -335,6 +336,10 @@ Attaching media to the case: media already saved in this project attaches by set
   // before — even when the fallback goes on to serve the creator. When the
   // fallback cannot produce a message either, the original Muse failure is
   // rethrown so the error responses below keep their exact prior meaning.
+  // Failure-log context (2026-11-30): Jewel's failures are recorded
+  // for the admin's 4-hour failure audit with the account and project
+  // when known. Recording never changes any response below.
+  const failureContext = { email: aiUser?.email || "", projectId: String((body.project as any)?.id || ""), projectName: String((body.project as any)?.name || "") };
   let creditAlertSent = false;
   const jewelChatCompletion = async (
     completionMessages: { role: "system" | "user" | "assistant"; content: string }[],
@@ -350,7 +355,7 @@ Attaching media to the case: media already saved in this project attaches by set
           const providerMessage = error.providerMessage || error.message;
           if (isCreditError(error.status, String(providerMessage))) {
             creditAlertSent = true;
-            await notifyAdminOfCreditIssue("jewel/muse", `Muse request failed (HTTP ${error.status || "unknown"}): ${providerMessage}`);
+            await notifyAdminOfCreditIssue("jewel/muse", `Muse request failed (HTTP ${error.status || "unknown"}): ${providerMessage}`, { ...failureContext, status: error.status });
           }
         }
       }
@@ -371,12 +376,13 @@ Attaching media to the case: media already saved in this project attaches by set
       { jsonObject: true, temperature: 0.3, maxTokens: 16384, timeoutMs: 85000 },
     );
   } catch (error) {
-    if (error instanceof MuseConnectionError) return NextResponse.json({ configured: true, error: "The AI service did not respond in time. No changes were made. Please try your request again." }, { status: 504 });
+    if (error instanceof MuseConnectionError) { await recordFailure({ kind: "jewel", source: "jewel/muse", status: 504, message: error.message, ...failureContext }); return NextResponse.json({ configured: true, error: "The AI service did not respond in time. No changes were made. Please try your request again." }, { status: 504 }); }
     if (error instanceof MuseApiError) {
       const providerMessage = error.providerMessage || error.message;
       if (isCreditError(error.status, String(providerMessage))) {
         return NextResponse.json({ configured: true, error: "The AI assistant is temporarily unavailable. The site administrator has been notified. No changes were made." }, { status: 502 });
       }
+      await recordFailure({ kind: "jewel", source: "jewel/muse", status: error.status, message: String(providerMessage), ...failureContext });
       return NextResponse.json({ configured: true, error: `Jewel request failed: ${providerMessage}` }, { status: error.status || 502 });
     }
     throw error;
@@ -532,6 +538,10 @@ Attaching media to the case: media already saved in this project attaches by set
       // project itself, so Jewel can only ever direct the creator to a
       // stage, step, or saved item that actually exists for this project.
       const navigate = body.project ? validateNavigate(body.project, (parsed as any).navigate) : null;
+      // A Jewel request worked end to end: any earlier unreported
+      // failures of this same operation are now self-resolved.
+      await noteOperationSuccess({ kind: "jewel", ...failureContext });
+      await noteOperationSuccess({ kind: "task", ...failureContext });
       return NextResponse.json({ configured: true, outcome, action, reply, needsClarification: parsed.needsClarification === true, changes: parsed.changes, manualSteps: Array.isArray(parsed.manualSteps) ? parsed.manualSteps.filter((x: unknown) => typeof x === "string").slice(0, 6) : [], ...(navigate ? { navigate } : {}) });
     } catch (validationError) {
       if (attempt === 0) {
@@ -555,6 +565,10 @@ Attaching media to the case: media already saved in this project attaches by set
       if (reason.startsWith("City Crime Scene is only available to select accounts")) {
         return NextResponse.json({ error: `I could not apply that request: ${reason} No changes were made.` }, { status: 502 });
       }
+      // A validation dead-end (the repair retry failed too) is a Jewel
+      // failure the creator only sees as a plain apology — record it
+      // for the admin's failure audit.
+      await recordFailure({ kind: "task", source: "jewel/validation", message: reason, ...failureContext });
       return NextResponse.json({ error: "I couldn't finish that one just now. Nothing was changed, and everything you've made is safe. Ask me again and I'll take another run at it — for a big build, I'll do it in steps." }, { status: 502 });
     }
   }
