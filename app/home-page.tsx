@@ -38,15 +38,28 @@ const COMING_SOON = [
   },
 ];
 
+type BulletinCard = { id: number; headline: string; body: string; imageKey: string };
+
 export default function HomePage() {
   const [accountEmail, setAccountEmail] = useState("");
+  const [viewerIsAdmin, setViewerIsAdmin] = useState(false);
+  const [bulletins, setBulletins] = useState<BulletinCard[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     void fetch("/api/me", { cache: "no-store" }).then(async response => {
       if (!response.ok) return;
       const data = await response.json();
-      if (!cancelled && typeof data?.email === "string") setAccountEmail(data.email);
+      if (cancelled) return;
+      if (typeof data?.email === "string") setAccountEmail(data.email);
+      setViewerIsAdmin(data?.admin === true);
+    }).catch(() => {});
+    // Owner-posted bulletins for everyone signed in; when there are
+    // none the section below renders nothing at all.
+    void fetch("/api/admin/bulletins", { cache: "no-store" }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!cancelled && Array.isArray(data?.bulletins)) setBulletins(data.bulletins);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -63,6 +76,7 @@ export default function HomePage() {
           <Link href="/assets">Asset Library</Link>
           <Link href="/reference">Reference Project</Link>
           <Link href="/help">Help</Link>
+          {viewerIsAdmin && <Link href="/admin">Admin</Link>}
         </nav>
         <div className="rd-right">
           <Link href="/project/new" className="rd-newbtn">＋ New project</Link>
@@ -85,6 +99,23 @@ export default function HomePage() {
           This is home base — what&apos;s new on the site, what&apos;s coming next,
           and the way to everything you make here.
         </p>
+
+        {bulletins.length > 0 && (
+          <section aria-label="Announcements" style={{ marginBottom: 28 }}>
+            <div className="rd-seclabel">Announcements</div>
+            <div className="rd-news">
+              {bulletins.map(item => (
+                <article className="rd-news-card" key={item.id}>
+                  {item.imageKey && <div className="rd-news-imgwrap"><img src={'/api/bulletins/image?key=' + encodeURIComponent(item.imageKey)} alt="" /></div>}
+                  <div className="rd-news-body">
+                    <div className="rd-news-t">{item.headline}</div>
+                    {item.body && <p className="rd-news-d">{item.body}</p>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         <div className="rd-cols">
           <section aria-label="Site news">

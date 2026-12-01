@@ -80,6 +80,7 @@ function moduleFrom(file, deps = {}, globals = {}) {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
     '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => false },
     '../../../lib/db': { getDb: () => fakeDb },
+    '../../../lib/site-owner': { isSiteOwner: () => false },
     '../../../lib/feedback-email': { sendFeedbackEmail: async (input) => { emailCalls.push(input); return { sent: false, reason: 'not-configured' }; } },
   });
   async function post(body) {

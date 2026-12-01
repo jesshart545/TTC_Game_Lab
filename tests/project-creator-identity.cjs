@@ -110,6 +110,7 @@ function routeRequire(id) {
   if (id.endsWith('lib/city-crime-scene')) return { readCityCrimeSceneConfig: c => c, sanitizeCityCrimeSceneForOverlay: c => c, canUseCityCrimeScene: () => false, stripCityCrimeSceneTools: d => d };
   if (id.endsWith('lib/quiz')) return load('lib/quiz.ts');
   if (id.endsWith('lib/creator-identity')) return { creatorEmailForViewer };
+  if (id.endsWith('lib/failure-log')) return { recordFailure: async () => {}, noteOperationSuccess: async () => {} };
   return require(id);
 }
 const adminUser = { id: 'admin-1', email: 'admin@example.com', role: 'admin' };

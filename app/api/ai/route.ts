@@ -14,6 +14,7 @@ import { checkedCharacterAttach } from "../../../lib/characters";
 import { GENERATOR_VOICES } from "../../../lib/generator-voices";
 import {validateExplicitSettings, validateSavedReferences, validateCompletionClaim, validateButtonCoverageClaim, validateSequenceBehavior, validateRequestedAutomation, validateSequenceAdditions, validateRequestedTargets} from "../../../lib/ai-edit-validation";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
+import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { canUseCityCrimeScene } from "../../../lib/city-crime-scene";
@@ -134,16 +135,17 @@ export async function POST(request: Request) {
   }
 
   if (!response?.ok) {
-    if(connectionFailed && !response) return NextResponse.json({configured:true,error:"The AI service did not respond in time. No changes were made. Please try your request again."},{status:504});
+    if(connectionFailed && !response) { await recordFailure({kind:"jewel",source:"ai/creative-director",status:504,message:"The AI provider connection failed.",email:aiUser?.email||"",projectId:String(body.project?.id||""),projectName:String(body.project?.name||"")}); return NextResponse.json({configured:true,error:"The AI service did not respond in time. No changes were made. Please try your request again."},{status:504}); }
     const providerMessage = payload?.error?.message || payload?.message || "Agnes request failed.";
     if (isCreditError(response?.status, String(providerMessage))) {
-      await notifyAdminOfCreditIssue("ai/creative-director", `Agnes request failed (HTTP ${response?.status || "unknown"}, model ${lastModel}): ${providerMessage}`);
+      await notifyAdminOfCreditIssue("ai/creative-director", `Agnes request failed (HTTP ${response?.status || "unknown"}, model ${lastModel}): ${providerMessage}`, { email: aiUser?.email || "", projectId: String(body.project?.id || ""), projectName: String(body.project?.name || ""), status: response?.status });
       return NextResponse.json({
         configured: true,
         error: "The AI assistant is temporarily unavailable. The site administrator has been notified. No changes were made.",
       }, { status: 502 });
     }
     const unavailableModel = /no available channel|model.*not.*available|unsupported model/i.test(String(providerMessage));
+    await recordFailure({kind:"jewel",source:"ai/creative-director",status:response?.status||502,message:String(providerMessage),email:aiUser?.email||"",projectId:String(body.project?.id||""),projectName:String(body.project?.name||"")});
     return NextResponse.json({
       configured: true,
       error: unavailableModel
@@ -249,6 +251,10 @@ export async function POST(request: Request) {
       // has an in-game tool without one (the correction names them).
       validateButtonCoverageClaim({ ...parsed, reply }, resultingProject);
       const outcome = action ? "action" : Object.keys(parsed.changes).length ? "edit" : parsed.needsClarification === true ? "clarification" : parsed.outcome === "unsupported" ? "unsupported" : "answer";
+      // A Jewel request worked end to end: earlier unreported
+      // failures of this same operation are now self-resolved.
+      await noteOperationSuccess({kind:"jewel",email:aiUser?.email||"",projectId:String(body.project?.id||"")});
+      await noteOperationSuccess({kind:"task",email:aiUser?.email||"",projectId:String(body.project?.id||"")});
       return NextResponse.json({ configured: true, outcome, action, reply, needsClarification: parsed.needsClarification === true, changes: parsed.changes, manualSteps: Array.isArray(parsed.manualSteps) ? parsed.manualSteps.filter((x: unknown) => typeof x === "string").slice(0, 6) : [] });
     } catch(validationError) {
       if (attempt === 0) {
@@ -276,10 +282,14 @@ export async function POST(request: Request) {
       if(reason.startsWith('City Crime Scene is only available to select accounts')){
         return NextResponse.json({error:`I could not apply that request: ${reason} No changes were made.`},{status:502});
       }
+      // A validation dead-end is a Jewel failure the creator only
+      // sees as a plain apology — record it for the failure audit.
+      await recordFailure({kind:"task",source:"ai/validation",message:reason,email:aiUser?.email||"",projectId:String(body.project?.id||""),projectName:String(body.project?.name||"")});
       return NextResponse.json({error:"I couldn't finish that one just now. Nothing was changed, and everything you've made is safe. Ask me again and I'll take another run at it — for a big build, I'll do it in steps."},{status:502});
     }
     }
   }
+  await noteOperationSuccess({kind:"jewel",email:aiUser?.email||"",projectId:String(body.project?.id||"")});
   return NextResponse.json({ configured: true, message });
 }
 

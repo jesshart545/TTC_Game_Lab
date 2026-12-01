@@ -146,6 +146,7 @@ function routeRequire(extra = {}) {
     if (id.endsWith('lib/city-crime-scene')) return { readCityCrimeSceneConfig: c => c, sanitizeCityCrimeSceneForOverlay: c => c, canUseCityCrimeScene: () => true, stripCityCrimeSceneTools: d => d };
     if (id.endsWith('lib/quiz')) return require('./load.cjs')('lib/quiz.ts');
     if (id.endsWith('lib/creator-identity')) return { creatorEmailForViewer: (viewerIsAdmin, ownerEmail) => viewerIsAdmin && typeof ownerEmail === 'string' && ownerEmail.trim() ? ownerEmail.trim() : null };
+    if (id.endsWith('lib/failure-log')) return { recordFailure: async () => {}, noteOperationSuccess: async () => {} };
     return extra[id] ?? require(id);
   };
 }

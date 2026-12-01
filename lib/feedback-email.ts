@@ -48,6 +48,18 @@ export function feedbackEmailConfigured(env: NodeJS.ProcessEnv = process.env): b
   return feedbackEmailSettings(env) !== null;
 }
 
+/** Build the SMTP transporter from the shared feedback settings. */
+function feedbackTransporter(settings: FeedbackSmtpSettings) {
+  return nodemailer.createTransport({
+    host: settings.host,
+    port: settings.port,
+    // Port 465 is implicit TLS; port 587 upgrades with STARTTLS.
+    secure: settings.port === 465,
+    requireTLS: settings.port === 587,
+    auth: { user: settings.user, pass: settings.pass },
+  });
+}
+
 export async function sendFeedbackEmail(
   input: { fromEmail: string; topic: string; page: string; message: string },
   env: NodeJS.ProcessEnv = process.env,
@@ -55,14 +67,7 @@ export async function sendFeedbackEmail(
   const settings = feedbackEmailSettings(env);
   if (!settings) return { sent: false, reason: "not-configured" };
   try {
-    const transporter = nodemailer.createTransport({
-      host: settings.host,
-      port: settings.port,
-      // Port 465 is implicit TLS; port 587 upgrades with STARTTLS.
-      secure: settings.port === 465,
-      requireTLS: settings.port === 587,
-      auth: { user: settings.user, pass: settings.pass },
-    });
+    const transporter = feedbackTransporter(settings);
     const lines = [
       `From: ${input.fromEmail || "(unknown account email)"}`,
       `Topic: ${input.topic}`,
@@ -80,6 +85,47 @@ export async function sendFeedbackEmail(
     return { sent: true };
   } catch (error) {
     console.error("Feedback email could not be sent:", error instanceof Error ? error.message : error);
+    return { sent: false, reason: "send-failed" };
+  }
+}
+
+/**
+ * Feedback reply email: when the admin replies to a saved submission from
+ * the on-site inbox, the reply is ALSO emailed to the person who sent the
+ * feedback, at the email on their account. This is in addition to — never
+ * instead of — the original submission email above, and it leaves that
+ * path untouched: a user can still answer this reply by email and the
+ * response comes back to the admin (replyTo is the fixed admin address).
+ *
+ * Same rules as sendFeedbackEmail: configured ONLY through the same
+ * FEEDBACK_SMTP_* environment variables, and it never throws — a failure
+ * is logged and reported in the result so the caller can carry on.
+ */
+export async function sendFeedbackReply(
+  input: { toEmail: string; topic: string; reply: string; originalMessage: string },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<FeedbackEmailResult> {
+  const settings = feedbackEmailSettings(env);
+  if (!settings) return { sent: false, reason: "not-configured" };
+  if (!input.toEmail) return { sent: false, reason: "send-failed" };
+  try {
+    const transporter = feedbackTransporter(settings);
+    const lines = [
+      input.reply,
+      "",
+      "----- Your original message -----",
+      input.originalMessage,
+    ];
+    await transporter.sendMail({
+      from: settings.from,
+      to: input.toEmail,
+      replyTo: FEEDBACK_RECIPIENT,
+      subject: `Re: [TTC Game Lab feedback] ${input.topic}`,
+      text: lines.join("\n"),
+    });
+    return { sent: true };
+  } catch (error) {
+    console.error("Feedback reply email could not be sent:", error instanceof Error ? error.message : error);
     return { sent: false, reason: "send-failed" };
   }
 }

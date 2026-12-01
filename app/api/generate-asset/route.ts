@@ -1,6 +1,7 @@
 import { videoDuration } from "../../../lib/video-duration";
 import { musicDuration } from "../../../lib/music-duration";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
+import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { ACE_STEP_MODEL, KOKORO_MODEL, generateKokoroVoice, submitAceStepMusic } from "../../../lib/gradio-space";
 import { AGNES_IMAGE_MODEL, AGNES_VIDEO_MODEL, encodeAgnesImageResultId, generateAgnesImage, submitAgnesVideo } from "../../../lib/agnes-media";
 import { NextResponse } from "next/server";
@@ -31,7 +32,27 @@ async function falError(source: string, status: number, payload: any, fallback: 
     await notifyAdminOfCreditIssue(`generate-asset/${source}`, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
     return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
   }
+  // Provider-side failures (outages, rate limits, 5xx) are recorded
+  // for the admin's failure audit; input problems (400/404/422) are
+  // the creator's to fix and are not failures of the site.
+  if (isProviderOutage(status, message)) await recordGenerationFailure(source, status, message || fallback);
   return jsonError(message || fallback, status);
+}
+
+/**
+ * Failure-audit recording (2026-11-30): generation failures are
+ * recorded as they happen and reach the admin batched in the 4-hour
+ * "Failure audit from Jewel". This route carries no account or
+ * project context, so its failures honestly record as not tied to a
+ * project. Recording never changes a response; a later success of the
+ * same kind marks earlier failures of that kind self-resolved.
+ */
+async function recordGenerationFailure(source: string, status: number | undefined, message: string) {
+  await recordFailure({ kind: `generation-${source}`, source: `generate-asset/${source}`, status, message });
+}
+
+async function noteGenerationSuccess(source: string) {
+  await noteOperationSuccess({ kind: `generation-${source}` });
 }
 
 /**
@@ -139,11 +160,13 @@ export async function POST(request: Request) {
           if (fallback.url.startsWith("data:")) {
             // Base64 result: hand it to the client directly, like the
             // synchronous voice/music results — there is no job to poll.
+            await noteGenerationSuccess("image");
             return NextResponse.json({ type: "image", url: fallback.url, model: AGNES_IMAGE_MODEL, provider: "agnes" });
           }
           // URL result: the clients poll image-status by request id, so
           // the finished URL travels as the id and that route's Agnes
           // branch answers completed — no client change needed.
+          await noteGenerationSuccess("image");
           return NextResponse.json({
             type: "image",
             status: "processing",
@@ -160,13 +183,15 @@ export async function POST(request: Request) {
           console.error(`[agnes-image] fallback failed after fal image failure (HTTP ${status}): ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
         }
         if (connectionFailed || billingFailure) {
+          if (!billingFailure) await recordGenerationFailure("image", connectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
           return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
         }
       }
       return falError("image", status, submitPayload, "Nano Banana 2 image generation failed.");
     }
     const requestId = submitPayload?.request_id;
-    if (!requestId) return jsonError("fal accepted the image request but returned no request id.", 502);
+    if (!requestId) { await recordGenerationFailure("image", 502, "fal accepted the image request but returned no request id."); return jsonError("fal accepted the image request but returned no request id.", 502); }
+    await noteGenerationSuccess("image");
     return NextResponse.json({
       type: "image",
       status: "processing",
@@ -245,10 +270,11 @@ export async function POST(request: Request) {
         }
         return { response: jsonError(payload?.detail || payload?.error || payload?.message || "Image animation failed.", status) };
       }
-      if (!payload?.request_id || !payload?.status_url || !payload?.response_url) return { response: jsonError("The animation provider returned an incomplete task.", 502) };
+      if (!payload?.request_id || !payload?.status_url || !payload?.response_url) { await recordGenerationFailure("video", 502, "The animation provider returned an incomplete task."); return { response: jsonError("The animation provider returned an incomplete task.", 502) }; }
       const videoId = Buffer.from(JSON.stringify({
         id: payload.request_id, status: payload.status_url, result: payload.response_url,
       })).toString("base64url");
+      await noteGenerationSuccess("video");
       return { response: NextResponse.json({ type, status: "processing", videoId, model, provider: "fal", durationSeconds }) };
     }
     /**
@@ -311,6 +337,7 @@ export async function POST(request: Request) {
         return null;
       }
       const url = `/api/generate-asset/video?id=${encodeURIComponent(String(videoId))}&model=${encodeURIComponent(model)}&provider=runway`;
+      await noteGenerationSuccess("video");
       return NextResponse.json({ type, status: "processing", videoId: String(videoId), url, model, provider: "runway", durationSeconds });
     }
     /**
@@ -340,8 +367,12 @@ export async function POST(request: Request) {
       const fallback = await submitAgnesVideo({ prompt, promptImage, durationSeconds });
       if (fallback) {
         const url = `/api/generate-asset/video?id=${encodeURIComponent(fallback.videoId)}&model=${encodeURIComponent(AGNES_VIDEO_MODEL)}&provider=agnes`;
+        await noteGenerationSuccess("video");
         return NextResponse.json({ type, status: "processing", videoId: fallback.videoId, url, model: AGNES_VIDEO_MODEL, provider: "agnes", durationSeconds: fallback.durationSeconds });
       }
+      // Every rung failed: record the fal outage for the failure
+      // audit (billing failures were already recorded by the alert).
+      if (!outage.billing) await recordGenerationFailure("video", outage.status || 504, outage.message || "fal video request failed");
       return outage.failureResponse;
     }
     if (promptImage || durationSeconds > 10) return submitFalVideo();
@@ -379,6 +410,7 @@ export async function POST(request: Request) {
       if ((response.status === 402 || response.status === 429 || /(?:not have enough|insufficient|not enough) credits/i.test(providerError)) && readSecret("FAL_KEY")) {
         return submitFalVideo();
       }
+      if (response.status >= 500) await recordGenerationFailure("video", response.status, providerError || "Runway video generation failed.");
       return jsonError(
         payload?.issues || payload?.errors || payload?.detail || (typeof payload?.error === "string" ? payload.error : payload?.error?.message || payload?.message) || "Runway video generation failed.",
         response.status,
@@ -386,9 +418,10 @@ export async function POST(request: Request) {
     }
 
     const videoId = payload?.id || payload?.taskId || "";
-    if (!videoId) return jsonError("Runway accepted the video request but returned no task id.", 502);
+    if (!videoId) { await recordGenerationFailure("video", 502, "Runway accepted the video request but returned no task id."); return jsonError("Runway accepted the video request but returned no task id.", 502); }
 
     const url = `/api/generate-asset/video?id=${encodeURIComponent(String(videoId))}&model=${encodeURIComponent(model)}&provider=runway`;
+    await noteGenerationSuccess("video");
     return NextResponse.json({ type, status: "processing", videoId: String(videoId), url, model, provider: "runway", durationSeconds });
   }
 
@@ -429,16 +462,19 @@ export async function POST(request: Request) {
         }
         try {
           const fallback = await generateKokoroVoice(prompt, voice, 150000);
+          await noteGenerationSuccess("voice");
           return NextResponse.json({ type, url: fallback.url, voice: fallback.voice, model: KOKORO_MODEL, provider: "huggingface-kokoro" });
         } catch { /* the primary failure below is the honest answer */ }
         if (connectionFailed || billingFailure) {
+          if (!billingFailure) await recordGenerationFailure("voice", connectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
           return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
         }
       }
       return falError("voice", status, payload, "Eleven v3 voice generation through fal failed.");
     }
     const url = payload?.audio?.url || "";
-    if (!url) return jsonError("Eleven v3 returned no audio output.", 502);
+    if (!url) { await recordGenerationFailure("voice", 502, "Eleven v3 returned no audio output."); return jsonError("Eleven v3 returned no audio output.", 502); }
+    await noteGenerationSuccess("voice");
     return NextResponse.json({ type, url, voice, model, provider: "fal-elevenlabs" });
   }
 
@@ -456,7 +492,8 @@ export async function POST(request: Request) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) return falError("sfx", response.status, payload, "ElevenLabs sound-effect generation through fal failed.");
     const url = payload?.audio?.url || "";
-    if (!url) return jsonError("ElevenLabs sound-effects returned no audio output.", 502);
+    if (!url) { await recordGenerationFailure("sfx", 502, "ElevenLabs sound-effects returned no audio output."); return jsonError("ElevenLabs sound-effects returned no audio output.", 502); }
+    await noteGenerationSuccess("sfx");
     return NextResponse.json({ type: "sfx", url, model, provider: "fal-elevenlabs" });
   }
 
@@ -522,6 +559,7 @@ export async function POST(request: Request) {
             instrumental ? "[instrumental]" : lyrics,
             duration !== null ? Math.min(duration, 240) : 240,
           );
+          await noteGenerationSuccess("music");
           return NextResponse.json({
             type: "music",
             status: "processing",
@@ -534,6 +572,7 @@ export async function POST(request: Request) {
           });
         } catch { /* the primary failure below is the honest answer */ }
         if (connectionFailed || billingFailure) {
+          if (!billingFailure) await recordGenerationFailure("music", connectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
           return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
         }
       }
@@ -541,8 +580,9 @@ export async function POST(request: Request) {
     }
 
     const requestId = submitPayload?.request_id;
-    if (!requestId) return jsonError("fal accepted the music request but returned no request id.", 502);
+    if (!requestId) { await recordGenerationFailure("music", 502, "fal accepted the music request but returned no request id."); return jsonError("fal accepted the music request but returned no request id.", 502); }
 
+    await noteGenerationSuccess("music");
     return NextResponse.json({
       type: "music",
       status: "processing",

@@ -9,6 +9,7 @@ import "./support.css";
 import "./project/[id]/shell.css";
 import HelpLink from '../components/HelpLink';
 import FloatingFeedback from '../components/FloatingFeedback';
+import PresenceHeartbeat from '../components/PresenceHeartbeat';
 
 export const metadata: Metadata = {
   title: "TTCGameLab — AI Livestream Creative Studio",
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}<HelpLink/><FloatingFeedback/></body>
+      <body>{children}<HelpLink/><FloatingFeedback/><PresenceHeartbeat/></body>
     </html>
   );
 }

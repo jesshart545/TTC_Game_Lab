@@ -155,6 +155,7 @@ export default function WorkspaceHome() {
           <Link href="/assets">Asset Library</Link>
           <Link href="/reference">Reference Project</Link>
           <Link href="/help">Help</Link>
+          {viewerIsAdmin && <Link href="/admin">Admin</Link>}
         </nav>
         <div className="rd-right">
           <Link href="/project/new" className="rd-newbtn">＋ New project</Link>

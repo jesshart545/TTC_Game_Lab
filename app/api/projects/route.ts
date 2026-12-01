@@ -6,6 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, canUseCityCrimeScene, stripCityCrimeSceneTools } from "../../../lib/city-crime-scene";
 import { scrubQuizQuestionsForPublish, scrubTriviaBoardForPublish } from "../../../lib/quiz";
 import { creatorEmailForViewer } from "../../../lib/creator-identity";
+import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 
 export async function GET() {
   const user = await requireCreator();
@@ -44,6 +45,25 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  // Save failures are recorded for the admin's 4-hour failure audit
+  // (2026-11-30) with the account and project when known; the original
+  // failure is always rethrown untouched. The request is cloned up
+  // front because the handler consumes the body.
+  const peek = request.clone();
+  try {
+    return await postProjects(request);
+  } catch (error) {
+    try {
+      const user = await requireCreator().catch(() => null);
+      const incoming = await peek.json().catch(() => ({} as any));
+      const body = (incoming as any)?.project ?? incoming ?? {};
+      await recordFailure({ kind: "save", source: "projects/save", message: error instanceof Error ? error.message : String(error), email: user?.email || "", projectId: String(body?.id || ""), projectName: String(body?.name || "") });
+    } catch { /* recording a save failure never masks the failure itself */ }
+    throw error;
+  }
+}
+
+async function postProjects(request: Request) {
   const user = await requireCreator();
   if (!user) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const db = getDb();
@@ -108,7 +128,16 @@ export async function POST(request: Request) {
     return JSON.stringify(payload);
   })();
   const saved = await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at) VALUES (${id}, ${slug}, ${name}, ${description}, ${status}, ${theme}, ${prompt}, ${data}::jsonb, ${user.id}, NOW()) ON CONFLICT (id) DO UPDATE SET slug=EXCLUDED.slug, name=EXCLUDED.name, description=EXCLUDED.description, status=EXCLUDED.status, theme=EXCLUDED.theme, prompt=EXCLUDED.prompt, data=EXCLUDED.data, updated_at=NOW() WHERE (projects.owner_id = ${user.id} OR ${isAdmin(user)}) AND projects.deleted_at IS NULL RETURNING id`;
-  if (!saved.length) return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  if (!saved.length) {
+    // The upsert refused the save (another account's project, or it is
+    // gone): a save failure the creator only sees as "not found" —
+    // record it for the failure audit.
+    await recordFailure({ kind: "save", source: "projects/save", message: "Project not found, or the save was refused for this account.", email: user.email, projectId: id, projectName: name });
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
+  }
+  // The save worked: earlier unreported save failures for this same
+  // project and account are now self-resolved.
+  await noteOperationSuccess({ kind: "save", email: user.email, projectId: id });
   if (incoming.publish === true && body.publishedSnapshot) {
     await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
     const existing = await db`SELECT token_hash FROM live_hosts WHERE project_id = ${id}`;
