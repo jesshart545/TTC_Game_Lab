@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-type Snapshot = { id: number; createdAt: string | null; projectCount: number; exportKey: string | null; exportedAt: string | null; exportError: string | null; assetBackup: { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[]; mirrorTotal?: number; mirrorCopied?: number; mirrorAlreadyPresent?: number; status?: string; error?: string | null; updatedAt?: string | null } | null; fullBackup: { tableCount: number; totalRows: number; tables: Record<string, number>; failedTables: string[]; enumerationError: string | null; auth: { schema: string | null; tables: number; rows: number; readable: boolean; error: string | null } } | null };
+type Snapshot = { id: number; createdAt: string | null; projectCount: number; exportKey: string | null; exportedAt: string | null; exportError: string | null; assetBackup: { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[]; missing?: string[]; mirrorTotal?: number; mirrorCopied?: number; mirrorAlreadyPresent?: number; status?: string; error?: string | null; updatedAt?: string | null } | null; fullBackup: { tableCount: number; totalRows: number; tables: Record<string, number>; failedTables: string[]; enumerationError: string | null; auth: { schema: string | null; tables: number; rows: number; readable: boolean; error: string | null } } | null };
 type AuditEntry = { id: number; projectId: string; projectTitle: string; ownerId: string | null; actorEmail: string | null; action: string; createdAt: string | null };
 type SnapshotProject = { id: string; name: string; status: string; ownerId: string | null; trashedAtBackup: string | null };
 
@@ -101,7 +101,7 @@ export default function AdminProtectionPage() {
                   ? <>in progress — {snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site so far; the rest copies over the next few minutes</>
                   : snapshot.assetBackup.total === 0
                     ? "no media files in this snapshot"
-                    : <>{snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site{snapshot.assetBackup.failed.length ? <> · <strong>{snapshot.assetBackup.failed.length} could not be copied</strong></> : null}</>}
+                    : <>{snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site{snapshot.assetBackup.failed.length ? <> · <strong>{snapshot.assetBackup.failed.length} could not be copied</strong></> : null}{(snapshot.assetBackup.missing?.length ?? 0) > 0 ? <> · {snapshot.assetBackup.missing!.length} referenced file(s) no longer exist in live storage, so there was nothing to copy</> : null}</>}
               {snapshot.assetBackup.snapshotExported ? " · snapshot data copied off-site too" : ""}
             </small></div>
             : snapshot.assetBackup

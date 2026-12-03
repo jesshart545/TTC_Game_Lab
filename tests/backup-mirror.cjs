@@ -255,5 +255,61 @@ function assetKeysInBucket() { return [...backupBucket.keys()].filter(k => k.sta
     assert.ok(proxySource.includes('path === "/api/cron/backup-mirror"'), 'proxy.ts allowlists the mirror continuation cron');
   }
 
+  // ---- 7. Referenced files gone from the live bucket are missing, not failed ----
+  // Backup #47 (2026-12-03): a trashed project's data pointed at files
+  // deleted from the live bucket long ago. Every file that EXISTS was
+  // copied (the full mirror stood at 153 of 153), yet the mirror read
+  // "failed — 2 file(s) could not be copied" on every pass, forever, and
+  // the health entry never cleared. A successful listing proves absence:
+  // those keys are missing at source — nothing to copy, nothing failed.
+  {
+    const store = makeStore(); const db = makeDb(store);
+    liveBucket.clear(); backupBucket.clear();
+    seedProject(store, 't7', ['projects/t7/here.png', 'projects/t7/gone.png']);
+    putLive('projects/t7/here.png', 'HHH', 'image/png');
+    // 'projects/t7/gone.png' is never put live: the project references a
+    // file the live bucket no longer holds.
+    currentMedia = workingMedia();
+    const snap = await protection.createBackupSnapshot(db);
+    assert.equal(snap.assetBackup.total, 2);
+    assert.equal(snap.assetBackup.copied, 1, 'the file that exists was copied');
+    assert.deepEqual([...snap.assetBackup.missing], ['projects/t7/gone.png'], 'the absent file is recorded as missing at source');
+    assert.deepEqual([...snap.assetBackup.failed], [], 'nothing is recorded as failed');
+    assert.equal(snap.assetBackup.status, 'complete', 'missing-at-source files do not block completion');
+    assert.equal(snap.assetBackup.alreadyPresent + snap.assetBackup.copied, snap.assetBackup.total - snap.assetBackup.missing.length, 'held = total − missing');
+    assert.deepEqual(assetKeysInBucket(), ['backups/assets/projects/t7/here.png']);
+    assert.equal(store.failures.filter(f => f.kind === 'backup-media').length, 0, 'no failure reaches the failure log');
+    const row = store.backups.find(b => b.id === Number(snap.id));
+    assert.equal(row.asset_backup.status, 'complete');
+    assert.deepEqual([...row.asset_backup.missing], ['projects/t7/gone.png'], 'the missing record is persisted on the row');
+    assert.equal(await protection.advanceOffsiteMirror(db), null, 'a completed mirror has nothing left to advance');
+  }
+
+  // ---- 8. A failed listing concludes NOTHING about missing files ----
+  // The same ghost reference as case 7, but the live-bucket listing
+  // throws: absence cannot be concluded, so the key stays in the queue,
+  // its read fails honestly, and the mirror reports the failure exactly
+  // as it did before the missing-at-source rule existed.
+  {
+    const store = makeStore(); const db = makeDb(store);
+    liveBucket.clear(); backupBucket.clear();
+    seedProject(store, 't8', ['projects/t8/here.png', 'projects/t8/gone.png']);
+    putLive('projects/t8/here.png', 'HHH', 'image/png');
+    currentMedia = workingMedia();
+    const brokenSource = {
+      read: key => objectStorageStub.getAssetBytes(key),
+      exists: key => objectStorageStub.assetExists(key),
+      write: (key, bytes, contentType) => objectStorageStub.putAsset(key, bytes, contentType),
+      list: async () => { throw new Error('live bucket listing exploded'); },
+    };
+    const snap = await protection.createBackupSnapshot(db, undefined, currentMedia, brokenSource);
+    assert.equal(snap.assetBackup.copied, 1, 'the existing file still copied');
+    assert.deepEqual([...snap.assetBackup.missing], [], 'no missing concluded while the listing is unread');
+    assert.deepEqual([...snap.assetBackup.failed], ['projects/t8/gone.png'], 'the ghost key fails honestly, as before');
+    assert.equal(snap.assetBackup.status, 'failed');
+    assert.equal(store.failures.filter(f => f.kind === 'backup-media').length, 1, 'the failure reached the failure log');
+    currentMedia = workingMedia();
+  }
+
   console.log('backup-mirror: all assertions passed');
 })().catch(error => { console.error(error); process.exit(1); });
