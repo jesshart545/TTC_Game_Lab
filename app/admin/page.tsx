@@ -24,6 +24,7 @@ export default function AdminDashboard(){
    <li><Link href="/admin/users">Registered users</Link> — every signup email, name, and signup date.</li>
    <li><Link href="/admin/mailbox">Support mailbox</Link> — messages sent to the admin, with review status.</li>
    {owner&&<li><Link href="/admin/bulletins">Landing bulletins</Link> — announcements shown on the signed-in Home page. Owner only.</li>}
+   {owner&&<li><Link href="/admin/health">Site health</Link> — the rundown of failures from across the site and how each one resolved. Owner only.</li>}
    <li><Link href="/admin/protection">Project protection</Link> — nightly project backups, restore a project from a backup, and the deletion audit log.</li>
   </ul></section>
  </>}

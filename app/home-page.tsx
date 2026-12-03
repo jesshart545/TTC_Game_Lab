@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import SignOutButton from "./sign-out-button";
 import { TipsCard } from "./workspace-home";
+import OwnerHealthNotice from "../components/OwnerHealthNotice";
 import "./home.css";
 
 /* The main site HOME page — the front door every signed-in creator lands
@@ -44,6 +45,10 @@ export default function HomePage() {
   const [accountEmail, setAccountEmail] = useState("");
   const [viewerIsAdmin, setViewerIsAdmin] = useState(false);
   const [bulletins, setBulletins] = useState<BulletinCard[]>([]);
+  // Owner-only site-health notification: the count comes from the
+  // owner-gated /api/admin/health endpoint. Every other account is
+  // refused there, the count stays null, and no notification renders.
+  const [healthOpenCount, setHealthOpenCount] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,6 +65,13 @@ export default function HomePage() {
       if (!response.ok) return;
       const data = await response.json();
       if (!cancelled && Array.isArray(data?.bulletins)) setBulletins(data.bulletins);
+    }).catch(() => {});
+    // The health rundown count — owner only (the endpoint 403s everyone
+    // else, so this simply never resolves to a number for them).
+    void fetch("/api/admin/health", { cache: "no-store" }).then(async response => {
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!cancelled && Array.isArray(data?.open)) setHealthOpenCount(data.open.length);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
@@ -99,6 +111,8 @@ export default function HomePage() {
           This is home base — what&apos;s new on the site, what&apos;s coming next,
           and the way to everything you make here.
         </p>
+
+        <OwnerHealthNotice openCount={healthOpenCount} />
 
         {bulletins.length > 0 && (
           <section aria-label="Announcements" style={{ marginBottom: 28 }}>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "../../../../../lib/db";
 import { searchYoutube, verifyYoutube, validLiveHost, youtubeSearchConfigured } from "../../../../../lib/youtube-server";
 import { youtubeId } from "../../../../../lib/youtube";
+import { recordFailure } from "../../../../../lib/failure-log";
 import type { Project } from "../../../../../lib/project";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ slug: string }> };
@@ -31,7 +32,14 @@ export async function GET(request: Request, context: Context) {
     const q = (params.get("q") || "").trim();
     if (!q || q.length > 200) return NextResponse.json({ error: "Enter a search from 1 to 200 characters." }, { status: 400 });
     return NextResponse.json({ videos: await searchYoutube(q, region) }, { headers: { "Cache-Control": "no-store" } });
-  } catch(error) { return NextResponse.json({ error: error instanceof Error ? error.message : "YouTube request failed." }, { status: 502 }); }
+  } catch(error) {
+    // The status poll (mode=status) is the show's heartbeat and stays
+    // unrecorded; a failed search/verify is a real lookup failure.
+    if (new URL(request.url).searchParams.get("mode") !== "status") {
+      await recordFailure({ kind: "youtube", source: "live/youtube", status: 502, message: error instanceof Error ? error.message : "YouTube request failed." });
+    }
+    return NextResponse.json({ error: error instanceof Error ? error.message : "YouTube request failed." }, { status: 502 });
+  }
 }
 export async function POST(request: Request, context: Context) {
   // Overlay feedback cannot issue playback commands or change video selection.

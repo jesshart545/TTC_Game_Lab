@@ -48,6 +48,7 @@ function compileAssetsRoute() {
       deleteAssetsByPrefix: async key => { scenario.deleted.push(key); return 3; },
       getAssetUploadUrl: async () => '', getAssetUrl: async () => '', putAsset: async () => {},
     },
+    '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },
   };
   vm.runInNewContext(code, { exports, require: id => stubs[id] ?? require(id), URL, crypto: require('node:crypto').webcrypto, console });
   return exports;

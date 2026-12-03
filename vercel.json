@@ -1,1 +1,1 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","crons":[{"path":"/api/cron/backup","schedule":"17 7 * * *"},{"path":"/api/cron/failure-audit","schedule":"23 */4 * * *"}]}
+{"$schema":"https://openapi.vercel.sh/vercel.json","crons":[{"path":"/api/cron/backup","schedule":"17 7 * * *"},{"path":"/api/cron/backup-mirror","schedule":"*/15 * * * *"}]}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { applyAction, roomView, type GameAction } from "../../../../../lib/game-room";
 import { saveRoom } from "../../../../../lib/game-room-store";
+import { recordFailure } from "../../../../../lib/failure-log";
 import { loadPlayRoom } from "../helpers";
 
 type Context = { params: Promise<{ token: string }> };
@@ -23,6 +24,11 @@ export async function POST(request: Request, context: Context) {
   }
   const error = applyAction(loaded.room, loaded.players, playerId, body.action, Date.now());
   if (error) return NextResponse.json({ error }, { status: 400 });
-  await saveRoom(loaded.db, loaded.room, loaded.players);
+  try {
+    await saveRoom(loaded.db, loaded.room, loaded.players);
+  } catch (saveError) {
+    await recordFailure({ kind: "game-room", source: "play/action", message: saveError instanceof Error ? saveError.message : String(saveError), projectId: loaded.room.projectId, projectName: loaded.room.title });
+    return NextResponse.json({ error: "That move could not be saved. Please try again." }, { status: 500 });
+  }
   return NextResponse.json({ view: roomView(loaded.room, loaded.players, playerId, Date.now()) });
 }

@@ -75,6 +75,22 @@ export async function deleteAssetsByPrefix(prefix: string) {
   return deleted;
 }
 
+export async function listAssetKeys(prefix = ""): Promise<string[]> {
+  const storage = getAssetStorage();
+  const keys: string[] = [];
+  let continuationToken: string | undefined;
+  do {
+    const listed = await storage.send(new ListObjectsV2Command({
+      Bucket: ASSET_BUCKET,
+      Prefix: prefix,
+      ContinuationToken: continuationToken,
+    }));
+    for (const item of listed.Contents ?? []) if (item.Key) keys.push(item.Key);
+    continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+  } while (continuationToken);
+  return keys;
+}
+
 export async function getAssetBytes(key: string): Promise<{ bytes: Uint8Array; contentType: string }> {
   const out = await getAssetStorage().send(new GetObjectCommand({ Bucket: ASSET_BUCKET, Key: key }));
   const bytes = out.Body ? await out.Body.transformToByteArray() : new Uint8Array();

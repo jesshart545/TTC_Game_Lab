@@ -3,6 +3,7 @@ import { assistantProvider } from "../../../lib/assistant-provider";
 import { NextResponse } from "next/server";
 import { checkedSupportContext, checkedSupportHistory, checkedSupportReply, checkedSupportText, SUPPORT_TARGETS, supportCatalogExcerpts, fallbackSupport } from "../../../lib/site-support";
 import { researchAccess } from "../../../lib/web-research-server";
+import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -71,9 +72,11 @@ export async function POST(request: Request) {
     }
     if (result.kind === "help" && allowTask && inventoryRequest(text)) return NextResponse.json({kind:"task",reply:"I will pass your original request to the project executor. It has not run yet.",targets:[]}, {headers});
     if (result.kind === "task" && adviceOnlyRequest(text)) return NextResponse.json({kind:"help",reply:"No task has run. Your message asked for suggestions, so I will wait for you to ask me to carry out a specific step.",targets:[]}, {headers});
+    await noteOperationSuccess({ kind: "support" });
     return NextResponse.json(result, { headers });
   } catch (error) {
     console.warn("Site assistant unavailable", error instanceof Error ? error.name : "Unknown error");
+    await recordFailure({ kind: "support", source: "site-support", status: 502, message: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({ error: "The assistant could not respond. No task was started; try again or use documented help." }, { status: 502, headers });
   }
 }

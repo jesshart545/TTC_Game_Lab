@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordFailure } from "../../../lib/failure-log";
 
 export const runtime = "nodejs";
 
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
     if (!imageUrl) return jsonError("A source image is required.", 400);
 
     const key = readSecret("FAL_KEY");
-    if (!key) return jsonError("FAL_KEY is not configured in Vercel.", 503);
+    if (!key) {
+      await recordFailure({ kind: "generation-image", source: "edit-image", status: 503, message: "FAL_KEY is not configured in Vercel." });
+      return jsonError("FAL_KEY is not configured in Vercel.", 503);
+    }
 
     const image = await imageAsDataUri(imageUrl);
     const model = "fal-ai/nano-banana-2/edit";
@@ -50,11 +54,18 @@ export async function POST(request: Request) {
     });
 
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) return jsonError(payload?.detail || payload?.error || payload?.message || "Nano Banana 2 image edit failed.", response.status);
+    if (!response.ok) {
+      await recordFailure({ kind: "generation-image", source: "edit-image", status: response.status, message: String(payload?.detail || payload?.error || payload?.message || "Nano Banana 2 image edit failed.") });
+      return jsonError(payload?.detail || payload?.error || payload?.message || "Nano Banana 2 image edit failed.", response.status);
+    }
     const url = payload?.images?.[0]?.url || "";
-    if (!url) return jsonError("Nano Banana 2 returned no edited image.", 502);
+    if (!url) {
+      await recordFailure({ kind: "generation-image", source: "edit-image", status: 502, message: "Nano Banana 2 returned no edited image." });
+      return jsonError("Nano Banana 2 returned no edited image.", 502);
+    }
     return NextResponse.json({ url, type: "image", model, provider: "fal" });
   } catch (error) {
+    await recordFailure({ kind: "generation-image", source: "edit-image", message: error instanceof Error ? error.message : "AI image edit failed." });
     return jsonError(error instanceof Error ? error.message : "AI image edit failed.");
   }
 }

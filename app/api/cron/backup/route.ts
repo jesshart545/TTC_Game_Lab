@@ -7,6 +7,8 @@ import { createBackupSnapshot, isCronAuthorized } from "../../../../lib/project-
 // CRON_SECRET environment variable is set in the project. Anything else is
 // rejected — this endpoint exports every project, so it must never be
 // publicly callable.
+export const maxDuration = 60;
+
 export async function GET(request: Request) {
   if (!isCronAuthorized(request.headers.get("authorization"))) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });

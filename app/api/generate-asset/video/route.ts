@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordFailure } from "../../../../lib/failure-log";
 
 function extractVideoUrl(payload: any) {
   return String(
@@ -31,7 +32,10 @@ export async function GET(request: Request) {
     if (!response.ok) return errorResponse(payload?.error?.message || payload?.message || "Unable to retrieve Runway video.", response.status);
     if (String(payload?.status || "").toUpperCase() !== "SUCCEEDED") return errorResponse("Runway video is not finished yet.", 202);
     const outputUrl = Array.isArray(payload?.output) ? payload.output[0] : payload?.output;
-    if (!outputUrl) return errorResponse("Runway finished but returned no video URL.", 502);
+    if (!outputUrl) {
+      await recordFailure({ kind: "generation-video", source: "generate-asset/video-status", status: 502, message: "Runway finished but returned no video URL." });
+      return errorResponse("Runway finished but returned no video URL.", 502);
+    }
     const media = await fetch(String(outputUrl), { cache: "no-store" });
     if (!media.ok || !media.body) return errorResponse("Runway finished the video, but the file could not be retrieved.", 502);
     return new Response(media.body, { status: 200, headers: { "Content-Type": media.headers.get("content-type") || "video/mp4", "Cache-Control": "no-store, max-age=0" } });
@@ -61,6 +65,7 @@ export async function GET(request: Request) {
     const outputUrl = extractVideoUrl(payload);
 
     if (["failed", "error", "cancelled", "canceled"].includes(status)) {
+      await recordFailure({ kind: "generation-video", source: "generate-asset/video-status", status: 502, message: String(payload?.error || "Agnes video generation failed.") });
       return errorResponse(payload?.error || "Agnes video generation failed.", 502);
     }
 

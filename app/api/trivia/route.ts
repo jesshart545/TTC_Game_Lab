@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { triviaHistory, repeatedTrivia, type TriviaIdentity } from "../../../lib/trivia-history";
+import { recordFailure } from "../../../lib/failure-log";
 export const maxDuration=300;
 
 const DEFAULT_CATEGORIES = ["Science", "History", "Pop Culture", "Gaming", "Space"];
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
   const user=await requireCreator();
   if(!user)return jsonError("Sign in to generate trivia.",401);
   let saved:Awaited<ReturnType<typeof triviaHistory>>;
-  try{saved=await triviaHistory(user.id)}catch{return jsonError("Trivia history is unavailable. Please try again shortly.",503)}
+  try{saved=await triviaHistory(user.id)}catch(error){await recordFailure({kind:"trivia",source:"trivia/history",message:error instanceof Error?error.message:String(error),email:user.email});return jsonError("Trivia history is unavailable. Please try again shortly.",503)}
   const body = await request.json().catch(() => ({}));
   const excluded:TriviaIdentity[]=(Array.isArray(body.exclude)?body.exclude:[]).map((q:any)=>({question:String(q.question||q.prompt||""),answer:String(q.answer||"")}));
   const seedTopics = Array.isArray(body?.categories)
@@ -155,6 +156,7 @@ ${JSON.stringify(context)}
 
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
+      await recordFailure({ kind: "generation-text", source: "trivia/generate", status: response.status, message: String(payload?.error?.message || "Agnes trivia generation failed."), email: user.email });
       return jsonError(
         payload?.error?.message || "Agnes trivia generation failed.",
         response.status,
@@ -220,7 +222,7 @@ ${JSON.stringify(context)}
     );
   }
 
-  try{for(const category of built){for(const q of category.questions){if(!await saved.claim({question:q.prompt,answer:q.answer}))return jsonError("A question was already generated. Please regenerate for fresh questions.",409)}}}catch{return jsonError("Could not save trivia history. Please try again.",503)}
+  try{for(const category of built){for(const q of category.questions){if(!await saved.claim({question:q.prompt,answer:q.answer}))return jsonError("A question was already generated. Please regenerate for fresh questions.",409)}}}catch(error){await recordFailure({kind:"trivia",source:"trivia/history",message:error instanceof Error?error.message:String(error),email:user.email});return jsonError("Could not save trivia history. Please try again.",503)}
   return NextResponse.json({ mode: "source", categories: built });
 }
 

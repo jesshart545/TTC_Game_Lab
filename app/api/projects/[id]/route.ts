@@ -4,6 +4,7 @@ import { requireCreator, isAdmin } from "../../../../lib/auth/server";
 import { ensureProtectionSchema, trashProject } from "../../../../lib/project-protection";
 import { canUseCityCrimeScene } from "../../../../lib/city-crime-scene";
 import { creatorEmailForViewer } from "../../../../lib/creator-identity";
+import { recordFailure } from "../../../../lib/failure-log";
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await requireCreator();
@@ -66,7 +67,13 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   // Built-in demo projects may exist only in the client seed data and therefore have no Neon row.
   if (!rows.length) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   const project = { id: String(rows[0].id), name: String(rows[0].name ?? ""), owner_id: (rows[0].owner_id as string | null) ?? null };
-  const trashed = await trashProject(db, project, { id: user.id, email: user.email });
+  let trashed = false;
+  try {
+    trashed = await trashProject(db, project, { id: user.id, email: user.email });
+  } catch (error) {
+    await recordFailure({ kind: "trash", source: "projects/trash", message: error instanceof Error ? error.message : String(error), email: user.email, projectId: project.id, projectName: project.name });
+    return NextResponse.json({ error: "The project could not be moved to Trash. Please try again." }, { status: 500 });
+  }
   if (!trashed) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   return NextResponse.json({ ok: true, id: project.id, trashed: true });
 }
