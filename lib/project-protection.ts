@@ -348,8 +348,8 @@ export function backupExportKey(snapshotId: number, createdAt: string | Date) {
 // at them, and they are the last resort in a disaster.
 
 export type AssetBackupStatus = "not-configured" | "in-progress" | "complete" | "failed";
-export type AssetBackupSummary = { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[]; mirrorTotal: number; mirrorCopied: number; mirrorAlreadyPresent: number; status: AssetBackupStatus; error: string | null; updatedAt: string | null };
-export const EMPTY_ASSET_BACKUP: AssetBackupSummary = { configured: false, snapshotExported: false, total: 0, copied: 0, alreadyPresent: 0, totalBytes: 0, failed: [], mirrorTotal: 0, mirrorCopied: 0, mirrorAlreadyPresent: 0, status: "not-configured", error: null, updatedAt: null };
+export type AssetBackupSummary = { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[]; missing: string[]; mirrorTotal: number; mirrorCopied: number; mirrorAlreadyPresent: number; status: AssetBackupStatus; error: string | null; updatedAt: string | null };
+export const EMPTY_ASSET_BACKUP: AssetBackupSummary = { configured: false, snapshotExported: false, total: 0, copied: 0, alreadyPresent: 0, totalBytes: 0, failed: [], missing: [], mirrorTotal: 0, mirrorCopied: 0, mirrorAlreadyPresent: 0, status: "not-configured", error: null, updatedAt: null };
 
 export type AssetSource = {
   read: (key: string) => Promise<{ bytes: Uint8Array; contentType: string }>;
@@ -416,7 +416,7 @@ async function runMirrorPass(summary: AssetBackupSummary, payload: BackupPayload
   const budgetMs = opts.budgetMs ?? MIRROR_BUDGET_MS;
   const fileTimeoutMs = opts.fileTimeoutMs ?? MIRROR_FILE_TIMEOUT_MS;
   const startedAt = Date.now();
-  const next: AssetBackupSummary = { ...summary, configured: true, status: "in-progress", error: null, failed: [] };
+  const next: AssetBackupSummary = { ...summary, configured: true, status: "in-progress", error: null, failed: [], missing: summary.missing ?? [] };
   try {
     const held = new Set((await withFileTimeout(media.listKeys(BACKUP_ASSET_PREFIX), fileTimeoutMs, "listing the off-site backup storage")).map(k => k.slice(BACKUP_ASSET_PREFIX.length)));
     const referenced = collectAssetKeys(payload.projects);
@@ -438,8 +438,23 @@ async function runMirrorPass(summary: AssetBackupSummary, payload: BackupPayload
     const mirrorKeys = (liveKeys ?? []).filter(k => !k.startsWith("backups/"));
     if (liveKeys) next.mirrorTotal = mirrorKeys.length;
     const referencedSet = new Set(referenced);
+    // Referenced files the live bucket no longer holds are missing at
+    // source: there is nothing to copy, so they leave the work queue and
+    // are recorded as missing instead of failing their read on every
+    // pass and blocking completion forever (Backup #47, 2026-12-03: a
+    // trashed project's data pointed at two files deleted long ago, and
+    // the mirror reported a false failure nightly while the full mirror
+    // stood at 153 of 153). Only a SUCCESSFUL listing can conclude
+    // absence — when the listing failed, the keys stay in the queue and
+    // fail honestly, exactly as before. A key already held off-site is
+    // not missing: it was copied while it still existed.
+    if (liveKeys) {
+      const liveSet = new Set(liveKeys);
+      next.missing = referenced.filter(k => !liveSet.has(k) && !held.has(k));
+    }
+    const missingSet = new Set(next.missing);
     const pending: string[] = [];
-    for (const key of referenced) if (!held.has(key)) pending.push(key);
+    for (const key of referenced) if (!held.has(key) && !missingSet.has(key)) pending.push(key);
     for (const key of mirrorKeys) if (!held.has(key) && !referencedSet.has(key)) pending.push(key);
     const failedNow: string[] = [];
     let attempted = 0;

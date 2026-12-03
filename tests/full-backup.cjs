@@ -228,15 +228,19 @@ function putLive(key, text, contentType = 'application/octet-stream') { liveBuck
   assert.equal(snap2.assetBackup.mirrorCopied, 0);
   assert.equal(snap2.assetBackup.mirrorAlreadyPresent, 4);
 
-  // A media file missing from live storage is reported, never fatal.
+  // A media file missing from live storage is missing at source, never
+  // fatal — and NOT a failure: the successful listing proves there is
+  // nothing to copy, so the key is recorded as missing and the mirror
+  // completes. (This pin used to expect a failure here; that was the
+  // false failure Backup #47 reported nightly over a trashed project's
+  // long-deleted files — see tests/backup-mirror.cjs case 7.)
   seedProject(store, 'p3', ['projects/p3/ghost.png']);
   const snap3 = await protection.createBackupSnapshot(db);
-  assert.deepEqual([...snap3.assetBackup.failed], ['projects/p3/ghost.png']);
+  assert.deepEqual([...snap3.assetBackup.failed], []);
+  assert.deepEqual([...snap3.assetBackup.missing], ['projects/p3/ghost.png']);
+  assert.equal(snap3.assetBackup.status, 'complete');
   assert.equal(snap3.assetBackup.total, 4);
-  // …and the failure ALSO lands in the failure log (the earlier clean
-  // backups recorded nothing there).
-  assert.equal(store.failures.filter(f => f.kind === 'backup-media').length, 1, 'the media failure reached the failure log');
-  assert.equal(store.failures.length, 1, 'clean backup runs record no failures');
+  assert.equal(store.failures.length, 0, 'missing-at-source records no failure, and clean runs record none either');
 
   // Restore brings a lost media file back from the off-site copy.
   liveBucket.delete('projects/p2/clip.mp4');
@@ -301,7 +305,20 @@ function putLive(key, text, contentType = 'application/octet-stream') { liveBuck
   seedProject(logStore, 'm1', ['projects/m1/gone.png']);
   backupBucket.clear(); liveBucket.clear();
   putLive('projects/m1/kept.png', 'KEPT', 'image/png'); // unreferenced: mirror-only, copies fine
-  const mediaSnap = await protection.createBackupSnapshot(logDb);
+  putLive('projects/m1/gone.png', 'GONE', 'image/png'); // referenced AND present at the source
+  // A genuine media-copy failure: the file exists in the live bucket
+  // (so it is not missing at source) but the off-site write for it
+  // throws. (A referenced file simply ABSENT from the live bucket is
+  // the missing-at-source case above — not a failure.)
+  const flakyMedia = {
+    listKeys: media.listKeys,
+    get: media.get,
+    put: async (key, body, contentType) => {
+      if (key === 'backups/assets/projects/m1/gone.png') throw new Error('off-site write exploded');
+      return media.put(key, body, contentType);
+    },
+  };
+  const mediaSnap = await protection.createBackupSnapshot(logDb, undefined, flakyMedia);
   assert.deepEqual([...mediaSnap.assetBackup.failed], ['projects/m1/gone.png']);
   const mediaEntries = logStore.failures.filter(f => f.kind === 'backup-media');
   assert.equal(mediaEntries.length, 1, 'one grouped media entry per run, never one per file');
@@ -311,8 +328,8 @@ function putLive(key, text, contentType = 'application/octet-stream') { liveBuck
   assert.ok(listing.open.some(g => g.kind === 'backup-media' && g.count === 1 && !g.resolved), 'the rundown shows the media failure as open');
   assert.equal(listing.resolved.length, 0);
 
-  // The missing file arrives; the next run is clean and the earlier
-  // failure shows as self-resolved.
+  // With healthy off-site storage again, the next run copies the file;
+  // the run is clean and the earlier failure shows as self-resolved.
   putLive('projects/m1/gone.png', 'FOUND', 'image/png');
   await protection.createBackupSnapshot(logDb);
   listing = await failureLog.listFailureGroups(logDb);
