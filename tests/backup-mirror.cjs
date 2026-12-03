@@ -244,5 +244,16 @@ function assetKeysInBucket() { return [...backupBucket.keys()].filter(k => k.sta
     currentMedia = workingMedia();
   }
 
+  // ---- 6. The middleware lets BOTH cron routes through unauthenticated ----
+  // The continuation cron is useless if proxy.ts bounces its ticks to the
+  // sign-in page (Vercel cron does not follow the 307): on 2026-12-03 the
+  // mirror sat stuck at 30 of 127 because only /api/cron/backup was on the
+  // allowlist and /api/cron/backup-mirror was not.
+  {
+    const proxySource = fs.readFileSync('proxy.ts', 'utf8');
+    assert.ok(proxySource.includes('path === "/api/cron/backup"'), 'proxy.ts allowlists the nightly backup cron');
+    assert.ok(proxySource.includes('path === "/api/cron/backup-mirror"'), 'proxy.ts allowlists the mirror continuation cron');
+  }
+
   console.log('backup-mirror: all assertions passed');
 })().catch(error => { console.error(error); process.exit(1); });
