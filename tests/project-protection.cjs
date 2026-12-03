@@ -112,6 +112,7 @@ function makeDb(store) {
         return rows.map(r => ({ ...r }));
       }
     }
+    if (q.includes('information_schema')) return []; // this fake owns no enumerable tables; the v2 section degrades to empty
     throw new Error('Unexpected SQL: ' + q);
   };
 }
@@ -125,7 +126,7 @@ const objectStorageStub = {
   putAsset: async (key, body, contentType) => { if (defaultExportHook) return defaultExportHook.put(key, body, contentType); },
   deleteAsset: async key => { if (defaultExportHook) return defaultExportHook.remove(key); },
 };
-const protection = load('lib/project-protection.ts', id => id === './db' ? {} : id === './object-storage' ? objectStorageStub : id === './backup-storage' ? { getBackupMediaStorage: () => null, backupAssetKey: k => 'backups/assets/' + k, BACKUP_ASSET_PREFIX: 'backups/assets/' } : require(id));
+const protection = load('lib/project-protection.ts', id => id === './db' ? {} : id === './object-storage' ? objectStorageStub : id === './backup-storage' ? { getBackupMediaStorage: () => null, backupAssetKey: k => 'backups/assets/' + k, BACKUP_ASSET_PREFIX: 'backups/assets/' } : id === './failure-log' ? { recordFailure: async () => {}, noteOperationSuccess: async () => {} } : require(id));
 function recordingStorage() {
   const objects = new Map(); const removed = [];
   return {
@@ -247,7 +248,8 @@ const params = id => ({ params: Promise.resolve({ id }) });
     store.liveHosts.set('b1', 'hosthash');
     store.liveCards.push({ project_id: 'b1', tool_id: 'tool-9', version: 3, data: { used: [1] } });
     const payload = await protection.buildBackupPayload(db);
-    assert.equal(payload.version, 1);
+    assert.equal(payload.version, 2); // v2 (full-site backup): the dedicated sections are unchanged, a tables section is added
+    assert.ok(Array.isArray(payload.tables)); assert.equal(payload.tables.length, 0); // this fake enumerates no tables, so the section is empty rather than failing the payload
     assert.equal(payload.projects.length, 2);
     const p1 = payload.projects.find(p => p.id === 'b1');
     for (const key of ['id', 'slug', 'name', 'description', 'status', 'theme', 'prompt', 'data', 'owner_id']) assert.ok(key in p1, 'payload project missing ' + key);
@@ -420,7 +422,7 @@ const params = id => ({ params: Promise.resolve({ id }) });
   {
     const sql = [];
     const recordingDb = async (parts, ...values) => { sql.push(parts.join('?').replace(/\s+/g, ' ').trim()); return []; };
-    const fresh = load('lib/project-protection.ts', id => id === './db' ? {} : id === './object-storage' ? objectStorageStub : id === './backup-storage' ? { getBackupMediaStorage: () => null, backupAssetKey: k => 'backups/assets/' + k, BACKUP_ASSET_PREFIX: 'backups/assets/' } : require(id));
+    const fresh = load('lib/project-protection.ts', id => id === './db' ? {} : id === './object-storage' ? objectStorageStub : id === './backup-storage' ? { getBackupMediaStorage: () => null, backupAssetKey: k => 'backups/assets/' + k, BACKUP_ASSET_PREFIX: 'backups/assets/' } : id === './failure-log' ? { recordFailure: async () => {}, noteOperationSuccess: async () => {} } : require(id));
     await fresh.ensureProtectionSchema(recordingDb);
     await fresh.ensureProtectionSchema(recordingDb); // second call: memoized, no duplicate DDL
     await Promise.all([fresh.ensureProtectionSchema(recordingDb), fresh.ensureProtectionSchema(recordingDb)]);

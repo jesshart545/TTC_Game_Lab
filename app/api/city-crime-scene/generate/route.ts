@@ -3,6 +3,7 @@ import { assistantProvider } from "../../../../lib/assistant-provider";
 import { validateCityCrimeScene, validateCityCrimeSceneStandards, readCityCrimeSceneConfig, type CityCrimeSceneConfig, canUseCityCrimeScene } from "../../../../lib/city-crime-scene";
 import { getDb } from "../../../../lib/db";
 import { requireCreator } from "../../../../lib/auth/server";
+import { recordFailure } from "../../../../lib/failure-log";
 
 export const maxDuration = 180;
 
@@ -109,6 +110,7 @@ export async function POST(request: Request) {
         lastError = String(payload?.error?.message || payload?.message || `Provider error ${response.status}`);
         const retryable = response.status === 429 || response.status >= 500;
         if (retryable) continue;
+        await recordFailure({ kind: "generation-text", source: "city-crime-scene/generate", status: 502, message: lastError || "The mystery could not be generated.", email: me?.email || "" });
         return NextResponse.json({ error: lastError || "The mystery could not be generated." }, { status: 502 });
       }
       const text = String(payload?.choices?.[0]?.message?.content || "");
@@ -130,5 +132,6 @@ export async function POST(request: Request) {
       lastError = "Could not reach the AI service.";
     }
   }
+  await recordFailure({ kind: "generation-text", source: "city-crime-scene/generate", status: 502, message: lastError || "The mystery could not be generated right now.", email: me?.email || "" });
   return NextResponse.json({ error: lastError || "The mystery could not be generated right now." }, { status: 502 });
 }

@@ -224,6 +224,7 @@ test('mailbox views: user feedback by default set, system alerts behind their ow
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/feedback-email': { sendFeedbackEmail: async () => ({ sent: true }), sendFeedbackReply: async () => ({ sent: true }) },
     '../../../lib/site-owner': owner,
+    '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },
   }, { console: { ...console, error: () => {} } });
   const get = (url) => route.GET(new Request(url));
 

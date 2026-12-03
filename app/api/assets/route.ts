@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "../../../lib/db";
 import { requireCreator, isAdmin } from "../../../lib/auth/server";
 import { deleteAssetsByPrefix, getAssetUploadUrl, getAssetUrl, putAsset } from "../../../lib/object-storage";
+import { recordFailure } from "../../../lib/failure-log";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
     const url = await getAssetUrl(key);
     return NextResponse.json({ name: file.name, type: file.type || "application/octet-stream", storageKey: key, url });
   } catch (error) {
+    await recordFailure({ kind: "asset-upload", source: "assets/upload", message: error instanceof Error ? error.message : "Asset upload failed." });
     return NextResponse.json({ error: error instanceof Error ? error.message : "Asset upload failed." }, { status: 500 });
   }
 }
@@ -84,5 +86,8 @@ export async function DELETE(request: Request) {
     : await db`SELECT id, owner_id FROM projects WHERE id = ${projectId} AND owner_id = ${user.id} LIMIT 1`;
   if (!rows.length) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   try { const deleted = await deleteAssetsByPrefix(key); return NextResponse.json({ deleted }); }
-  catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Asset delete failed." }, { status: 500 }); }
+  catch (error) {
+    await recordFailure({ kind: "asset-delete", source: "assets/delete", message: error instanceof Error ? error.message : "Asset delete failed.", email: user.email, projectId });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Asset delete failed." }, { status: 500 });
+  }
 }

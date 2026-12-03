@@ -81,6 +81,7 @@ function moduleFrom(file, deps = {}, globals = {}) {
     '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => false },
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/site-owner': { isSiteOwner: () => false },
+    '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },
     '../../../lib/feedback-email': { sendFeedbackEmail: async (input) => { emailCalls.push(input); return { sent: false, reason: 'not-configured' }; } },
   });
   async function post(body) {

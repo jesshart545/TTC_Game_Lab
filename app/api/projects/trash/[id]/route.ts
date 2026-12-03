@@ -3,6 +3,7 @@ import { getDb } from "../../../../../lib/db";
 import { requireCreator, isAdmin } from "../../../../../lib/auth/server";
 import { deleteAssetsByPrefix } from "../../../../../lib/object-storage";
 import { ensureProtectionSchema, restoreTrashedProject, deleteProjectForever } from "../../../../../lib/project-protection";
+import { recordFailure } from "../../../../../lib/failure-log";
 
 // POST { action: "restore" }        — bring a trashed project back to the library.
 // POST { action: "delete-forever" } — the old hard delete: stored assets are
@@ -30,7 +31,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const project = { id: String(rows[0].id), name: String(rows[0].name ?? ""), owner_id: (rows[0].owner_id as string | null) ?? null };
   const actor = { id: user.id, email: user.email };
   if (action === "restore") {
-    const restored = await restoreTrashedProject(db, project, actor);
+    let restored = false;
+    try {
+      restored = await restoreTrashedProject(db, project, actor);
+    } catch (error) {
+      await recordFailure({ kind: "restore", source: "trash/restore", message: error instanceof Error ? error.message : String(error), email: user.email, projectId: project.id, projectName: project.name });
+      return NextResponse.json({ error: "The project could not be restored. Please try again." }, { status: 500 });
+    }
     if (!restored) return NextResponse.json({ error: "Trashed project not found." }, { status: 404 });
     return NextResponse.json({ ok: true, id: project.id, restored: true });
   }
@@ -38,8 +45,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     deletedAssets = await deleteAssetsByPrefix(`projects/${project.id}/`);
   } catch (error) {
+    await recordFailure({ kind: "trash", source: "trash/delete-forever", message: error instanceof Error ? error.message : String(error), email: user.email, projectId: project.id, projectName: project.name });
     return NextResponse.json({ error: error instanceof Error ? `Could not delete project assets: ${error.message}` : "Could not delete project assets." }, { status: 500 });
   }
-  await deleteProjectForever(db, project, actor);
+  try {
+    await deleteProjectForever(db, project, actor);
+  } catch (error) {
+    await recordFailure({ kind: "trash", source: "trash/delete-forever", message: error instanceof Error ? error.message : String(error), email: user.email, projectId: project.id, projectName: project.name });
+    return NextResponse.json({ error: "The project could not be deleted. Please try again." }, { status: 500 });
+  }
   return NextResponse.json({ ok: true, id: project.id, deletedForever: true, deletedAssets });
 }

@@ -13,6 +13,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { randomUUID, randomInt } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, accusationVerdict, readCityCrimeSceneLiveState, ccssProgress, ccssUnlocksForRevealedClues, ccssQuestioningOpen, ccssHelperAvailable, generalizedKeyEvidence } from "../../../../lib/city-crime-scene";
 import { verifyYoutube } from "../../../../lib/youtube-server";
+import { recordFailure } from "../../../../lib/failure-log";
 import { youtubeId, youtubePosition, safeYoutubePlacement } from "../../../../lib/youtube";
 import type { YouTubeState } from "../../../../lib/youtube";
 
@@ -418,7 +419,10 @@ export async function POST(request: Request, context: Context) {
       const payload = JSON.stringify(state);
       const rows = await live.db`INSERT INTO live_events (project_id,control_id,event_type,payload) VALUES (${live.project.id},'youtube','youtube',${payload}::jsonb) RETURNING id`;
       return NextResponse.json({ ok: true, id: Number(rows[0].id), state });
-    } catch(error) { return NextResponse.json({ error: error instanceof Error ? error.message : "YouTube playback could not be started." }, { status: 502 }); }
+    } catch(error) {
+      await recordFailure({ kind: "live", source: "live/youtube", status: 502, message: error instanceof Error ? error.message : "YouTube playback could not be started.", projectId: live.project.id, projectName: live.project.name });
+      return NextResponse.json({ error: error instanceof Error ? error.message : "YouTube playback could not be started." }, { status: 502 });
+    }
   }
 
   if (body.trivia) {

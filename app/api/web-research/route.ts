@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isResearchPurpose, type ResearchAnalysis } from "../../../lib/web-research";
 import { checkedResearchAnalysis, checkedResearchSources, distinctResearchDomains, researchAccess, researchLimit } from "../../../lib/web-research-server";
+import { recordFailure } from "../../../lib/failure-log";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -62,6 +63,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ analysis, sources }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.warn("Research analysis unavailable", error instanceof Error ? error.name : "Unknown error");
+    await recordFailure({ kind: "search", source: "web-research", status: 502, message: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({ error: "I could not produce a source-supported explanation. Nothing was changed; your search excerpts and manual comparison are still available." }, { status: 502 });
   }
 }

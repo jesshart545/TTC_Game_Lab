@@ -66,7 +66,7 @@ memory.set(notes.researchNotesKey('bad'), 'not-json'); assert.equal(notes.readRe
 const env = { SEARCH_SERVICE_KEY: secret, AGNES_API_KEY: 'test-model-key-not-production', AGNES_MODEL: 'configured-test-model', SEARCH_INTERNAL_URL: 'https://test-search.example' };
 const fetchCalls = []; let providerReply = valid, providerOk = true;
 const fetchMock = async (url, options) => { fetchCalls.push({ url, options }); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(providerReply) } }] }), { status: providerOk ? 200 : 502 }); };
-const deps = { 'next/server': { NextResponse: { json: (body, options = {}) => new Response(JSON.stringify(body), { status: options.status || 200, headers: options.headers }) } }, '../../../lib/web-research': shared, '../../../lib/web-research-server': server };
+const deps = { 'next/server': { NextResponse: { json: (body, options = {}) => new Response(JSON.stringify(body), { status: options.status || 200, headers: options.headers }) } }, '../../../lib/web-research': shared, '../../../lib/web-research-server': server, '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} } };
 const route = moduleFrom('app/api/web-research/route.ts', deps, { process: { env }, fetch: fetchMock });
 const request = (body, headers = {}) => new Request('https://app.example/api/web-research', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 (async () => {

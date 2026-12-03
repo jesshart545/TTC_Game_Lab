@@ -14,6 +14,7 @@ const route=moduleFrom('app/api/site-support/route.ts',{
  'next/server':{NextResponse:{json:(body,options)=>Response.json(body,options)}},
  '../../../lib/site-support':shared,
  '../../../lib/web-research-server':{researchAccess:access},
+ '../../../lib/failure-log':{recordFailure:async()=>{},noteOperationSuccess:async()=>{}},
 },{process:{env:{AGNES_API_KEY:'mock-provider-key'}},fetch:async(url,options)=>{assert.equal(url,'https://apihub.agnes-ai.com/v1/chat/completions');providerCalls.push(JSON.parse(options.body));return Response.json(available?{choices:[{message:{content:JSON.stringify(providerReply)}}]}:{error:'offline'},{status:available?200:503});}});
 const context={scope:'project:test',page:'project',stage:'Build Space',section:'Assets & tools',assetCount:2,status:'Error at https://secret.test?key=hidden',hostKey:'not-for-model',project:{private:'not-for-model'}};
 async function post(body){return route.POST(new Request('https://example.test/api/site-support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));}

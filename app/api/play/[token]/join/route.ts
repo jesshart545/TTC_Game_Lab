@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { joinPlayer, roomView } from "../../../../../lib/game-room";
 import { insertPlayer, saveRoom } from "../../../../../lib/game-room-store";
+import { recordFailure } from "../../../../../lib/failure-log";
 import { loadPlayRoom, sessionUser } from "../helpers";
 
 type Context = { params: Promise<{ token: string }> };
@@ -18,10 +19,15 @@ export async function POST(request: Request, context: Context) {
   const isCreator = !!user && (user.id === loaded.room.ownerId || (!!user.email && user.email.toLowerCase() === loaded.ownerEmail.toLowerCase()));
   const result = joinPlayer(loaded.room, loaded.players, { name: String(body.name ?? ""), isCreator }, Date.now());
   if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
-  if (result.joined) {
-    await insertPlayer(loaded.db, loaded.room.id, result.player);
-  } else if (result.player.isCreator) {
-    await saveRoom(loaded.db, loaded.room, loaded.players);
+  try {
+    if (result.joined) {
+      await insertPlayer(loaded.db, loaded.room.id, result.player);
+    } else if (result.player.isCreator) {
+      await saveRoom(loaded.db, loaded.room, loaded.players);
+    }
+  } catch (error) {
+    await recordFailure({ kind: "game-room", source: "play/join", message: error instanceof Error ? error.message : String(error), projectId: loaded.room.projectId, projectName: loaded.room.title });
+    return NextResponse.json({ error: "The game could not be joined right now. Please try again." }, { status: 500 });
   }
   return NextResponse.json({
     playerId: result.player.id,

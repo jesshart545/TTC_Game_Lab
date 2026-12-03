@@ -3,6 +3,7 @@ import { requireCreator, isAdmin } from "../../../../../lib/auth/server";
 import { ensureGameTables, gameDb, findRoomForProject, createGameRoom } from "../../../../../lib/game-room-store";
 import { pickGame } from "../../../../../lib/game-room";
 import { restoreTriviaBoardAnswers } from "../../../../../lib/quiz-board";
+import { recordFailure } from "../../../../../lib/failure-log";
 import type { Project } from "../../../../../lib/project";
 
 type Context = { params: Promise<{ id: string }> };
@@ -67,14 +68,20 @@ export async function POST(_request: Request, context: Context) {
   const picked = pickGame(snapshot);
   if ("error" in picked) return NextResponse.json({ error: picked.error }, { status: 422 });
   const title = typeof (picked.config as { title?: unknown }).title === "string" ? String((picked.config as { title: string }).title) : project.name;
-  const room = await createGameRoom(db, {
-    projectId: project.id,
-    ownerId: found.ownerId,
-    ownerEmail: user.email,
-    gameType: picked.gameType,
-    title,
-    snapshot,
-    config: picked.config,
-  });
+  let room: Awaited<ReturnType<typeof createGameRoom>>;
+  try {
+    room = await createGameRoom(db, {
+      projectId: project.id,
+      ownerId: found.ownerId,
+      ownerEmail: user.email,
+      gameType: picked.gameType,
+      title,
+      snapshot,
+      config: picked.config,
+    });
+  } catch (error) {
+    await recordFailure({ kind: "game-room", source: "game-room/create", message: error instanceof Error ? error.message : String(error), email: user.email, projectId: project.id, projectName: project.name });
+    return NextResponse.json({ error: "The share link could not be made right now. Please try again." }, { status: 500 });
+  }
   return NextResponse.json({ room: { token: room.token, path: `/play/${room.token}`, status: room.status, gameType: room.gameType }, reused: false });
 }

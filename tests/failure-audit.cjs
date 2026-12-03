@@ -165,15 +165,15 @@ test('failures with no project say so plainly, and no audit line is a bare error
   }
 });
 
-test('the audit route and schedule are wired like the backup cron', () => {
+test('the mailbox sweep is retired — the rundown lives in the dashboard, not the mailbox', () => {
   const fs = require('node:fs');
   const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
-  const entry = (vercel.crons || []).find(c => c.path === '/api/cron/failure-audit');
-  assert(entry, 'vercel.json carries the failure-audit cron');
-  assert.equal(entry.schedule, '23 */4 * * *', 'the sweep runs every 4 hours');
-  const route = fs.readFileSync(path.join(root, 'app/api/cron/failure-audit/route.ts'), 'utf8');
-  assert(route.includes('isCronAuthorized'), 'the sweep uses the same cron authorization as the backup');
-  assert(route.includes('anyPresenceWithin'), 'activity comes from the presence stamps');
+  assert(!(vercel.crons || []).some(c => c.path === '/api/cron/failure-audit'), 'vercel.json no longer schedules the failure-audit sweep');
+  assert((vercel.crons || []).some(c => c.path === '/api/cron/backup'), 'the nightly backup cron is untouched');
+  assert(!fs.existsSync(path.join(root, 'app/api/cron/failure-audit/route.ts')), 'the sweep route is removed — nothing writes audit rows into support_messages anymore');
+  const healthRoute = fs.readFileSync(path.join(root, 'app/api/admin/health/route.ts'), 'utf8');
+  assert(healthRoute.includes('isSiteOwner'), 'the rundown endpoint is gated to the site owner');
+  assert(healthRoute.includes('listFailureGroups'), 'the rundown reads the failure log live');
   const alerts = fs.readFileSync(path.join(root, 'lib/admin-alerts.ts'), 'utf8');
   assert(alerts.includes('recordFailure'), 'credit alerts record into the failure log instead of writing mailbox rows');
   assert(!alerts.includes('INSERT INTO support_messages'), 'the old per-failure mailbox write is gone');

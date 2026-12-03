@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-type Snapshot = { id: number; createdAt: string | null; projectCount: number; exportKey: string | null; exportedAt: string | null; exportError: string | null; assetBackup: { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[] } | null };
+type Snapshot = { id: number; createdAt: string | null; projectCount: number; exportKey: string | null; exportedAt: string | null; exportError: string | null; assetBackup: { configured: boolean; snapshotExported: boolean; total: number; copied: number; alreadyPresent: number; totalBytes: number; failed: string[]; mirrorTotal?: number; mirrorCopied?: number; mirrorAlreadyPresent?: number; status?: string; error?: string | null; updatedAt?: string | null } | null; fullBackup: { tableCount: number; totalRows: number; tables: Record<string, number>; failedTables: string[]; enumerationError: string | null; auth: { schema: string | null; tables: number; rows: number; readable: boolean; error: string | null } } | null };
 type AuditEntry = { id: number; projectId: string; projectTitle: string; ownerId: string | null; actorEmail: string | null; action: string; createdAt: string | null };
 type SnapshotProject = { id: string; name: string; status: string; ownerId: string | null; trashedAtBackup: string | null };
 
@@ -79,7 +79,7 @@ export default function AdminProtectionPage() {
     {admin === false && <p role="alert">Admin access required. Sign in with an admin account to manage backups.</p>}
     {admin === true && <>
       <section><h2>Backups</h2>
-        <p>Every night all project data is backed up automatically; the newest {14} snapshots are kept. Each snapshot is also copied to external object storage, and every project's media files — every picture, video, and sound — are copied to the separate off-site backup storage as part of the same backup, so a restore brings back the whole project, files included. A backup can recreate a project exactly as it was — use it when a project disappears outside the normal delete flow.</p>
+        <p>Every night all project data is backed up automatically; the newest {14} snapshots are kept. Each snapshot is also copied to external object storage, and every project's media files — every picture, video, and sound — are copied to the separate off-site backup storage as part of the same backup (copying starts with the backup and, when there are many files, finishes in the background over the next few minutes), so a restore brings back the whole project, files included. A backup can recreate a project exactly as it was — use it when a project disappears outside the normal delete flow.</p>
         <button type="button" className="build-btn" disabled={busy} onClick={backUpNow}>Back up now</button>
         {snapshots.length === 0 && <p>No backups yet. Run one now, or wait for tonight's automatic backup.</p>}
         <ul>
@@ -94,11 +94,31 @@ export default function AdminProtectionPage() {
                   ? <>External copy: saved {new Date(snapshot.exportedAt).toLocaleString()}{snapshot.exportKey ? <> · <code>{snapshot.exportKey}</code></> : null}</>
                   : <>External copy: none recorded</>}
             </small></div>
-            {snapshot.assetBackup?.configured && <div><small>
-              Off-site media backup: {snapshot.assetBackup.total === 0
-                ? "no media files in this snapshot"
-                : <>{snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site{snapshot.assetBackup.failed.length ? <> · <strong>{snapshot.assetBackup.failed.length} could not be copied</strong></> : null}</>}
+            {snapshot.assetBackup?.configured ? <div><small>
+              Off-site media backup: {snapshot.assetBackup.status === "failed"
+                ? <><strong>failed</strong>{snapshot.assetBackup.error ? <> — {snapshot.assetBackup.error}</> : snapshot.assetBackup.failed.length ? <> — {snapshot.assetBackup.failed.length} file(s) could not be copied</> : null}</>
+                : snapshot.assetBackup.status === "in-progress"
+                  ? <>in progress — {snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site so far; the rest copies over the next few minutes</>
+                  : snapshot.assetBackup.total === 0
+                    ? "no media files in this snapshot"
+                    : <>{snapshot.assetBackup.alreadyPresent + snapshot.assetBackup.copied} of {snapshot.assetBackup.total} file(s) held off-site{snapshot.assetBackup.failed.length ? <> · <strong>{snapshot.assetBackup.failed.length} could not be copied</strong></> : null}</>}
               {snapshot.assetBackup.snapshotExported ? " · snapshot data copied off-site too" : ""}
+            </small></div>
+            : snapshot.assetBackup
+              ? <div><small>Off-site media backup: <strong>not set up</strong> — the off-site backup storage is not configured, so this backup has no off-site copy.</small></div>
+              : <div><small>Off-site media backup: no record for this backup.</small></div>}
+            {snapshot.assetBackup?.configured && (snapshot.assetBackup.mirrorTotal ?? 0) > 0 && <div><small>
+              Full media mirror: {snapshot.assetBackup.mirrorAlreadyPresent! + snapshot.assetBackup.mirrorCopied!} of {snapshot.assetBackup.mirrorTotal} file(s) in the live bucket held off-site, including files no project references
+            </small></div>}
+            {snapshot.fullBackup && <div><small>
+              Full-site data: {snapshot.fullBackup.tableCount} table(s), {snapshot.fullBackup.totalRows} row(s) in the export
+              {snapshot.fullBackup.enumerationError ? <> · <strong>table list could not be read: {snapshot.fullBackup.enumerationError}</strong></> : null}
+              {snapshot.fullBackup.failedTables.length ? <> · <strong>{snapshot.fullBackup.failedTables.length} table(s) could not be read: {snapshot.fullBackup.failedTables.join(", ")}</strong></> : null}
+              {snapshot.fullBackup.auth.schema
+                ? snapshot.fullBackup.auth.readable
+                  ? <> · accounts (Neon Auth) included: {snapshot.fullBackup.auth.rows} row(s)</>
+                  : <> · <strong>accounts (Neon Auth) NOT fully included{snapshot.fullBackup.auth.error ? <> — {snapshot.fullBackup.auth.error}</> : null}</strong></>
+                : <> · <strong>no Neon Auth schema found — accounts are not in this backup</strong></>}
             </small></div>}
             {openSnapshot === snapshot.id && <ul>
               {snapshotProjects.map(project => <li key={project.id}>

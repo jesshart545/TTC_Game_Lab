@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireCreator, isAdmin } from "../../../../../../lib/auth/server";
 import { getDb } from "../../../../../../lib/db";
 import { restoreProjectFromBackup } from "../../../../../../lib/project-protection";
+import { recordFailure } from "../../../../../../lib/failure-log";
 
 // Admin-only: restore ONE project from one backup snapshot.
 // The restore never overwrites an existing project row (live or trashed):
@@ -15,7 +16,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const body = await request.json().catch(() => ({}));
   const projectId = String((body as { projectId?: unknown }).projectId ?? "");
   if (!projectId) return NextResponse.json({ error: "A projectId is required." }, { status: 400 });
-  const result = await restoreProjectFromBackup(db, Number(id), projectId, { id: user.id, email: user.email });
+  let result: Awaited<ReturnType<typeof restoreProjectFromBackup>>;
+  try {
+    result = await restoreProjectFromBackup(db, Number(id), projectId, { id: user.id, email: user.email });
+  } catch (error) {
+    await recordFailure({ kind: "restore", source: "admin/backup-restore", message: error instanceof Error ? error.message : String(error), email: user.email, projectId });
+    return NextResponse.json({ error: "The restore could not be completed. Please try again." }, { status: 500 });
+  }
   if (!result.ok) {
     if (result.reason === "snapshot-not-found") return NextResponse.json({ error: "Backup snapshot not found." }, { status: 404 });
     if (result.reason === "project-not-in-backup") return NextResponse.json({ error: "That project is not in this backup snapshot." }, { status: 404 });

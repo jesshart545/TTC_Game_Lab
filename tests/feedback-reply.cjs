@@ -89,6 +89,7 @@ function moduleFrom(file, deps = {}, globals = {}) {
     '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => adminFlag },
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/site-owner': { isSiteOwner: (u) => !!u && String(u.email || '').trim().toLowerCase() === 'ladylovelace0627@gmail.com' },
+    '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },
     '../../../lib/feedback-email': {
       sendFeedbackEmail: async (input) => { submitEmailCalls.push(input); return { sent: true }; },
       sendFeedbackReply: async (input) => { events.push('email-reply'); replyEmailCalls.push(input); return replyEmailResult; },

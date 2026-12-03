@@ -8,12 +8,17 @@
  * resolve it (or honestly saying it needs a closer look). Nothing is
  * written to the admin mailbox per failure: that is what flooded it.
  *
- * A scheduled sweep (app/api/cron/failure-audit, every 4 hours) writes
- * ONE mailbox row — "Failure audit from Jewel", sender system, topic
- * "Site issue" — and only when someone was actually active on the site
- * in the last 4 hours AND there are unreported failures. The audit
- * groups identical failures (same kind + project + account + class)
- * into one line with a count.
+ * The rundown lives in the owner's admin dashboard (Site health,
+ * /admin/health, fed by listFailureGroups below): the log read live,
+ * grouped exactly the way the audit formats it — identical failures
+ * (same kind + project + account + class) collapse into one line with
+ * a count — with a notification on the owner's Home page when open
+ * groups are waiting. Until 2026-12-02 a scheduled sweep wrote that
+ * rundown into the support mailbox every 4 hours; Jessica moved it to
+ * the dashboard, so the sweep route and its cron are retired and
+ * nothing writes audit rows to the mailbox anymore. (runFailureAudit
+ * is retained below as the grouping/stamping machinery the tests
+ * exercise; no route calls it.)
  *
  * Self-resolution: when a later attempt of the same operation (same
  * signature: kind + project + account) SUCCEEDS, noteOperationSuccess
@@ -87,6 +92,81 @@ export function classifyFailure(input: FailureInput): FailureClassification {
         ? "The save was refused — the project belongs to another account or no longer exists, so nothing was overwritten. No fix is needed unless the owner expected it to save."
         : "Needs a closer look — the system could not pin down what blocked the save.",
     };
+  }
+  // Site backups (lib/project-protection.ts, wired 2026-12-02): each backup
+  // aspect gets its own kind so the audit shows them as separate lines and a
+  // later clean run of that aspect clears its own earlier failures. The
+  // specifics (error text, failed file/table names) ride in the detail.
+  if (kind === "backup" || kind.startsWith("backup-")) {
+    switch (kind) {
+      case "backup-export":
+        return {
+          cls: "provider-error",
+          plain: "A backup's copy to the off-site backup storage could not be written.",
+          resolve: "Needs a closer look — check the backup storage is reachable and its access keys still work. The copy inside the site's database still stands.",
+        };
+      case "backup-media":
+        return {
+          cls: "provider-error",
+          plain: "Some media files could not be copied to the off-site backup.",
+          resolve: "The named files are not in the off-site backup yet — the next clean backup run copies them and clears this on its own. If it keeps happening, the backup storage needs a closer look.",
+        };
+      case "backup-data":
+        return {
+          cls: "unknown",
+          plain: "Part of the site's data could not be read into the backup.",
+          resolve: "Needs a closer look — the named tables are missing from this backup until a run reads them cleanly.",
+        };
+      case "backup-accounts":
+        return {
+          cls: "unknown",
+          plain: "Account data was NOT fully included in the backup — the sign-in account tables could not be read.",
+          resolve: "Needs a closer look — the site's database access needs permission to read the account (neon_auth) tables, or accounts stay out of the backup.",
+        };
+      default:
+        return {
+          cls: "save",
+          plain: "The site backup could not be completed.",
+          resolve: "Needs a closer look — this backup run failed before it finished, so there is no new backup from it.",
+        };
+    }
+  }
+  // Site surfaces wired in on 2026-12-02 so ANY material failure reaches
+  // the rundown, not just Jewel's: uploads and file deletes, project
+  // trash/restore actions, Game Night room saves, feedback saves, the
+  // help assistant, YouTube and web-search lookups, live-show actions,
+  // and the trivia history. Each kind's wording is fixed here; the
+  // specifics ride in the detail.
+  if (kind === "asset-upload" || kind === "asset-delete") {
+    return kind === "asset-upload"
+      ? { cls: "provider-error", plain: "A file upload could not be completed.", resolve: "Needs a closer look — the file did not reach the site's storage. If it keeps happening, the storage service needs checking." }
+      : { cls: "provider-error", plain: "A stored file could not be deleted.", resolve: "Needs a closer look — the file is still in storage; deleting it can be tried again." };
+  }
+  if (kind === "trash" || kind === "restore") {
+    return kind === "trash"
+      ? { cls: "save", plain: "A project delete action could not be completed.", resolve: "Needs a closer look — the project was not deleted or moved; nothing else about it was changed." }
+      : { cls: "save", plain: "A restore could not be completed.", resolve: "Needs a closer look — nothing was overwritten; the restore can be tried again once the cause is fixed." };
+  }
+  if (kind === "game-room") {
+    return { cls: "save", plain: "Something in a Game Night room could not be saved, so the game may not have advanced.", resolve: "Players can rejoin and retry. If it keeps happening, the room's storage needs a closer look." };
+  }
+  if (kind === "feedback") {
+    return { cls: "save", plain: "A support message action could not be saved.", resolve: "Needs a closer look — the message, reply, or status was not stored; it can be sent again once the cause is fixed." };
+  }
+  if (kind === "support") {
+    return { cls: "provider-outage", plain: "The site's help assistant could not respond.", resolve: "Nothing to fix on our side if the provider recovers — it can simply be asked again. If it keeps failing, the provider needs a closer look." };
+  }
+  if (kind === "youtube") {
+    return { cls: "provider-outage", plain: "A YouTube lookup could not be completed.", resolve: "Nothing to fix on our side if YouTube recovers — it can simply be tried again." };
+  }
+  if (kind === "search") {
+    return { cls: "provider-outage", plain: "A web search could not be completed.", resolve: "Nothing to fix on our side if the search service recovers — it can simply be tried again." };
+  }
+  if (kind === "live") {
+    return { cls: "provider-error", plain: "Something could not be started on the live show.", resolve: "It can be tried again from the dashboard; if it keeps failing, the service behind it needs a closer look." };
+  }
+  if (kind === "trivia") {
+    return { cls: "save", plain: "The trivia history could not be reached, so trivia generation could not finish.", resolve: "Needs a closer look — trivia generation depends on that history to keep questions from repeating." };
   }
   if (status === 402 || CREDIT_PATTERNS.test(message)) {
     return {
@@ -284,6 +364,22 @@ const KIND_LABELS: Record<string, string> = {
   save: "project saves",
   task: "Jewel requests",
   validation: "Jewel requests",
+  backup: "site backups",
+  "backup-export": "backup copies",
+  "backup-media": "backup media copies",
+  "backup-data": "backup data reads",
+  "backup-accounts": "backup account coverage",
+  "asset-upload": "file uploads",
+  "asset-delete": "file deletions",
+  trash: "project deletions",
+  restore: "restores",
+  "game-room": "Game Night rooms",
+  feedback: "feedback saves",
+  support: "help assistant",
+  youtube: "YouTube lookups",
+  search: "web searches",
+  live: "live show actions",
+  trivia: "trivia history",
 };
 
 function kindLabel(kind: string): string {
@@ -311,16 +407,37 @@ export function buildFailureAudit(rows: FailureRow[]): string {
   return lines.join("\n");
 }
 
+export type FailureGroupListing = { open: FailureGroup[]; resolved: FailureGroup[] };
+
+/**
+ * The live rundown behind the owner's admin Health page (2026-12-02):
+ * the failure log read DIRECTLY and grouped exactly the way the audit
+ * formats them — the still-open groups first-class, plus the groups that
+ * cleared on their own within the last 7 days. Nothing is written and
+ * nothing is stamped: the page is a live view of the log, not a sweep.
+ */
+export async function listFailureGroups(db: any, opts: { now?: number; resolvedWindowMs?: number } = {}): Promise<FailureGroupListing> {
+  const now = opts.now ?? Date.now();
+  const windowMs = opts.resolvedWindowMs ?? 7 * 24 * 60 * 60 * 1000;
+  await ensureFailureLogSchema(db);
+  const openRows: FailureRow[] = await db`SELECT id,kind,source,account_email,project_id,project_name,cls,summary,resolve,detail,signature,self_resolved_at,created_at FROM jewel_failure_log WHERE self_resolved_at IS NULL ORDER BY created_at ASC, id ASC`;
+  const cutoff = new Date(now - windowMs).toISOString();
+  const resolvedRows: FailureRow[] = await db`SELECT id,kind,source,account_email,project_id,project_name,cls,summary,resolve,detail,signature,self_resolved_at,created_at FROM jewel_failure_log WHERE self_resolved_at IS NOT NULL AND self_resolved_at >= ${cutoff} ORDER BY created_at ASC, id ASC`;
+  return { open: groupFailures(openRows), resolved: groupFailures(resolvedRows) };
+}
+
 export type FailureAuditResult =
   | { wrote: true; failures: number; groups: number }
   | { wrote: false; reason: "no-activity" | "no-failures" };
 
 /**
- * The sweep itself. Writes at most ONE support_messages row (sender
- * system, topic "Site issue", so it lands in the mailbox's system
- * view), and only when someone was active in the window and there are
- * unreported failures. Reported failures are stamped so a later sweep
- * never repeats them.
+ * The retired mailbox sweep (kept as tested machinery — no route calls
+ * it since 2026-12-02, when the rundown moved to the admin dashboard).
+ * It writes at most ONE support_messages row (sender system, topic
+ * "Site issue", so it lands in the mailbox's system view), and only
+ * when someone was active in the window and there are unreported
+ * failures. Reported failures are stamped so a later sweep never
+ * repeats them.
  */
 export async function runFailureAudit(
   db: any,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { webResults } from "../../../lib/web-search";
 import { researchAccess, researchLimit, signResearchSource } from "../../../lib/web-research-server";
+import { recordFailure } from "../../../lib/failure-log";
 
 export const maxDuration = 30;
 export async function POST(request: Request) {
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ results: results.map(source => signResearchSource(source, access.identity, serviceKey)) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Web search request failed", error instanceof Error ? error.name : "Unknown error");
+    await recordFailure({ kind: "search", source: "web-search", status: 502, message: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({ error: "Search is temporarily unavailable. Your previous results are still here; try again shortly." }, { status: 502 });
   }
 }
