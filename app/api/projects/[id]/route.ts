@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "../../../../lib/db";
+import { getAuthDb, getDb } from "../../../../lib/db";
 import { requireCreator, isAdmin } from "../../../../lib/auth/server";
 import { ensureProtectionSchema, trashProject } from "../../../../lib/project-protection";
 import { canUseCityCrimeScene } from "../../../../lib/city-crime-scene";
@@ -33,7 +33,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const ownerRows = await db`SELECT id, name, owner_id FROM projects WHERE (id = ${id} OR slug = ${id}) AND deleted_at IS NULL LIMIT 1`;
     const ownerId = ownerRows[0]?.owner_id ? String(ownerRows[0].owner_id) : null;
     if (ownerId) {
-      const ownerUsers = await db`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
+      const ownerUsers = await (getAuthDb() ?? db)`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
       ownerEmail = ownerUsers[0]?.email ? String(ownerUsers[0].email) : null;
       ownerCcssEntitled = canUseCityCrimeScene(ownerEmail);
     }

@@ -65,7 +65,7 @@ function usersRoute(currentUser) {
   return moduleFrom('app/api/admin/users/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
     '../../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: (u) => !!u && (u.role === 'admin') },
-    '../../../../lib/db': { getDb: () => fakeDb },
+    '../../../../lib/db': { getDb: () => fakeDb, getAuthDb: () => fakeDb },
     '../../../../lib/site-owner': owner,
     '../../../../lib/presence': presence,
   });

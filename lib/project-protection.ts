@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getAuthDb, getDb } from "./db";
 import { assetExists, deleteAsset, getAssetBytes, listAssetKeys, putAsset } from "./object-storage";
 import { BACKUP_ASSET_PREFIX, backupAssetKey, getBackupMediaStorage, type BackupMediaStorage } from "./backup-storage";
 import { noteOperationSuccess, recordFailure } from "./failure-log";
@@ -198,14 +198,22 @@ async function exportAllTables(db: Db): Promise<{ tables: BackupTableExport[]; a
   const auth: AuthBackupSummary = { ...EMPTY_AUTH_SUMMARY };
   let enumerationError: string | null = null;
   const schemas = ["public"];
+  // Two doors during the Neon phase-out (stage 2): the app's own tables
+  // are read through the main connection, the neon_auth account tables
+  // through the auth connection, so accounts stay inside every backup
+  // even after the two live in different databases. Until the auth door
+  // is configured separately, it IS the main connection and this export
+  // reads exactly as it always has.
+  const authDb = getAuthDb() ?? db;
   try {
-    const found = await db`SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'neon_auth'`;
+    const found = await authDb`SELECT schema_name FROM information_schema.schemata WHERE schema_name = 'neon_auth'`;
     if (found.length) { schemas.push("neon_auth"); auth.schema = "neon_auth"; }
   } catch { /* the probe failing just means auth coverage is unknown; the public export below still stands */ }
   for (const schemaName of schemas) {
+    const conn = schemaName === "neon_auth" ? authDb : db;
     let names: string[] = [];
     try {
-      const listed = await db`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schemaName} AND table_type = 'BASE TABLE' ORDER BY table_name`;
+      const listed = await conn`SELECT table_name FROM information_schema.tables WHERE table_schema = ${schemaName} AND table_type = 'BASE TABLE' ORDER BY table_name`;
       names = listed.map(row => String((row as { table_name?: unknown }).table_name ?? ""));
     } catch (error) {
       const message = errorMessage(error);
@@ -229,8 +237,8 @@ async function exportAllTables(db: Db): Promise<{ tables: BackupTableExport[]; a
       }
       try {
         const rows = schemaName === "public" && name === "project_backups"
-          ? await db`SELECT id, created_at, project_count, export_key, exported_at, export_error FROM project_backups ORDER BY id`
-          : await db`SELECT * FROM ${db.unsafe(`"${schemaName}"."${name}"`)}`;
+          ? await conn`SELECT id, created_at, project_count, export_key, exported_at, export_error FROM project_backups ORDER BY id`
+          : await conn`SELECT * FROM ${conn.unsafe(`"${schemaName}"."${name}"`)}`;
         const list = rows as Array<Record<string, unknown>>;
         tables.push({ schema: schemaName, name, rowCount: list.length, rows: list });
         if (schemaName === "neon_auth") { auth.tables++; auth.rows += list.length; }
