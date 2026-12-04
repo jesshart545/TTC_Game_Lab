@@ -4,6 +4,7 @@ import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-aler
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { ACE_STEP_MODEL, KOKORO_MODEL, generateKokoroVoice, submitAceStepMusic } from "../../../lib/gradio-space";
 import { AGNES_IMAGE_MODEL, AGNES_VIDEO_MODEL, encodeAgnesImageResultId, generateAgnesImage, submitAgnesVideo } from "../../../lib/agnes-media";
+import { MUSE_IMAGE_MODEL, generateMuseImage } from "../../../lib/muse-media";
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -108,16 +109,66 @@ export async function POST(request: Request) {
   if (!prompt) return jsonError("A prompt is required.", 400);
 
   if (type === "image") {
-    const key = readSecret("FAL_KEY");
-    if (!key) return jsonError("FAL_KEY is not configured in Vercel.", 503);
     const referenceImage = typeof body?.promptImage === "string" ? body.promptImage.trim() : "";
     if (referenceImage && !/^https:\/\//i.test(referenceImage) && !/^data:image\//i.test(referenceImage)) return jsonError("Image reference must be an HTTPS URL or image data URI.",400);
-    const model = referenceImage ? "fal-ai/nano-banana-2/edit" : "fal-ai/nano-banana-2";
-    // Queue the request instead of waiting synchronously: image jobs can run for
-    // minutes, and a synchronous wait hangs the UI with no progress or errors.
     // Caliber: 2K default so full-bleed overlay art stays sharp on the 1920×1080 canvas.
     const allowedResolutions = ["0.5K", "1K", "2K", "4K"];
     const resolution = allowedResolutions.includes(String(body?.resolution)) ? String(body.resolution) : "2K";
+    // Muse Image is the primary still-image generator (owner-directed
+    // 2026-12-04), for text-to-image and image+prompt alike — the
+    // reference image rides to the edits endpoint, never dropped.
+    // On ANY Muse failure the chain falls through in order: Agnes —
+    // the generator Muse replaces as the site's image workhorse — is
+    // the first fallback, answered in the same shapes its fal-outage
+    // fallback below uses; then the fal path runs exactly as before.
+    // When no Meta key is configured the Muse rung is skipped and
+    // the chain is the old one, unchanged.
+    if (readSecret("META_API_KEY")) {
+      try {
+        const muse = await generateMuseImage({
+          prompt,
+          ...(referenceImage ? { referenceImage } : {}),
+        });
+        await noteGenerationSuccess("image");
+        return NextResponse.json({ type: "image", url: muse.url, model: MUSE_IMAGE_MODEL, provider: "muse" });
+      } catch (museError) {
+        console.error(`[muse-image] primary failed: ${museError instanceof Error ? museError.message : String(museError)}`);
+        try {
+          const fallback = await generateAgnesImage({
+            prompt,
+            ...(referenceImage ? { referenceImage } : {}),
+            resolution,
+            aspectRatio: typeof body?.aspectRatio === "string" ? body.aspectRatio : undefined,
+          });
+          if (fallback.url.startsWith("data:")) {
+            // Base64 result: hand it to the client directly, like the
+            // synchronous voice/music results — there is no job to poll.
+            await noteGenerationSuccess("image");
+            return NextResponse.json({ type: "image", url: fallback.url, model: AGNES_IMAGE_MODEL, provider: "agnes" });
+          }
+          // URL result: the clients poll image-status by request id, so
+          // the finished URL travels as the id and that route's Agnes
+          // branch answers completed — no client change needed.
+          await noteGenerationSuccess("image");
+          return NextResponse.json({
+            type: "image",
+            status: "processing",
+            requestId: encodeAgnesImageResultId(fallback.url),
+            statusUrl: "",
+            responseUrl: "",
+            model: AGNES_IMAGE_MODEL,
+            provider: "agnes",
+          });
+        } catch (fallbackError) {
+          console.error(`[agnes-image] fallback failed after Muse image failure: ${fallbackError instanceof Error ? fallbackError.message : String(fallbackError)}`);
+        }
+      }
+    }
+    const key = readSecret("FAL_KEY");
+    if (!key) return jsonError("FAL_KEY is not configured in Vercel.", 503);
+    const model = referenceImage ? "fal-ai/nano-banana-2/edit" : "fal-ai/nano-banana-2";
+    // Queue the request instead of waiting synchronously: image jobs can run for
+    // minutes, and a synchronous wait hangs the UI with no progress or errors.
     let submitResponse: Response | null = null;
     let submitPayload: any = {};
     let connectionFailed = false;

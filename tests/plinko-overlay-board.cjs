@@ -33,17 +33,20 @@ assert.ok(fs.existsSync('public/game-art/plinko-board-default.webp'), 'the neutr
   assert.ok(chance.includes(`const PLINKO_HOUSE_BOARD = "${HOUSE_BOARD}"`), 'the display\u2019s local fallback literal matches the shared default constant');
 }
 
-// ---- The generation prompt carries the quality floor -------------------------
+// ---- The generation prompt is short and style-first ---------------------------
+// Updated 2026-12-04 (owner-directed): Jessica ruled the old engineered
+// prompt — quality-floor clause, exemplar prose — was itself what
+// dragged the output below her standard, so the builder now emits her
+// own proven shape: "Cinematic quality cartoon image of …" plus only
+// the composition locks the game needs.
 {
   for (const words of ['underwater coral reef', '']) {
     const prompt = plinkoBoardArtPrompt(words);
-    assert.ok(prompt.includes('Quality floor, whatever the theme'), 'the quality-floor clause is unconditional');
-    assert.ok(prompt.includes('glowing marquee bulbs') && prompt.includes('richly illustrated'), 'the floor demands richly illustrated art with glowing marquee bulbs');
-    assert.ok(prompt.includes('not a photograph') && prompt.includes('living world'), 'the floor aims at an illustrated themed scene — a living world drawn from the theme — never a photograph of a cabinet');
+    assert.ok(prompt.startsWith('Cinematic quality cartoon image of a Plinko board'), 'the prompt opens style-first, in the owner\'s proven shape');
+    assert.ok(prompt.includes('built out of the theme itself'), 'the board is built out of the theme itself');
     assert.ok(prompt.includes('exactly nine empty open slot boxes'), 'the composition locks stay');
   }
   const barePrompt = plinkoBoardArtPrompt('');
-  assert.ok(barePrompt.includes('always an original design built from the creator\'s own specification'), 'generated boards are original designs from the requesting creator’s own spec');
   assert.ok(!/dial/i.test(barePrompt) && !/neon/i.test(barePrompt) && !/standard board/i.test(barePrompt) && !/uploaded/i.test(barePrompt), 'the built prompt never evokes Jessica\u2019s board — her board is the detail bar only, never a look to resemble');
   assert.ok(!/clown/i.test(barePrompt) && !/zombie/i.test(barePrompt) && !/rainbow/i.test(barePrompt) && !barePrompt.includes('TTC Game Lab'), 'the built prompt never evokes Jessica\u2019s specific exemplar boards — they set the standard, they are not designs to copy');
 }
