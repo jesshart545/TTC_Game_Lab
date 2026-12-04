@@ -14,7 +14,7 @@ import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { canUseCityCrimeScene, checkedCcssAttach } from "../../../lib/city-crime-scene";
-import { getDb } from "../../../lib/db";
+import { getAuthDb, getDb } from "../../../lib/db";
 import { getGameTemplate } from "../../../lib/game-templates";
 import { MuseApiError, MuseConnectionError, museChatCompletion, museConfigured } from "../../../lib/muse-client";
 import { assistantChatCompletion, assistantConfigured } from "../../../lib/assistant-provider";
@@ -213,11 +213,12 @@ async function storedProjectOwnerCcssEntitled(projectId: string): Promise<boolea
   try {
     const db = getDb();
     if (!db) return null;
+    const authDb = getAuthDb() ?? db;
     const rows = await db`SELECT owner_id FROM projects WHERE id = ${projectId} OR slug = ${projectId} LIMIT 1`;
     if (!rows.length) return null;
     const ownerId = rows[0].owner_id ? String(rows[0].owner_id) : null;
     if (!ownerId) return false;
-    const ownerUsers = await db`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
+    const ownerUsers = await authDb`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
     return canUseCityCrimeScene(ownerUsers[0]?.email ? String(ownerUsers[0].email) : null);
   } catch {
     return null;

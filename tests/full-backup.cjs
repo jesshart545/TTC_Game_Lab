@@ -155,7 +155,7 @@ const backupStorageStub = {
 const failureLog = load('lib/failure-log.ts', () => ({}));
 
 const protection = load('lib/project-protection.ts', id =>
-  id === './db' ? {} :
+  id === './db' ? { getAuthDb: () => null } :
   id === './object-storage' ? objectStorageStub :
   id === './backup-storage' ? backupStorageStub :
   id === './failure-log' ? failureLog :
@@ -164,7 +164,7 @@ const protection = load('lib/project-protection.ts', id =>
 // Same module with a failure log that always throws: a failure-log outage
 // must never change backup behavior.
 const protectionLogDown = load('lib/project-protection.ts', id =>
-  id === './db' ? {} :
+  id === './db' ? { getAuthDb: () => null } :
   id === './object-storage' ? objectStorageStub :
   id === './backup-storage' ? backupStorageStub :
   id === './failure-log' ? { recordFailure: async () => { throw new Error('failure log down'); }, noteOperationSuccess: async () => { throw new Error('failure log down'); } } :

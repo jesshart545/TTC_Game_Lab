@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getDb } from "../../../lib/db";
+import { getAuthDb, getDb } from "../../../lib/db";
 import { requireCreator, isAdmin } from "../../../lib/auth/server";
 import { ensureProtectionSchema } from "../../../lib/project-protection";
 import { createHash, randomBytes } from "node:crypto";
@@ -32,7 +32,7 @@ export async function GET() {
     const ownerIds = [...new Set(rows.map(row => (row as { owner_id?: unknown }).owner_id).filter((id): id is string => typeof id === "string" && !!id))];
     if (ownerIds.length) {
       try {
-        const ownerUsers = await db`SELECT id, email FROM neon_auth.user WHERE id = ANY(${ownerIds})`;
+        const ownerUsers = await (getAuthDb() ?? db)`SELECT id, email FROM neon_auth.user WHERE id = ANY(${ownerIds})`;
         emailByOwnerId = new Map(ownerUsers.map(owner => [String(owner.id), owner.email ? String(owner.email) : ""]));
       } catch { emailByOwnerId = new Map(); }
     }
@@ -93,7 +93,7 @@ async function postProjects(request: Request) {
   let keepCcss = canUseCityCrimeScene(user?.email);
   if (storedOwnerId && storedOwnerId !== user.id) {
     try {
-      const ownerUsers = await db`SELECT email FROM neon_auth.user WHERE id = ${storedOwnerId} LIMIT 1`;
+      const ownerUsers = await (getAuthDb() ?? db)`SELECT email FROM neon_auth.user WHERE id = ${storedOwnerId} LIMIT 1`;
       keepCcss = canUseCityCrimeScene(ownerUsers[0]?.email ? String(ownerUsers[0].email) : null);
     } catch { /* owner lookup unavailable: keep the saver's own verdict */ }
   }

@@ -104,7 +104,7 @@ const fakeDb = async (parts, ...values) => {
 const nextStub = { NextResponse: { json: (body, init) => ({ status: init?.status ?? 200, body }) } };
 function routeRequire(id) {
   if (id === 'next/server') return nextStub;
-  if (id.endsWith('lib/db')) return { getDb: () => fakeDb };
+  if (id.endsWith('lib/db')) return { getDb: () => fakeDb, getAuthDb: () => fakeDb };
   if (id.endsWith('lib/auth/server')) return { requireCreator: async () => currentUser, isAdmin: u => !!u && u.role === 'admin' };
   if (id.endsWith('lib/project-protection')) return { ensureProtectionSchema: async () => {}, trashProject: async () => true };
   if (id.endsWith('lib/city-crime-scene')) return { readCityCrimeSceneConfig: c => c, sanitizeCityCrimeSceneForOverlay: c => c, canUseCityCrimeScene: () => false, stripCityCrimeSceneTools: d => d };

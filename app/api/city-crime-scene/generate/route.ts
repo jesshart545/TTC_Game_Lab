@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { assistantProvider } from "../../../../lib/assistant-provider";
 import { validateCityCrimeScene, validateCityCrimeSceneStandards, readCityCrimeSceneConfig, type CityCrimeSceneConfig, canUseCityCrimeScene } from "../../../../lib/city-crime-scene";
-import { getDb } from "../../../../lib/db";
+import { getAuthDb, getDb } from "../../../../lib/db";
 import { requireCreator } from "../../../../lib/auth/server";
 import { recordFailure } from "../../../../lib/failure-log";
 
@@ -54,11 +54,12 @@ async function storedProjectOwnerCcssEntitled(projectId: string): Promise<boolea
   try {
     const db = getDb();
     if (!db) return null;
+    const authDb = getAuthDb() ?? db;
     const rows = await db`SELECT owner_id FROM projects WHERE id = ${projectId} OR slug = ${projectId} LIMIT 1`;
     if (!rows.length) return null;
     const ownerId = rows[0].owner_id ? String(rows[0].owner_id) : null;
     if (!ownerId) return false;
-    const ownerUsers = await db`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
+    const ownerUsers = await authDb`SELECT email FROM neon_auth.user WHERE id = ${ownerId} LIMIT 1`;
     return canUseCityCrimeScene(ownerUsers[0]?.email ? String(ownerUsers[0].email) : null);
   } catch {
     return null;
