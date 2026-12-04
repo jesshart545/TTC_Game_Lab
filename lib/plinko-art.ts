@@ -100,39 +100,32 @@ export function plinkoBoardArtUrl(tool: GameTool, assets: ProjectAsset[] | undef
 
 /**
  * The board-artwork generation prompt, built by code so the
- * composition locks hold no matter what style the creator asked for:
- * a front-facing trapezoidal board, a wide marquee band with NO
- * lettering, a peg field with no balls in it (the display draws its
- * own ball), exactly nine EMPTY slot boxes along the bottom (the
- * display writes the board's own slot labels over them), and no text
- * or currency marks anywhere. The creator's style/theme words ride
- * along as the art direction; without them the board still
- * generates, in a neutral vivid illustrated game-show styling. The
- * style direction is unconditional, and it aims at the family of
- * the exemplar boards Jessica set as the standard (2026-11-15):
- * vibrant ILLUSTRATED game-show art — never a photograph of a
- * physical cabinet — where the creator's theme is realized as a
- * living world around and within the board, its characters, props,
- * scenery and atmosphere drawn from the theme itself, in saturated
- * color with glowing lights and dense detail in every region, the
- * frame, peg-field surround and slot row all built out of the
- * theme. And the originality law holds: generated boards are always
- * ORIGINAL designs from the requesting creator's own spec — the
- * prompt never names, describes, or evokes any specific existing
- * board, and the design direction comes from the creator's words
- * alone.
+ * composition locks hold no matter what style the creator asked
+ * for. The wording follows Jessica's own prompting style
+ * (2026-12-04): SHORT and style-first — "cinematic quality cartoon
+ * image of …" with the creator's theme words carried plainly as
+ * the scene — because the long engineered instruction wall this
+ * builder used to emit was itself what dragged the output below
+ * her quality standard; the model does its best work from a short
+ * prompt that simply says what the picture is. What remains beyond
+ * the scene is ONLY the functional locks the game itself needs:
+ * the marquee is blank (the display letters the title over it),
+ * exactly nine EMPTY slot boxes (the display writes the board's
+ * own slot labels over them), no text, numbers, or currency marks
+ * anywhere, and no balls in the peg field (the display draws its
+ * own ball). The creator's style/theme words ride along as the
+ * scene; without them the board still generates, in a neutral
+ * vivid game-show world.
  */
 export function plinkoBoardArtPrompt(styleWords?: unknown): string {
   const style = cleanStyleWords(styleWords);
+  const scene = style || "a vivid game-show world";
   return [
-    "Plinko board artwork for a television game show: a front-facing trapezoidal Plinko board, seen straight on, drawn as vibrant illustrated game-show art — a richly illustrated scene, not a photograph of a physical cabinet standing on a stage.",
-    "A wide empty marquee band stretches across the top of the board, with no lettering on it.",
-    "Below the marquee, a tall field of round pegs in offset rows, and no balls anywhere in the peg field — the game draws its own ball over the artwork.",
-    "Along the very bottom, a single row of exactly nine empty open slot boxes side by side, with nothing inside them — the game writes its own prize labels over the slots, so the boxes stay blank, with no text, numbers, or symbols painted inside them.",
+    `Cinematic quality cartoon image of a Plinko board in ${scene}, seen straight on, the board built out of the theme itself.`,
+    "A wide marquee band stretches across the top of the board, blank, with no lettering on it.",
+    "Below the marquee, a field of round pegs, with no balls anywhere in the peg field.",
+    "Along the bottom, exactly nine empty open slot boxes side by side, with nothing inside them.",
     "No text, no words, no letters, no numbers anywhere in the image. No dollar signs, no currency symbols.",
-    "Bring the theme to life as a living world around and within the board: characters, props, scenery, and atmosphere drawn from the theme itself fill the scene — an underwater theme brings coral, sea life, and bubbles; an outer-space theme brings planets, stars, and a rocket — and the board's frame, the surround of the peg field, and the slot row are all built out of the theme, styled from the theme itself, not a plain cabinet decorated with it.",
-    "Quality floor, whatever the theme: vibrant, richly illustrated game-show art in saturated color — glowing marquee bulbs and luminous accents, dense and lively detail in every region of the picture, real depth and atmosphere; never flat, plain, photographic, or cheap-looking, and always an original design built from the creator's own specification.",
-    style ? `Style and theme: ${style}.` : "Style and theme: a vivid illustrated game-show world in rich saturated colors, glowing lights, and lively themed detail.",
   ].join(" ");
 }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordFailure } from "../../../lib/failure-log";
+import { MUSE_IMAGE_MODEL, generateMuseImage } from "../../../lib/muse-media";
 
 export const runtime = "nodejs";
 
@@ -29,6 +30,20 @@ export async function POST(request: Request) {
     const imageUrl = typeof body?.imageUrl === "string" ? body.imageUrl.trim() : "";
     if (!prompt) return jsonError("An edit instruction is required.", 400);
     if (!imageUrl) return jsonError("A source image is required.", 400);
+
+    // Muse Image edits are the primary for this image+prompt flow
+    // (owner-directed 2026-12-04): the source image and the prompt
+    // travel together to the edits endpoint. On ANY Muse failure the
+    // fal edit below — the provider Muse replaces here — is the
+    // first fallback, exactly as before.
+    if (readSecret("META_API_KEY")) {
+      try {
+        const muse = await generateMuseImage({ prompt, referenceImage: imageUrl });
+        return NextResponse.json({ url: muse.url, type: "image", model: MUSE_IMAGE_MODEL, provider: "muse" });
+      } catch (museError) {
+        console.error(`[muse-image] edit primary failed: ${museError instanceof Error ? museError.message : String(museError)}`);
+      }
+    }
 
     const key = readSecret("FAL_KEY");
     if (!key) {
