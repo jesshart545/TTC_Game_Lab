@@ -105,7 +105,7 @@ test('the rundown endpoint serves the owner groups in the audit shape, open apar
   assert(media, 'the backup media group is open');
   assert.equal(media.count, 2, 'identical failures collapse into one counted group');
   assert.equal(media.resolved, false);
-  assert.match(media.plain, /could not be copied to the off-site backup/);
+  assert.match(media.plain, /could not be copied into the backup/);
   assert.ok(media.resolve.length > 0, 'an open group carries its resolve line');
   const jewel = data.open.find(g => g.kind === 'jewel');
   assert.equal(jewel.projectName, 'Neon Nights');
@@ -168,7 +168,7 @@ test('the notification and page are wired owner-only, end to end', () => {
   assert(dashboard.includes('{owner&&<li><Link href="/admin/health">Site health</Link>'), 'the dashboard links Site health for the owner only');
   const page = fs.readFileSync(path.join(root, 'app/admin/health/page.tsx'), 'utf8');
   assert(page.includes('fetch("/api/admin/health"'), 'the health page reads the rundown endpoint');
-  assert(page.indexOf('Needs attention') < page.indexOf('Cleared on their own'), 'unresolved groups render before self-resolved ones');
-  assert(page.includes('Not resolved yet. Needed: '), 'open groups state what is needed');
-  assert(page.includes('Cleared on its own — a later try worked.'), 'resolved groups say they cleared on their own');
+  assert(page.indexOf('Needs attention') < page.indexOf('Fixed themselves'), 'unresolved groups render before self-resolved ones');
+  assert(page.includes('Not fixed yet. '), 'open groups state what is needed');
+  assert(page.includes("Fixed itself — a later try worked. You don't need to do anything."), 'resolved groups say they fixed themselves and need nothing');
 });

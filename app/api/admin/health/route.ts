@@ -20,7 +20,7 @@ export async function GET() {
     return NextResponse.json({ error: "Site owner access required." }, { status: 403 });
   }
   const db = getDb();
-  if (!db) return NextResponse.json({ error: "The failure rundown is unavailable right now." }, { status: 503 });
+  if (!db) return NextResponse.json({ error: "The site health list is unavailable right now." }, { status: 503 });
   const listing = await listFailureGroups(db);
   return NextResponse.json(
     { owner: true, open: listing.open, resolved: listing.resolved },

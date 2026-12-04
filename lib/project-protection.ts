@@ -600,6 +600,34 @@ async function noteBackupAspectClean(db: Db, kind: string) {
   try { await noteOperationSuccess({ kind }, db); } catch { /* self-resolution bookkeeping must never change backup behavior */ }
 }
 
+function joinPlainNames(names: string[]): string {
+  if (names.length <= 1) return names[0] || "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+}
+
+// The names of the projects a set of failed file keys belongs to,
+// looked up from the projects table. The failure rundown names
+// projects by name, never by id or file path (Jessica, 2026-12-04) —
+// and a lookup failure simply leaves the names out; it must never
+// change backup behavior.
+async function projectNamesForKeys(db: Db, keys: string[]): Promise<string[]> {
+  try {
+    const ids = [...new Set(keys.map(key => {
+      const match = /^projects\/([^/]+)\//.exec(key);
+      return match ? match[1] : "";
+    }).filter(Boolean))];
+    if (!ids.length) return [];
+    const rows = await db`SELECT id, name FROM projects WHERE id = ANY(${ids}::text[])`;
+    const byId = new Map<string, string>();
+    for (const row of rows as Array<Record<string, unknown>>) {
+      const id = String(row?.id || "");
+      if (ids.includes(id) && row?.name) byId.set(id, String(row.name));
+    }
+    return [...new Set(ids.map(id => byId.get(id)).filter((name): name is string => !!name))].slice(0, 3);
+  } catch { return []; }
+}
+
 // The media aspect's outcome, shared by the backup flow and the mirror
 // continuation cron. Returns "failed" (recorded in the failure log),
 // "pending" (mirror still in progress — neither a failure nor a clean
@@ -609,25 +637,30 @@ async function reportMirrorOutcome(db: Db, assetBackup: AssetBackupSummary): Pro
   if (!assetBackup.configured) {
     // Not configured used to be invisible: no summary on the row, nothing
     // on the admin page, and the log marked the aspect clean. It is a
-    // real gap — the backup has NO off-site copy — so it is recorded.
+    // real gap — the backup has NO separate copy — so it is recorded.
     await recordBackupProblem(db, "backup-media", "backup/media",
-      "the off-site backup storage is not configured, so this backup was not copied off-site");
+      "no separate backup copy is set up, so this backup was not copied to a second place");
     return "failed";
   }
   // Media files that could not be copied — ONE grouped entry per run,
-  // naming the count and the first few files, never one entry per file.
+  // naming the count and the projects the files belong to (by name,
+  // never by file path: the rundown is written for the owner, and a
+  // storage key tells her nothing).
   if (assetBackup.failed.length) {
     const failedFiles = assetBackup.failed;
+    const names = await projectNamesForKeys(db, failedFiles);
     await recordBackupProblem(db, "backup-media", "backup/media",
-      `${failedFiles.length} file${failedFiles.length === 1 ? "" : "s"} could not be copied: ${failedFiles.slice(0, 3).join(", ")}${failedFiles.length > 3 ? `, and ${failedFiles.length - 3} more` : ""}${assetBackup.error ? `; also: ${assetBackup.error}` : ""}`);
+      `${failedFiles.length} file${failedFiles.length === 1 ? "" : "s"} could not be copied${names.length ? `. They belong to ${joinPlainNames(names)}` : ""}.`);
     return "failed";
   }
   if (assetBackup.error) {
-    // A phase-level failure (the store could not be listed, a listing or
-    // copy step threw): the underlying error is carried verbatim, so the
-    // rundown shows WHY — it used to be discarded for a generic line.
+    // A phase-level failure (the backup copy could not be listed or a
+    // copy step threw). The rundown gets the plain version — the raw
+    // error stays on the snapshot row's summary, where it always lived.
     await recordBackupProblem(db, "backup-media", "backup/media",
-      `the off-site media copy step failed: ${assetBackup.error}`);
+      /could not be listed|listing/i.test(assetBackup.error)
+        ? "the site could not check which files still needed copying, so the backup copy could not be finished"
+        : "the backup copy step hit a problem and could not finish");
     return "failed";
   }
   if (assetBackup.status === "complete") {
@@ -646,7 +679,7 @@ async function reportBackupOutcome(db: Db, result: { exportError: string | null;
   if (result.exportError || offsiteSnapshotMissing) {
     failedKinds.add("backup-export");
     await recordBackupProblem(db, "backup-export", "backup/export",
-      result.exportError ?? "the snapshot copy could not be written to the off-site backup storage");
+      "the backup's separate copy could not be saved");
   }
   // (c) The off-site media mirror — reported by the shared reporter, so
   // a backup run and a continuation-cron pass speak identically. A mirror
@@ -663,17 +696,19 @@ async function reportBackupOutcome(db: Db, result: { exportError: string | null;
   if (authGap) {
     failedKinds.add("backup-accounts");
     await recordBackupProblem(db, "backup-accounts", "backup/accounts",
-      auth.error ?? "the account tables could not be read");
+      "the account list could not be read, so accounts are missing from this backup");
   }
-  // (d) Tables the full-data export could not read, grouped and named. The
-  // neon_auth tables are left out here when the accounts entry above covers
-  // them, so one root cause is never reported twice.
+  // (d) Parts of the full-data export that could not be read, counted
+  // and grouped. The neon_auth tables are left out here when the
+  // accounts entry above covers them, so one root cause is never
+  // reported twice. (Table names stay out of the rundown wording —
+  // the owner reads names and counts, not table lists.)
   const failedTables = result.fullBackup.failedTables.filter(name => !(authGap && name.startsWith("neon_auth.")));
   if (failedTables.length || result.fullBackup.enumerationError) {
     failedKinds.add("backup-data");
     const parts: string[] = [];
-    if (failedTables.length) parts.push(`could not be read: ${failedTables.join(", ")}`);
-    if (result.fullBackup.enumerationError) parts.push(`the table list itself could not be read (${result.fullBackup.enumerationError})`);
+    if (failedTables.length) parts.push(`${failedTables.length} part${failedTables.length === 1 ? "" : "s"} of the site's information could not be read`);
+    if (result.fullBackup.enumerationError) parts.push("the list of the site's information could not be read");
     await recordBackupProblem(db, "backup-data", "backup/tables", parts.join("; "));
   }
   // Every aspect that ran clean this run clears its own earlier failures.

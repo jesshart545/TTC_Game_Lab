@@ -55,23 +55,23 @@ test('classification speaks plainly and never invents a fix', () => {
   const billing = failureLog.classifyFailure({ kind: 'generation-image', status: 402, message: 'User is locked. Reason: Exhausted balance' });
   assert.equal(billing.cls, 'billing');
   assert.match(billing.plain, /out of credits/);
-  assert.match(billing.resolve, /Top up the provider balance/);
+  assert.match(billing.resolve, /add credit to the service account/);
 
   const timeout = failureLog.classifyFailure({ kind: 'jewel', status: 504, message: 'The operation timed out' });
   assert.equal(timeout.cls, 'timeout');
-  assert.match(timeout.resolve, /Nothing to fix on our side/);
+  assert.match(timeout.resolve, /You don't need to do anything/);
 
   const saveRefused = failureLog.classifyFailure({ kind: 'save', message: 'Project not found, or the save was refused for this account.' });
   assert.equal(saveRefused.cls, 'save');
-  assert.match(saveRefused.resolve, /belongs to another account or no longer exists/);
+  assert.match(saveRefused.resolve, /belongs to a different account/);
 
   const deadEnd = failureLog.classifyFailure({ kind: 'task', message: 'Return one JSON object' });
   assert.equal(deadEnd.cls, 'validation');
-  assert.match(deadEnd.plain, /did not pass the site's checks/);
+  assert.match(deadEnd.plain, /didn't pass the site's checks/);
 
   const unknown = failureLog.classifyFailure({ kind: 'jewel', message: 'something odd happened' });
   assert.equal(unknown.cls, 'unknown');
-  assert.match(unknown.resolve, /Needs a closer look/);
+  assert.match(unknown.resolve, /needs a closer look/);
 });
 
 test('recorded details are sanitized — no secret-shaped content survives', () => {
@@ -97,12 +97,13 @@ test('a burst of identical failures becomes exactly ONE audit row, fully describ
   assert.equal(auditRows.length, 1, 'the whole burst lands as one mailbox row');
   const message = auditRows[0].message;
   assert.match(message, /Failure audit from Jewel/);
-  assert.match(message, /Neon Nights \(project-123\)/, 'the project name and id ride along');
+  assert.match(message, /Neon Nights/, 'the project name rides along');
+  assert(!message.includes('project-123'), 'the project id never rides along — projects are named, not numbered');
   assert.match(message, /maker@example\.test/, 'the account rides along');
-  assert.match(message, /×3/, 'identical failures collapse into one counted line');
+  assert.match(message, /happened 3 times/, 'identical failures collapse into one counted line');
   assert.match(message, /out of credits/, 'a plain-language summary leads');
-  assert.match(message, /Top up the provider balance/, 'the resolve line is present');
-  assert.match(message, /Not resolved yet/, 'unresolved groups say so');
+  assert.match(message, /add credit to the service account/, 'the resolve line is present');
+  assert.match(message, /Not fixed yet/, 'unresolved groups say so');
 
   // A second sweep never re-reports what was already audited.
   const second = await audit(db);
@@ -142,26 +143,26 @@ test('a failure a later success clears is audited as self-resolved, with no fix 
   const message = support.find(r => r.user_id === 'system').message;
   const line = message.split('\n').find(l => l.includes('Clip Show'));
   assert(line, 'the group line exists');
-  assert.match(line, /×1/, 'the count matches the recorded occurrences');
-  assert.match(line, /Cleared on its own — a later try worked\./);
-  assert(!line.includes('Not resolved yet'), 'a self-resolved group makes no demand');
+  assert.match(line, /happened once/, 'the count matches the recorded occurrences');
+  assert.match(line, /Fixed itself — a later try worked\. You don't need to do anything\./);
+  assert(!line.includes('Not fixed yet'), 'a self-resolved group makes no demand');
   assert(!line.includes('Needed:'), 'a self-resolved group carries no resolve line');
 });
 
-test('failures with no project say so plainly, and no audit line is a bare error code', async () => {
+test('failures with no project carry no project label or id, and no audit line is a bare error code', async () => {
   const { db, support } = makeFakeDb();
   await failureLog.recordFailure({ kind: 'generation-music', source: 'generate-asset/music', status: 500, message: 'HTTP 500' }, db);
   const result = await audit(db);
   assert.equal(result.wrote, true);
   const message = support.find(r => r.user_id === 'system').message;
-  assert.match(message, /not tied to a project/);
+  assert(!message.includes('not tied to a project'), 'no project label is printed for a project-less failure');
   const groupLines = message.split('\n').filter(l => l.startsWith('• '));
   assert(groupLines.length >= 1);
   for (const line of groupLines) {
-    assert.match(line, /— ×\d+ —/, 'every group line carries its count');
+    assert.match(line, /— happened (once|twice|\d+ times) —/, 'every group line carries its count in words');
     assert(!/^\S+$/.test(line.replace('• ', '')), 'no line is a single token');
     assert(!/• HTTP \d{3} —/.test(line), 'no line leads with a raw error code');
-    assert(line.includes('Not resolved yet. Needed:') || line.includes('Cleared on its own'), 'every group states its resolution state');
+    assert(line.includes('Not fixed yet.') || line.includes('Fixed itself'), 'every group states its resolution state');
   }
 });
 
