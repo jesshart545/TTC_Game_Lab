@@ -38,7 +38,7 @@ function makeDb(store) {
       return removed.map(b => ({ id: b.id, export_key: b.export_key ?? null }));
     }
     if (q.includes('INSERT INTO project_backups')) {
-      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(values[1]), export_key: null, exported_at: null, export_error: null };
+      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(JSON.stringify(values[1])), export_key: null, exported_at: null, export_error: null };
       store.backups.push(row);
       return [{ id: row.id, created_at: row.created_at }];
     }
@@ -66,11 +66,11 @@ function makeDb(store) {
     if (q.includes('DELETE FROM projects')) { store.projects.delete(values[0]); return []; }
     if (q.includes('INSERT INTO live_hosts')) { if (!store.liveHosts.has(values[0])) store.liveHosts.set(values[0], values[1]); return []; }
     if (q.includes('INSERT INTO live_cards')) {
-      if (!store.liveCards.some(c => c.project_id === values[0] && c.tool_id === values[1])) store.liveCards.push({ project_id: values[0], tool_id: values[1], version: values[2], data: JSON.parse(values[3]) });
+      if (!store.liveCards.some(c => c.project_id === values[0] && c.tool_id === values[1])) store.liveCards.push({ project_id: values[0], tool_id: values[1], version: values[2], data: JSON.parse(JSON.stringify(values[3])) });
       return [];
     }
     if (q.includes('INSERT INTO projects')) {
-      const row = { id: values[0], slug: values[1], name: values[2], description: values[3], status: values[4], theme: values[5], prompt: values[6], data: JSON.parse(values[7]), owner_id: values[8], updated_at: tick(store), deleted_at: null, deleted_by: null };
+      const row = { id: values[0], slug: values[1], name: values[2], description: values[3], status: values[4], theme: values[5], prompt: values[6], data: JSON.parse(JSON.stringify(values[7])), owner_id: values[8], updated_at: tick(store), deleted_at: null, deleted_by: null };
       store.projects.set(row.id, row);
       return [];
     }

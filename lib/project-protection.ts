@@ -166,6 +166,23 @@ export type FullBackupSummary = {
   auth: AuthBackupSummary;
 };
 
+// A stored jsonb value can come back from the database in two shapes:
+// the object itself (the normal case), or — for rows written while the
+// postgres.js driver re-serialized string parameters bound to a jsonb
+// target (the stringify-then-cast write pattern, removed 2026-12-04)
+// — a STRING holding the JSON text. Every read of a stored backup value
+// goes through this helper so both shapes arrive as the object they
+// are. Returns null for null/unset values and for strings that do not
+// parse to an object.
+export function asJsonObject<T>(value: unknown): T | null {
+  let current: unknown = value;
+  for (let depth = 0; depth < 4 && typeof current === "string"; depth++) {
+    try { current = JSON.parse(current); } catch { return null; }
+  }
+  if (current === null || current === undefined || typeof current !== "object") return null;
+  return current as T;
+}
+
 const PLAIN_IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 function errorMessage(error: unknown): string {
@@ -510,7 +527,7 @@ async function runMirrorPass(summary: AssetBackupSummary, payload: BackupPayload
 }
 
 async function saveAssetBackupSummary(db: Db, snapshotId: unknown, summary: AssetBackupSummary) {
-  try { await db`UPDATE project_backups SET asset_backup = ${JSON.stringify(summary)}::jsonb WHERE id = ${snapshotId}`; } catch { /* bookkeeping only — the caller still returns the summary */ }
+  try { await db`UPDATE project_backups SET asset_backup = ${summary} WHERE id = ${snapshotId}`; } catch { /* bookkeeping only — the caller still returns the summary */ }
 }
 
 // Copy the snapshot JSON itself off-site (once) and run ONE bounded mirror
@@ -708,7 +725,7 @@ export async function createBackupSnapshot(db: Db, storage: BackupExportStorage 
 async function runBackupSnapshot(db: Db, storage: BackupExportStorage = defaultBackupExportStorage, media: BackupMediaStorage | null = getBackupMediaStorage(), source: AssetSource = defaultAssetSource) {
   await ensureProtectionSchema(db);
   const payload = await buildBackupPayload(db);
-  const rows = await db`INSERT INTO project_backups (project_count, payload) VALUES (${payload.projects.length}, ${JSON.stringify(payload)}::jsonb) RETURNING id, created_at`;
+  const rows = await db`INSERT INTO project_backups (project_count, payload) VALUES (${payload.projects.length}, ${payload}) RETURNING id, created_at`;
   const id = rows[0].id;
   // Export AFTER the snapshot exists. An export failure never fails the
   // snapshot or the backup request — it is recorded on the row instead, so
@@ -746,20 +763,35 @@ async function runBackupSnapshot(db: Db, storage: BackupExportStorage = defaultB
   // read, and the Neon Auth coverage outcome — recorded on the row so the
   // admin backups page shows what the backup actually holds.
   const fullBackup = summarizeFullBackup(payload);
-  try { await db`UPDATE project_backups SET full_backup = ${JSON.stringify(fullBackup)}::jsonb WHERE id = ${id}`; } catch { /* bookkeeping only */ }
+  try { await db`UPDATE project_backups SET full_backup = ${fullBackup} WHERE id = ${id}`; } catch { /* bookkeeping only */ }
   const pruned = await pruneBackups(db, BACKUP_RETENTION, storage);
   return { id, createdAt: rows[0].created_at, projectCount: payload.projects.length, pruned, exportKey, exportedAt, exportError, assetBackup, fullBackup };
 }
 
 export async function listBackupSnapshots(db: Db) {
   await ensureProtectionSchema(db);
-  return db`SELECT id, created_at, project_count, export_key, exported_at, export_error, asset_backup, full_backup FROM project_backups ORDER BY created_at DESC, id DESC`;
+  const rows = await db`SELECT id, created_at, project_count, export_key, exported_at, export_error, asset_backup, full_backup FROM project_backups ORDER BY created_at DESC, id DESC`;
+  // Normalize on the way out (see asJsonObject): rows written while the
+  // driver double-encoded jsonb strings carry their summaries as JSON
+  // text, and every caller of this list — the admin backups API, the
+  // Protection page behind it, the off-site mirror — expects objects.
+  for (const row of rows) {
+    row.asset_backup = asJsonObject(row.asset_backup);
+    row.full_backup = asJsonObject(row.full_backup);
+  }
+  return rows;
 }
 
 export async function getBackupSnapshot(db: Db, id: number) {
   await ensureProtectionSchema(db);
   const rows = await db`SELECT id, created_at, project_count, payload FROM project_backups WHERE id = ${id} LIMIT 1`;
-  return rows[0] ?? null;
+  const row = rows[0];
+  if (!row) return null;
+  // Same normalization as listBackupSnapshots: a double-encoded payload
+  // comes back as the object it holds, so the restore path and the
+  // snapshot detail API read both old and new rows identically.
+  row.payload = asJsonObject<BackupPayload>(row.payload);
+  return row;
 }
 
 // Restore ONE project from a snapshot. Conflict policy (the safe option):
@@ -776,7 +808,7 @@ export async function restoreProjectFromBackup(db: Db, snapshotId: number, proje
   if (!entry) return { ok: false as const, reason: "project-not-in-backup" as const };
   const existing = await db`SELECT id FROM projects WHERE id = ${projectId} OR slug = ${String(entry.slug)} LIMIT 1`;
   if (existing.length) return { ok: false as const, reason: "conflict" as const };
-  await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at, deleted_at, deleted_by) VALUES (${String(entry.id)}, ${String(entry.slug)}, ${String(entry.name)}, ${String(entry.description ?? "")}, ${String(entry.status ?? "Draft")}, ${String(entry.theme ?? "cyan")}, ${String(entry.prompt ?? "")}, ${JSON.stringify(entry.data ?? {})}::jsonb, ${(entry.owner_id as string | null) ?? null}, NOW(), NULL, NULL)`;
+  await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at, deleted_at, deleted_by) VALUES (${String(entry.id)}, ${String(entry.slug)}, ${String(entry.name)}, ${String(entry.description ?? "")}, ${String(entry.status ?? "Draft")}, ${String(entry.theme ?? "cyan")}, ${String(entry.prompt ?? "")}, ${asJsonObject(entry.data) ?? {}}, ${(entry.owner_id as string | null) ?? null}, NOW(), NULL, NULL)`;
   const host = (payload.liveHosts || []).find(row => row.project_id === projectId);
   if (host) {
     await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
@@ -786,7 +818,7 @@ export async function restoreProjectFromBackup(db: Db, snapshotId: number, proje
   if (cards.length) {
     await db`CREATE TABLE IF NOT EXISTS live_cards (project_id TEXT NOT NULL, tool_id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, data JSONB NOT NULL, PRIMARY KEY(project_id,tool_id))`;
     for (const card of cards) {
-      await db`INSERT INTO live_cards (project_id, tool_id, version, data) VALUES (${projectId}, ${String(card.tool_id)}, ${Number(card.version ?? 0)}, ${JSON.stringify(card.data ?? {})}::jsonb) ON CONFLICT (project_id, tool_id) DO NOTHING`;
+      await db`INSERT INTO live_cards (project_id, tool_id, version, data) VALUES (${projectId}, ${String(card.tool_id)}, ${Number(card.version ?? 0)}, ${asJsonObject(card.data) ?? {}}) ON CONFLICT (project_id, tool_id) DO NOTHING`;
     }
   }
   await recordDeletionAudit(db, { projectId, projectTitle: String(entry.name ?? ""), ownerId: (entry.owner_id as string | null) ?? null, actor, action: "restore-backup" });

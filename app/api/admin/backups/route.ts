@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireCreator, isAdmin } from "../../../../lib/auth/server";
 import { getDb } from "../../../../lib/db";
-import { createBackupSnapshot, listBackupSnapshots, listDeletionAudit } from "../../../../lib/project-protection";
+import { asJsonObject, createBackupSnapshot, listBackupSnapshots, listDeletionAudit } from "../../../../lib/project-protection";
 
 // Admin-only: backup snapshot list + recent deletion audit log.
 // The snapshot + export are quick; the off-site mirror runs one bounded
@@ -18,7 +18,7 @@ export async function GET() {
   const snapshots = await listBackupSnapshots(db);
   const audit = await listDeletionAudit(db, 100);
   return NextResponse.json({
-    snapshots: snapshots.map((row: any) => ({ id: Number(row.id), createdAt: row.created_at ? new Date(row.created_at).toISOString() : null, projectCount: Number(row.project_count ?? 0), exportKey: row.export_key ?? null, exportedAt: row.exported_at ? new Date(row.exported_at).toISOString() : null, exportError: row.export_error ?? null, assetBackup: row.asset_backup ?? null, fullBackup: row.full_backup ?? null })),
+    snapshots: snapshots.map((row: any) => ({ id: Number(row.id), createdAt: row.created_at ? new Date(row.created_at).toISOString() : null, projectCount: Number(row.project_count ?? 0), exportKey: row.export_key ?? null, exportedAt: row.exported_at ? new Date(row.exported_at).toISOString() : null, exportError: row.export_error ?? null, assetBackup: asJsonObject(row.asset_backup), fullBackup: asJsonObject(row.full_backup) })),
     audit: audit.map((row: any) => ({ id: Number(row.id), projectId: String(row.project_id), projectTitle: String(row.project_title ?? ""), ownerId: row.owner_id ?? null, actorEmail: row.actor_email ?? null, action: String(row.action), createdAt: row.created_at ? new Date(row.created_at).toISOString() : null })),
   }, { headers: { "Cache-Control": "no-store" } });
 }

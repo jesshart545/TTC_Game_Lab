@@ -54,7 +54,7 @@ function makeDb(store) {
     // whole-table reads, snapshot-metadata read, full_backup bookkeeping.
     if (q.includes('information_schema.schemata')) return store.schemas.filter(s => s === 'neon_auth').map(schema_name => ({ schema_name }));
     if (q.includes('information_schema.tables')) return (store.tableNames[values[0]] ?? []).map(table_name => ({ table_name }));
-    if (q.includes('SET full_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.full_backup = JSON.parse(values[0]); return []; }
+    if (q.includes('SET full_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.full_backup = JSON.parse(JSON.stringify(values[0])); return []; }
     if (q.includes('SELECT id, created_at, project_count, export_key') && !q.includes('asset_backup')) return store.backups.map(b => ({ id: b.id, created_at: b.created_at, project_count: b.project_count, export_key: b.export_key ?? null, exported_at: b.exported_at ?? null, export_error: b.export_error ?? null }));
     if (q.startsWith('SELECT * FROM ?')) {
       const [schema, name] = String(values[0]).replace(/"/g, '').split('.');
@@ -74,7 +74,7 @@ function makeDb(store) {
     }
     if (q.includes('INSERT INTO project_backups')) {
       if (store.failSnapshot) throw new Error('database on fire');
-      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(values[1]), export_key: null, exported_at: null, export_error: null, asset_backup: null };
+      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(JSON.stringify(values[1])), export_key: null, exported_at: null, export_error: null, asset_backup: null };
       store.backups.push(row);
       return [{ id: row.id, created_at: row.created_at }];
     }
@@ -97,7 +97,7 @@ function makeDb(store) {
     }
     if (q.includes('UPDATE project_backups') && q.includes('asset_backup')) {
       const row = store.backups.find(b => b.id === Number(values[1]));
-      if (row) row.asset_backup = JSON.parse(values[0]);
+      if (row) row.asset_backup = JSON.parse(JSON.stringify(values[0]));
       return [];
     }
     if (q.includes('UPDATE project_backups')) {
@@ -110,7 +110,7 @@ function makeDb(store) {
       return [...store.backups].sort((a, b) => (b.created_at - a.created_at) || (b.id - a.id));
     }
     if (q.includes('INSERT INTO projects')) {
-      store.projects.set(values[0], { id: values[0], slug: values[1], name: values[2], description: values[3], status: values[4], theme: values[5], prompt: values[6], data: JSON.parse(values[7]), owner_id: values[8], updated_at: tick(store), deleted_at: null, deleted_by: null });
+      store.projects.set(values[0], { id: values[0], slug: values[1], name: values[2], description: values[3], status: values[4], theme: values[5], prompt: values[6], data: JSON.parse(JSON.stringify(values[7])), owner_id: values[8], updated_at: tick(store), deleted_at: null, deleted_by: null });
       return [];
     }
     if (q.includes('FROM projects') && q.includes('WHERE')) {

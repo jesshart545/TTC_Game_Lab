@@ -14,8 +14,8 @@ export async function readBankStates(db: NonNullable<ReturnType<typeof getDb>>, 
 export async function changeBank(db: NonNullable<ReturnType<typeof getDb>>, project: Project, toolId: string, action: BankAction, expectedVersion?: number, pressValue?: unknown) {
   const tool = project.gameTools.find(t => t.id === toolId && t.enabled && t.inOverlayBuild && t.type === 'bank');
   if (!tool) throw new Error('This bank is not connected in the published project.');
-  await ensureBank(db); const empty = JSON.stringify(freshBankState(tool.config));
-  await db`INSERT INTO live_bank_states(project_id,tool_id,data) VALUES(${project.id},${toolId},${empty}::jsonb) ON CONFLICT DO NOTHING`;
+  await ensureBank(db); const empty = freshBankState(tool.config);
+  await db`INSERT INTO live_bank_states(project_id,tool_id,data) VALUES(${project.id},${toolId},${empty}) ON CONFLICT DO NOTHING`;
   const rows = await db`SELECT version,data FROM live_bank_states WHERE project_id=${project.id} AND tool_id=${toolId}`;
   const previous = rows[0].data as BankState;
   if (expectedVersion !== undefined && expectedVersion !== Number(rows[0].version)) throw new Error('The bank changed on another screen. Refresh the bank controls and try again.');
@@ -23,8 +23,7 @@ export async function changeBank(db: NonNullable<ReturnType<typeof getDb>>, proj
   // start; a start with no explicit press value falls back to the tool's
   // saved starting press value.
   const next = bankTransition(previous, action, Date.now(), { pressValue: pressValue !== undefined ? pressValue : (action === 'start' ? tool.config.pressValue : undefined), roundSeconds: tool.config.roundSeconds });
-  const json = JSON.stringify(next);
-  const updated = await db`UPDATE live_bank_states SET data=${json}::jsonb,version=${next.version} WHERE project_id=${project.id} AND tool_id=${toolId} AND version=${previous.version} RETURNING data`;
+  const updated = await db`UPDATE live_bank_states SET data=${next},version=${next.version} WHERE project_id=${project.id} AND tool_id=${toolId} AND version=${previous.version} RETURNING data`;
   if (!updated.length) throw new Error('Another bank action just finished. Try again from the current bank.');
   return publicBankState(next, Date.now());
 }

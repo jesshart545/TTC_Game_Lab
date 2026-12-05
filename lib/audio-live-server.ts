@@ -46,12 +46,12 @@ export async function resetAudioStates(db: NonNullable<ReturnType<typeof getDb>>
     if (tool.type === 'dj-deck') {
       const previous = states.decks[tool.id];
       const next: DjState = { ...freshDjState(), visible: previous?.visible ?? false, version: (previous?.version ?? 0) + 1 };
-      await db`UPDATE live_audio_states SET data=${JSON.stringify(next)}::jsonb,version=${next.version} WHERE project_id=${project.id} AND tool_id=${tool.id}`;
+      await db`UPDATE live_audio_states SET data=${next},version=${next.version} WHERE project_id=${project.id} AND tool_id=${tool.id}`;
     }
     if (tool.type === 'sound-board') {
       const previous = states.sounds[tool.id];
       const next: SoundBoardState = { ...freshSoundBoardState(), visible: previous?.visible ?? false, version: (previous?.version ?? 0) + 1 };
-      await db`UPDATE live_audio_states SET data=${JSON.stringify(next)}::jsonb,version=${next.version} WHERE project_id=${project.id} AND tool_id=${tool.id}`;
+      await db`UPDATE live_audio_states SET data=${next},version=${next.version} WHERE project_id=${project.id} AND tool_id=${tool.id}`;
     }
   }
 }
@@ -65,8 +65,8 @@ export async function changeAudio(db: NonNullable<ReturnType<typeof getDb>>, pro
   const isDeck = tool.type === 'dj-deck';
   if (isDeck && !DJ_ACTIONS.includes(action as DjAction)) throw new Error('Invalid deck action.');
   if (!isDeck && !SOUND_ACTIONS.includes(action as SoundBoardAction)) throw new Error('Invalid sound board action.');
-  await ensureAudio(db); const empty = JSON.stringify(isDeck ? freshDjState() : freshSoundBoardState());
-  await db`INSERT INTO live_audio_states(project_id,tool_id,data) VALUES(${project.id},${toolId},${empty}::jsonb) ON CONFLICT DO NOTHING`;
+  await ensureAudio(db); const empty = isDeck ? freshDjState() : freshSoundBoardState();
+  await db`INSERT INTO live_audio_states(project_id,tool_id,data) VALUES(${project.id},${toolId},${empty}) ON CONFLICT DO NOTHING`;
   const rows = await db`SELECT version,data FROM live_audio_states WHERE project_id=${project.id} AND tool_id=${toolId}`;
   const previous = rows[0].data as DjState & SoundBoardState;
   if (expectedVersion !== undefined && expectedVersion !== Number(rows[0].version)) throw new Error('The controls changed on another screen. Refresh and try again.');
@@ -76,8 +76,7 @@ export async function changeAudio(db: NonNullable<ReturnType<typeof getDb>>, pro
   const next = isDeck
     ? djTransition(previous as DjState, action as DjAction, Date.now(), deckTrackKeys(project, tool), tool.config, arg)
     : soundBoardTransition(previous as SoundBoardState, action as SoundBoardAction, Date.now(), arg);
-  const json = JSON.stringify(next);
-  const updated = await db`UPDATE live_audio_states SET data=${json}::jsonb,version=${next.version} WHERE project_id=${project.id} AND tool_id=${toolId} AND version=${previous.version} RETURNING data`;
+  const updated = await db`UPDATE live_audio_states SET data=${next},version=${next.version} WHERE project_id=${project.id} AND tool_id=${toolId} AND version=${previous.version} RETURNING data`;
   if (!updated.length) throw new Error('Another action just finished. Try again from the current state.');
   return isDeck ? publicDjState(next as DjState) : publicSoundBoardState(next as SoundBoardState);
 }
