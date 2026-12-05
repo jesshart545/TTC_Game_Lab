@@ -34,11 +34,11 @@ function makeDb(store) {
     const q = parts.join('?').replace(/\s+/g, ' ').trim();
     if (q.startsWith('ALTER TABLE') || q.startsWith('CREATE TABLE') || q.startsWith('CREATE INDEX')) return [];
     if (q.includes('information_schema')) return []; // no enumerable tables, no neon_auth: the v2 section degrades to empty
-    if (q.includes('SET full_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.full_backup = JSON.parse(values[0]); return []; }
-    if (q.includes('UPDATE project_backups') && q.includes('asset_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.asset_backup = JSON.parse(values[0]); return []; }
+    if (q.includes('SET full_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.full_backup = JSON.parse(JSON.stringify(values[0])); return []; }
+    if (q.includes('UPDATE project_backups') && q.includes('asset_backup')) { const row = store.backups.find(b => b.id === Number(values[1])); if (row) row.asset_backup = JSON.parse(JSON.stringify(values[0])); return []; }
     if (q.includes('UPDATE project_backups')) { const row = store.backups.find(b => b.id === Number(values[3])); if (row) { row.export_key = values[0]; row.exported_at = values[1]; row.export_error = values[2]; } return []; }
     if (q.includes('INSERT INTO project_backups')) {
-      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(values[1]), export_key: null, exported_at: null, export_error: null, asset_backup: null, full_backup: null };
+      const row = { id: ++store.backupSeq, created_at: tick(store), project_count: values[0], payload: JSON.parse(JSON.stringify(values[1])), export_key: null, exported_at: null, export_error: null, asset_backup: null, full_backup: null };
       store.backups.push(row);
       return [{ id: row.id, created_at: row.created_at }];
     }

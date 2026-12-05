@@ -216,8 +216,8 @@ async function ccssAct(db: ReturnType<typeof getDb>, projectId: string, tool: Ga
   }
   const outcome = ccssOutcome(tool, action, prev) as { error?: string };
   if (outcome.error) return { error: outcome.error };
-  const payload = JSON.stringify({ outcomes: { [tool.id]: { result: JSON.stringify(outcome) } } });
-  const rows = await db!`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${projectId},${tool.id},'control',${payload}::jsonb) RETURNING id`;
+  const payload = { outcomes: { [tool.id]: { result: JSON.stringify(outcome) } } };
+  const rows = await db!`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${projectId},${tool.id},'control',${payload}) RETURNING id`;
   return { id: Number(rows[0].id), outcome };
 }
 
@@ -333,8 +333,8 @@ export async function POST(request: Request, context: Context) {
     const entries=body.wheelSlots.segments;
     if(!tool||!Array.isArray(entries)||entries.length<2||entries.length>100||entries.some(x=>typeof x!=="string"||!x.trim()||x.length>200))return NextResponse.json({error:"Use 2–100 nonempty wheel slots, up to 200 characters each."},{status:400});
     const segments=entries.map(x=>x.trim());
-    const payload=JSON.stringify({segments});
-    await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${tool.id},'wheel-slots',${payload}::jsonb)`;
+    const payload={segments};
+    await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${tool.id},'wheel-slots',${payload})`;
     return NextResponse.json({ok:true,segments});
   }
 
@@ -349,8 +349,8 @@ export async function POST(request: Request, context: Context) {
       }
     }
     try{ await resetAudioStates(live.db,live.project); }catch{}
-    const payload=JSON.stringify({at:Date.now(),wipe:!!body.wipeEdits});
-    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-game','reset',${payload}::jsonb) RETURNING id`;
+    const payload={at:Date.now(),wipe:!!body.wipeEdits};
+    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-game','reset',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
 
@@ -374,8 +374,8 @@ export async function POST(request: Request, context: Context) {
     const newPosition=position+steps;
     const fell=newPosition>=stepsToFall;
     const outcome={phase:'guess',item,itemIndex,guess,price:item.price,diff,steps,position:newPosition,fell,stepsToFall,dollarsPerStep};
-    const payload=JSON.stringify({outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}});
-    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${tool.id},'control',${payload}::jsonb) RETURNING id`;
+    const payload={outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}};
+    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${tool.id},'control',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id),outcome});
   }
 
@@ -416,8 +416,8 @@ export async function POST(request: Request, context: Context) {
         if (action === "resume" && previous.end !== null && position >= previous.end) return NextResponse.json({ error: "This clip has finished. Press Play on overlay to restart it." }, { status: 400 });
         state = { ...previous, action, position, at: Date.now() };
       }
-      const payload = JSON.stringify(state);
-      const rows = await live.db`INSERT INTO live_events (project_id,control_id,event_type,payload) VALUES (${live.project.id},'youtube','youtube',${payload}::jsonb) RETURNING id`;
+      const payload = state;
+      const rows = await live.db`INSERT INTO live_events (project_id,control_id,event_type,payload) VALUES (${live.project.id},'youtube','youtube',${payload}) RETURNING id`;
       return NextResponse.json({ ok: true, id: Number(rows[0].id), state });
     } catch(error) {
       await recordFailure({ kind: "live", source: "live/youtube", status: 502, message: error instanceof Error ? error.message : "YouTube playback could not be started.", projectId: live.project.id, projectName: live.project.name });
@@ -450,8 +450,7 @@ export async function POST(request: Request, context: Context) {
         payload.answer = await triviaBoardAnswer(live.db, live.project.id, triviaTool.id, categoryIndex, questionIndex);
       }
     }
-    const payloadJson = JSON.stringify(payload);
-    const rows = await live.db`INSERT INTO live_events (project_id, control_id, event_type, payload) VALUES (${live.project.id}, ${"trivia"}, ${"trivia"}, ${payloadJson}::jsonb) RETURNING id`;
+    const rows = await live.db`INSERT INTO live_events (project_id, control_id, event_type, payload) VALUES (${live.project.id}, ${"trivia"}, ${"trivia"}, ${payload}) RETURNING id`;
     return NextResponse.json({ ok: true, id: Number(rows[0].id) });
   }
 
@@ -495,8 +494,8 @@ export async function POST(request: Request, context: Context) {
     if(!tool)return NextResponse.json({error:"Bank tool not found."},{status:400});
     try{
       const state=await changeBank(live.db,live.project,tool.id,'toggle');
-      const payload=JSON.stringify({outcomes:{[tool.id]:{bank:state}}});
-      const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}::jsonb) RETURNING id`;
+      const payload={outcomes:{[tool.id]:{bank:state}}};
+      const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}) RETURNING id`;
       return NextResponse.json({ok:true,id:Number(rows[0].id)});
     }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Bank action failed."},{status:409});}
   }
@@ -506,8 +505,8 @@ export async function POST(request: Request, context: Context) {
     if(!tool)return NextResponse.json({error:"Audio tool not found."},{status:400});
     try{
       const state=await changeAudio(live.db,live.project,tool.id,'toggle');
-      const payload=JSON.stringify({outcomes:{[tool.id]:{audio:state}}});
-      const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}::jsonb) RETURNING id`;
+      const payload={outcomes:{[tool.id]:{audio:state}}};
+      const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}) RETURNING id`;
       return NextResponse.json({ok:true,id:Number(rows[0].id)});
     }catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Audio action failed."},{status:409});}
   }
@@ -530,8 +529,8 @@ export async function POST(request: Request, context: Context) {
       const correct=op==='higher'?next.value>prev.value:next.value<prev.value;
       outcome={phase:'reveal',prev,next,guess:op,correct};
     }else return NextResponse.json({error:"Unknown Higher or Lower action."},{status:400});
-    const payload=JSON.stringify({outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}});
-    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}::jsonb) RETURNING id`;
+    const payload={outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}};
+    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
   // ---- Cliffhanger: next item / reset ----
@@ -552,8 +551,8 @@ export async function POST(request: Request, context: Context) {
     }else if(op==='reset'){
       outcome={phase:'reset',itemIndex:-1,position:0,stepsToFall,dollarsPerStep};
     }else return NextResponse.json({error:"Unknown Cliffhanger action."},{status:400});
-    const payload=JSON.stringify({outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}});
-    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}::jsonb) RETURNING id`;
+    const payload={outcomes:{[tool.id]:{result:JSON.stringify(outcome)}}};
+    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},${control.id},'control',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
   // ---- City Crime Scene: dashboard buttons (crime intro / lineup / evidence / hide) ----
@@ -587,8 +586,8 @@ export async function POST(request: Request, context: Context) {
       outcomes[tool.id]={result:JSON.stringify({winner:randomInt(slots.length),slots})};
     }
   }
-  const payload=JSON.stringify({outcomes});
-  const rows = await live.db`INSERT INTO live_events (project_id, control_id, event_type,payload) VALUES (${live.project.id}, ${control.id}, ${"control"},${payload}::jsonb) RETURNING id`;
+  const payload={outcomes};
+  const rows = await live.db`INSERT INTO live_events (project_id, control_id, event_type,payload) VALUES (${live.project.id}, ${control.id}, ${"control"},${payload}) RETURNING id`;
   return NextResponse.json({ ok: true, id: Number(rows[0].id) });
 }
 

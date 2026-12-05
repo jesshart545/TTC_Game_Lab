@@ -113,7 +113,7 @@ export async function createGameRoom(db: Db, input: {
     createdAt: Date.now(),
   };
   await db`INSERT INTO game_rooms (id, token, project_id, owner_id, owner_email, game_type, title, snapshot, config, state, status, round, countdown_ends_at)
-    VALUES (${room.id}, ${room.token}, ${room.projectId}, ${room.ownerId}, ${input.ownerEmail}, ${room.gameType}, ${room.title}, ${JSON.stringify(room.snapshot)}::jsonb, ${JSON.stringify(room.config)}::jsonb, ${JSON.stringify(room.state)}::jsonb, ${room.status}, ${room.round}, ${room.countdownEndsAt})`;
+    VALUES (${room.id}, ${room.token}, ${room.projectId}, ${room.ownerId}, ${input.ownerEmail}, ${room.gameType}, ${room.title}, ${room.snapshot}, ${room.config}, ${room.state}, ${room.status}, ${room.round}, ${room.countdownEndsAt})`;
   return room;
 }
 
@@ -133,14 +133,14 @@ export async function loadRoom(db: Db, token: string): Promise<{ room: Room; pla
 
 export async function insertPlayer(db: Db, roomId: string, player: RoomPlayer) {
   await db`INSERT INTO game_players (id, room_id, name, is_creator, ready, state)
-    VALUES (${player.id}, ${roomId}, ${player.name}, ${player.isCreator}, ${player.ready}, ${JSON.stringify(player.state)}::jsonb)
+    VALUES (${player.id}, ${roomId}, ${player.name}, ${player.isCreator}, ${player.ready}, ${player.state})
     ON CONFLICT (id) DO NOTHING`;
 }
 
 /** Persist the room's mutable fields and every player's mutable fields. */
 export async function saveRoom(db: Db, room: Room, players: RoomPlayer[]) {
-  await db`UPDATE game_rooms SET state = ${JSON.stringify(room.state)}::jsonb, status = ${room.status}, round = ${room.round}, countdown_ends_at = ${room.countdownEndsAt} WHERE id = ${room.id}`;
+  await db`UPDATE game_rooms SET state = ${room.state}, status = ${room.status}, round = ${room.round}, countdown_ends_at = ${room.countdownEndsAt} WHERE id = ${room.id}`;
   for (const player of players) {
-    await db`UPDATE game_players SET is_creator = ${player.isCreator}, ready = ${player.ready}, state = ${JSON.stringify(player.state)}::jsonb WHERE id = ${player.id}`;
+    await db`UPDATE game_players SET is_creator = ${player.isCreator}, ready = ${player.ready}, state = ${player.state} WHERE id = ${player.id}`;
   }
 }
