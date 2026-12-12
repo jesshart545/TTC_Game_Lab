@@ -49,8 +49,13 @@ for (const gone of ['Generate media', 'Create background artwork', 'Generate tri
 // Non-generation creation/selection in the same folder survives untouched.
 for (const kept of ['Upload assets', 'Upload from your device', 'Create an interactive game board',
   'openWorkshopTool("tools")', 'openWorkshopTool("boards")', 'Create list and cards', 'Asset Composer',
-  'Game Templates', '<TemplateBrowser', 'Make a variation']) {
+  'Make a variation']) {
   assert.ok(assetsPanel.includes(kept), `WorkshopAssetsPanel keeps ${kept}`);
+}
+
+// Templates are a creation-start choice, never library contents (Jessica, 2026-12-12, hard rule).
+for (const gone of ['Game Templates', '<TemplateBrowser', 'workshop-game-templates']) {
+  assert.ok(!assetsPanel.includes(gone), `WorkshopAssetsPanel: ${gone} is removed — templates live on the Plan step`);
 }
 
 // ---------- Door 4: the trivia board regenerate buttons ----------

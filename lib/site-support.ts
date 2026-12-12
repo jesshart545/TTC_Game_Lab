@@ -1,6 +1,7 @@
 export const SUPPORT_TARGETS = [
   "game-plan",
   "materials",
+  "library",
   "scenes",
   "background",
   "add-items",
@@ -44,6 +45,7 @@ export type SupportReply = {
 export const SUPPORT_TARGET_LABELS: Record<SupportTarget, string> = {
   "game-plan": "Game plan",
   materials: "Assets & tools",
+  library: "Library",
   scenes: "Scenes & effects",
   background: "Background",
   "add-items": "Add items",

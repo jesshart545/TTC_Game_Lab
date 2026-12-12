@@ -330,7 +330,9 @@ export function resolveNavigateTarget(project: Project, targetId: string): { kin
  * and the project itself. Anything that does not check out — a stage out
  * of range, a step that does not exist for this project in that stage, a
  * target that is not a saved item — strips the whole directive to null, so
- * she can never direct a creator to a place that does not exist.
+ * she can never direct a creator to a place that does not exist. The one
+ * stepId that is not a workflow step is "library": it opens the project's
+ * full Library drawer over the creator's current area.
  */
 export function validateNavigate(project: Project, raw: unknown): JewelNavigate | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -342,8 +344,13 @@ export function validateNavigate(project: Project, raw: unknown): JewelNavigate 
   if (!stageState) return null;
   const navigate: JewelNavigate = { stage: stage as 0 | 1 | 2 };
   if (candidate.stepId !== undefined) {
-    if (typeof candidate.stepId !== "string" || !stageState.steps.some(step => step.id === candidate.stepId)) return null;
-    navigate.stepId = candidate.stepId;
+    // "library" is not a workflow step: it opens the project's full
+    // Library drawer over wherever the creator is (library unification,
+    // 2026-12-12). It validates for every stage, and the project page
+    // opens the drawer for it instead of moving steps.
+    if (candidate.stepId === "library") { navigate.stepId = "library"; }
+    else if (typeof candidate.stepId !== "string" || !stageState.steps.some(step => step.id === candidate.stepId)) return null;
+    else navigate.stepId = candidate.stepId;
   }
   if (candidate.targetId !== undefined) {
     if (typeof candidate.targetId !== "string" || !resolveNavigateTarget(project, candidate.targetId)) return null;

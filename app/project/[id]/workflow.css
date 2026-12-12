@@ -364,3 +364,10 @@
 .button-facts p{margin:0}
 .button-facts label{display:grid;gap:6px}
 .build-library-pointer{color:#cfc3f5}
+
+/* Library unification (2026-12-12): once the library holds assets, the
+ * upload door shrinks to a compact row — the big dashed box is the
+ * empty state only when the library truly is empty, so it never reads
+ * as "nothing here" above a full library. */
+.workshop-upload-compact{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.workshop-upload-compact small{color:#93a7ba;font-size:12px;line-height:1.45}

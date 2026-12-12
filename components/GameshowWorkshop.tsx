@@ -12,6 +12,7 @@ import { GAME_TEMPLATES } from "../lib/game-templates";
 import { assetCategory } from "../lib/asset-folders";
 import { UPLOAD_CAPTION } from "../lib/upload-caption";
 import AssetThumbnail from "./AssetThumbnail";
+import TemplateBrowser from "./TemplateBrowser";
 import TriviaStep, { BoardStep, ScenesStep, ToolboxStep } from "./GameshowSteps";
 import ToolsStep from "./GameshowToolDemos";
 import "./gameshow-workshop.css";
@@ -33,7 +34,6 @@ export type GameshowDoors = {
   openMediaEditor: (assetIndex: number) => void;
   openComposer: () => void;
   applyTemplate: (templateId: string) => void;
-  showTemplates: () => void;
   upload: () => void;
   openNewList: () => void;
   openBoardTemplates: () => void;
@@ -225,8 +225,12 @@ export function PlanVisual({ project }: { project: Project }) {
 
 /** The ready-made shows shelf: each tile is its picture and name —
  * tap one and it is applied to the project, as today. */
-export function PlanTemplates({ doors }: { doors: GameshowDoors }) {
+export function PlanTemplates({ project, doors, ccssEntitled }: { project: Project; doors: GameshowDoors; ccssEntitled: boolean }) {
   const templates = GAME_TEMPLATES.slice(0, 3);
+  // Templates are a creation-start choice (Jessica, 2026-12-12): picked
+  // before the creator has any materials, here on the Plan step — never
+  // in the Library. "All templates" opens the full catalog right here.
+  const [showAllTemplates, setShowAllTemplates] = useState(false);
   return (
     <div>
       <div className="gsw-seclabel" style={{ marginTop: 22 }}>Ready-made shows</div>
@@ -238,12 +242,13 @@ export function PlanTemplates({ doors }: { doors: GameshowDoors }) {
             <span className="gsw-an">{template.name}</span>
           </button>
         ))}
-        <button type="button" className="gsw-asset gsw-template-card" onClick={doors.showTemplates}>
+        <button type="button" className="gsw-asset gsw-template-card" aria-expanded={showAllTemplates} onClick={() => setShowAllTemplates(value => !value)}>
           <img src="/redesign/kind-gameshow.webp" alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
           <div className="gsw-shade" />
-          <span className="gsw-an">All {GAME_TEMPLATES.length} templates →</span>
+          <span className="gsw-an">{showAllTemplates ? "Fewer templates ↑" : `All ${GAME_TEMPLATES.length} templates →`}</span>
         </button>
       </div>
+      {showAllTemplates && <TemplateBrowser project={project} onChoose={doors.applyTemplate} ccssEntitled={ccssEntitled} />}
     </div>
   );
 }
@@ -256,7 +261,7 @@ function PlanStep(props: GameshowWorkshopProps & { step?: WorkflowStepState }) {
         <div>
           <PlanVisual project={project} />
           <ChangeList title="What you can change — the game plan" items={PLAN_CHANGES} onAsk={onAsk} />
-          <PlanTemplates doors={doors} />
+          <PlanTemplates project={project} doors={doors} ccssEntitled={props.ccssEntitled} />
         </div>
         <AskStrip
           {...props}
@@ -390,9 +395,14 @@ export function MediaDemos(props: GameshowWorkshopProps & { kind: string; onKind
 }
 
 /** The media library shelf: the most recent work, stored — plus the
- * upload door, exactly as it works today. */
+ * upload door, exactly as it works today. The shelf shows the most
+ * recent seven first, with an explicit Show all that reveals the rest
+ * (library unification, 2026-12-12): no silent cap on a creator's own
+ * media. */
 export function MediaShelf({ project, doors }: { project: Project; doors: GameshowDoors }) {
-  const shelf = (project.assets || []).slice(-7);
+  const [showAllMedia, setShowAllMedia] = useState(false);
+  const allAssets = project.assets || [];
+  const shelf = showAllMedia ? allAssets : allAssets.slice(-7);
   return (
     <div>
       <div className="gsw-seclabel" style={{ marginTop: 22 }}>Your media library — everything you’ve made &amp; uploaded</div>
@@ -415,6 +425,12 @@ export function MediaShelf({ project, doors }: { project: Project; doors: Gamesh
           <span className="gsw-big">🗂</span>
           <span className="gsw-an" style={{ position: "static", fontWeight: 800, fontSize: 13.5 }}>See everything in your library</span>
         </button>
+        {allAssets.length > 7 && (
+          <button type="button" className="gsw-asset plain" onClick={() => setShowAllMedia(value => !value)}>
+            <span className="gsw-big">{showAllMedia ? "–" : "+"}</span>
+            <span className="gsw-an" style={{ position: "static", fontWeight: 800, fontSize: 13.5 }}>{showAllMedia ? `Show less (${allAssets.length} in your library)` : `Show all ${allAssets.length} in your library`}</span>
+          </button>
+        )}
         <button type="button" className="gsw-asset plain" onClick={doors.upload}>
           <span className="gsw-big">＋</span>
           <span className="gsw-an" style={{ position: "static", fontWeight: 800, fontSize: 13.5 }}>Upload</span>
