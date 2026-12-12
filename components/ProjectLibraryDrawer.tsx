@@ -47,8 +47,12 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
   // contents — never blank templates. Pools: only pools holding files.
   // Scenes: only scenes with clips. Empty sections show one quiet line.
   const pools = (project.assetPools || []).filter(pool => (pool.assetKeys || []).length > 0);
-  const tools = realProjectTools(project);
-  const hiddenToolCount = (project.gameTools || []).filter(tool => !toolHasRealContent(project, tool)).length;
+  // Same youtube exclusion as the workshop panel: a YouTube entry is a
+  // link, not a designed tool, and the two lists must agree on the count
+  // (Music Showdown's "Music Video Screen" YouTube entry showed 18 here
+  // vs 17 in the panel until this matched).
+  const tools = realProjectTools(project).filter(tool => tool.type !== "youtube");
+  const hiddenToolCount = (project.gameTools || []).filter(tool => tool.type !== "youtube" && !toolHasRealContent(project, tool)).length;
   const scenes = (project.compositions || []).filter(scene => (scene.clips || []).length > 0);
   const filtered = useMemo(() => assets.filter(asset => {
     if (!categoryMatchesFilter(assetCategory(asset), kindFilter)) return false;
