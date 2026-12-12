@@ -524,7 +524,7 @@ export function MediaStep(props: ScreenProps) {
             <div className="gsw-card">
               <h4>Upload your media</h4>
               <p>Your own clips, images, and sounds file here — ready for your show.</p>
-              <p>A .zip of songs becomes a playable playlist.</p>
+              <p>A .zip asks whether everything inside becomes one pool or individual files.</p>
               <p>A .txt file of your own trivia questions becomes a question list.</p>
               <div className="gsw-chipsrow"><button type="button" className="gsw-demobtn gold" onClick={doors.uploadMedia}>Upload</button></div>
               <p className="upload-caption">{UPLOAD_CAPTION}</p>

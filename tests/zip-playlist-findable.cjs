@@ -50,12 +50,12 @@ assert.match(panel,/import PlaylistPlayer from "\.\/PlaylistPlayer";/,'the panel
 assert.match(panel,/addedPlaylist&&addedPlaylist\.tracks\.length>0&&<PlaylistPlayer poolName=\{addedPlaylist\.poolName\} tracks=\{addedPlaylist\.tracks\}\/>/,'the panel renders the created playlist\u2019s player beside the completion status');
 console.log('PASS: the panel renders the just-created playlist\u2019s player with the upload completion status.');
 
-// --- Every "Upload your media" box says a .zip of songs becomes a
-// playable playlist.
+// --- Every "Upload your media" box says a .zip asks whether everything
+// inside becomes one pool or individual files.
 for(const file of ['components/TalkshowStage.tsx','components/TalkshowSteps.tsx']){
   const source=fs.readFileSync(file,'utf8');
   const card=source.indexOf('Upload your media');
   assert.ok(card>=0,`${file} still has its Upload your media box`);
-  assert.match(source.slice(card,card+400),/A \.zip of songs becomes a playable playlist\./,`${file} mentions the zip playlist on its upload box`);
+  assert.match(source.slice(card,card+400),/A \.zip asks whether everything inside becomes one pool or individual files\./,`${file} mentions the zip pool-or-individual choice on its upload box`);
 }
-console.log('PASS: the Talkshow upload boxes say a .zip of songs becomes a playable playlist.');
+console.log('PASS: the Talkshow upload boxes say a .zip asks pool-or-individual.');
