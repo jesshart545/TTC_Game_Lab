@@ -180,7 +180,7 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
-function ToolRun({ run, assets, index, count, live, slug }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string }) {
+function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
@@ -203,7 +203,7 @@ function ToolRun({ run, assets, index, count, live, slug }: { run: Run; assets: 
     {tool.type === "plinko" && (()=>{let o:any={};try{o=JSON.parse(String(run.result||"{}"));}catch{}const slots=Array.isArray(o.slots)?o.slots.map(String):(Array.isArray(config.slots)?config.slots.map(String):[]);return <PlinkoDisplay fill title={String(config.title||tool.name)} slots={slots} winner={Number(o.winner)||0} rows={Math.min(14,Math.max(4,Number(config.rows)||9))} elapsed={now-run.at} preview={run.id===0} pegColor={String(config.pegColor||"#8b9bb4")} ballColor={String(config.ballColor||"#ff5d5d")} colors={[String(config.slotColor||"#154c69"),String(config.alternateSlotColor||"#512b75")]} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#ffffff")} artSrc={plinkoBoardArtUrl(tool,assets)}/>})()}
     {tool.type === "higher-lower" && (()=>{let o:any=null;try{o=JSON.parse(String(run.result||"null"));}catch{}return <HigherLowerDisplay outcome={o||undefined} elapsed={now-run.at} preview={run.id===0} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#ffffff")} artSrc={chanceArtUrl(tool,assets)}/>})()}
     {tool.type === "cliffhanger" && (()=>{let o:any=null;try{o=JSON.parse(String(run.result||"null"));}catch{}return <CliffhangerDisplay outcome={o||undefined} elapsed={now-run.at} preview={run.id===0} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#ffffff")} artSrc={chanceArtUrl(tool,assets)}/>})()}
-    {tool.type === "city-crime-scene" && <CityCrimeSceneOverlay tool={tool} result={run.result} assets={assets}/>}
+    {tool.type === "city-crime-scene" && ccssEntitled !== false && <CityCrimeSceneOverlay tool={tool} result={run.result} assets={assets}/>}
     {tool.type === "poll" && <PollRun tool={tool} controlId={run.control.id} slug={slug} live={live}/>}
     {tool.type === "trivia-board" && <div className="runtime-jeopardy-grid">{(Array.isArray(config.categories)?config.categories:[]).map((category:any,i:number)=><div key={i}><strong>{String(category.name)}</strong>{(Array.isArray(category.questions)?category.questions:[]).map((q:any,j:number)=><p key={j}>{q.used?'USED':String(q.value)}</p>)}</div>)}</div>}
     {tool.type === "trivia-list" && <><p>{String(run.question?.question || run.question?.prompt || "No questions saved")}</p>{run.reveal && <strong>Answer: {String(run.question?.answer || "")}</strong>}</>}
@@ -257,7 +257,7 @@ function motionStyle(run:Run):import("react").CSSProperties{
  return {animation:`overlay-${mode} ${Math.min(5,seconds)}s ${exit?'reverse':'normal'} both`};
 }
 
-export default function RuntimeActionLayers({ runtime, project, live = false }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean }) {
+export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
   // so render each run with its control's CURRENT record: a
@@ -269,7 +269,7 @@ export default function RuntimeActionLayers({ runtime, project, live = false }: 
   const shown=(run:Run):Run=>{ if(live)return run; const current=(project.controls||[]).find(c=>c.id===run.control.id); return current&&current!==run.control?{...run,control:current}:run; };
   const displayRuns=runtime.runs.map(shown);
   const toolRuns=displayRuns.filter(run=>run.tool);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==='blank-board'&&!t.config.triggerOnly).map(tool=><section key={tool.id} aria-label={tool.name} style={{position:'absolute',inset:0,zIndex:5}}><BoardSurface tool={tool} project={project}/></section>)}
     {displayRuns.map(run => run.tool ? null : run.compositionId ? (() => {
       const composition = project.compositions?.find(c => c.id === run.compositionId);

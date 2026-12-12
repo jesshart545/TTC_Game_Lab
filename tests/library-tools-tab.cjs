@@ -6,14 +6,14 @@ const ts = require('typescript');
 const load = require('./load.cjs');
 
 const source = fs.readFileSync('components/BuildSpace.tsx', 'utf8');
-const tabList = '[["pictures","Pictures"],["video","Video"],["music","Music & voice"],["sounds","Sound effects"],["tools","Tools"],["pools","Card pools"],["features","Features & scenes"],["templates","Templates"],["effects","Effects"]]';
+const tabList = '[["pictures","Pictures"],["video","Video"],["music","Music & voice"],["sounds","Sound effects"],["tools","Tools"],["pools","Card pools"],["features","Features & scenes"],["effects","Effects"]]';
 assert(source.includes(tabList), 'Library tabs include Card pools between Tools and Features & scenes');
+assert(!source.includes('{libraryFamily==="templates"'), 'no Templates tab inside the Set the Stage Library — templates live at the creation start, never in the library (Jessica, 2026-12-12)');
 
 const toolsStart = source.indexOf('{libraryFamily==="tools"');
 const poolsStart = source.indexOf('{libraryFamily==="pools"');
 const featuresStart = source.indexOf('{libraryFamily==="features"');
-const templatesStart = source.indexOf('{libraryFamily==="templates"');
-assert(toolsStart >= 0 && poolsStart > toolsStart && featuresStart > poolsStart && templatesStart > featuresStart, 'Tools content is before Card pools content, which is immediately before Features & scenes content');
+assert(toolsStart >= 0 && poolsStart > toolsStart && featuresStart > poolsStart, 'Tools content is before Card pools content, which is immediately before Features & scenes content');
 const poolsSource = source.slice(poolsStart, featuresStart);
 assert(poolsSource.includes('poolCreations.map'), 'Card pools tab renders the pool creations as tiles');
 assert(poolsSource.includes('onClick={e=>pickCreation(c,e)}'), 'Pool tiles route through the same pickCreation flow as the other families');
@@ -21,7 +21,7 @@ assert(poolsSource.includes('No card pools yet — create them in Imagine and Cr
 assert(source.includes('t.type==="card-list"'), 'Pool creations are the card-list tools (the pools made in the Pool and card designer)');
 assert(source.includes('v==="question-card"?"pools"'), 'Choosing Question & answer cards in the add guide points the Library at the Card pools tab');
 const toolsSource = source.slice(toolsStart, featuresStart);
-const featuresSource = source.slice(featuresStart, templatesStart);
+const featuresSource = source.slice(featuresStart);
 assert(toolsSource.includes('<div className="library-create-tools"><h4>Create a new tool</h4>'), 'Tools tab contains the create-a-new-tool row');
 assert(toolsSource.includes('openAddChoice({kind:"tool",id,name:item.label},e,t)'), 'Tools buttons create the tool, then open the add-choice pop-up where it was clicked');
 assert(!featuresSource.includes('library-create-tools'), 'Features & scenes no longer contains the create-tools block');
@@ -96,7 +96,7 @@ function propsFor(testProject, changes) {
   await React.act(async () => root.render(React.createElement(BuildSpace, propsFor(project, changes))));
 
   const tabs = [...container.querySelectorAll('.build-library-tabs [role="tab"]')].map(button => button.textContent);
-  assert.deepEqual(tabs, ['Pictures', 'Video', 'Music & voice', 'Sound effects', 'Tools', 'Card pools', 'Features & scenes', 'Templates', 'Effects']);
+  assert.deepEqual(tabs, ['Pictures', 'Video', 'Music & voice', 'Sound effects', 'Tools', 'Card pools', 'Features & scenes', 'Effects']);
 
   const clickButton = async (text, scope = container) => {
     const button = [...scope.querySelectorAll('button')].find(candidate => candidate.textContent === text);
@@ -118,7 +118,6 @@ function propsFor(testProject, changes) {
     'Create polls',
     'Create scoreboard',
     'Create tiktok gift guide',
-    'Add YouTube search to dashboard',
   ]);
 
   // Creating a tool opens the pop-up at the click — not the button review — and adds nothing yet.
@@ -202,9 +201,9 @@ function propsFor(testProject, changes) {
     id: 'library-pools-test', assets: [], assetPools: [], compositions: [], overlay: {},
     gameTools: [
       { id: 'pool-fresh', type: 'card-list', name: 'Fresh Pool', enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: [{ id: 'card-1', text: 'Alpha', design: {} }], entries: [] } },
-      { id: 'pool-song', type: 'card-list', name: 'Song Pool', enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: [], entries: [] } },
-      { id: 'pool-connected', type: 'card-list', name: 'Connected Pool', enabled: true, inToolbox: true, inOverlayBuild: true, config: { cards: [], entries: [] } },
-      { id: 'dice-1', type: 'dice', name: 'My Dice', enabled: true, inToolbox: true, inOverlayBuild: false, config: { sides: 6 } },
+      { id: 'pool-song', type: 'card-list', name: 'Song Pool', enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: [{ id: 'card-2', text: 'Beta', design: {} }], entries: [] } },
+      { id: 'pool-connected', type: 'card-list', name: 'Connected Pool', enabled: true, inToolbox: true, inOverlayBuild: true, config: { cards: [{ id: 'card-3', text: 'Gamma', design: {} }], entries: [] } },
+      { id: 'dice-1', type: 'dice', name: 'My Dice', enabled: true, inToolbox: true, inOverlayBuild: false, config: { sides: 6, artKey: 'dice-face' } },
     ],
     controls: [{ id: 'ctl-pool', label: 'Show Connected Pool', action: 'tool.pool-connected', toolIds: ['pool-connected'], detail: 'Show Connected Pool — stays on the overlay until Hide is pressed' }],
   };

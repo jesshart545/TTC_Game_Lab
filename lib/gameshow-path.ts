@@ -107,54 +107,9 @@ export const STEP_ASKS: Record<string, AskChip[]> = {
   ],
 };
 
-export const PLAN_CHANGES: ChangeItem[] = [
-  { label: "Show name", say: "Rename my show" },
-  { label: "Theme & style", say: "Change the theme to a retro arcade style" },
-  { label: "Purpose and goal", say: "Rewrite the purpose so it's a charity fundraiser night" },
-  { label: "Rules and play-through", say: "Add a rule: the audience can save one contestant each night" },
-  { label: "Rounds", say: "Make it 3 rounds instead of 5" },
-  { label: "Turns and players", say: "Change turns to 4 contestants playing in pairs" },
-  { label: "Points and scoring", say: "Scoring: 200 points a question in the final round" },
-  { label: "Winning and ties", say: "Change winning: ties go to a quickest-buzzer playoff" },
-];
 
-export const MEDIA_CHANGES: Record<string, ChangeItem[]> = {
-  image: [
-    { label: "The description it's made from", say: "Generate the backdrop again, but at night with rain" },
-    { label: "Image shape", sub: "Full overlay 16:9 · Portrait 9:16 · Square 1:1 · 4:3 · 3:4 — try them above" },
-    { label: "Starting image", sub: "Optional — generate a variation of a picture you pick" },
-    { label: "Once it's made — crop, resize, rotate & flip", say: "Crop the backdrop to the full overlay size, 1920 by 1080" },
-    { label: "Brightness, contrast & saturation", say: "Make the backdrop brighter and more saturated" },
-    { label: "AI edit — describe the change", say: "AI edit: add fireworks over the stage in the backdrop" },
-  ],
-  video: [
-    { label: "The description it's made from", say: "Generate the intro video again, slower camera move" },
-    { label: "Video length", sub: "From your description, or set up to 30 seconds" },
-    { label: "Reference image", sub: "Optional — the clip starts from a picture you pick" },
-    { label: "Once it's made — trim the start & end", say: "Trim the intro video to start at 1 second" },
-    { label: "AI edit — describe the change", say: "AI edit the intro video: make the lights gold" },
-  ],
-  voice: [
-    { label: "The exact words spoken", say: "Change the announcer line to: Let the showdown begin!" },
-    { label: "Voice", sub: "10 voices — 5 female, 5 male — ask Jewel for any of them by name" },
-    { label: "Stability", sub: "Lower = more expressive · higher = steadier and more even" },
-  ],
-  music: [
-    { label: "The style you describe", say: "Make the theme song funkier, with horns" },
-    { label: "Song length", sub: "Short or full — or set the seconds, 3 to 120" },
-    { label: "Lyrics", say: "Write new lyrics for the theme song about Friday night" },
-    { label: "Instrumental — no vocals", say: "Make the theme song instrumental, no vocals" },
-  ],
-  sfx: [
-    { label: "The sound you describe", say: "Make the buzzer harsher, like a gameshow fail horn" },
-    { label: "Sound length", sub: "2 to 30 seconds — ask Jewel for the length you need" },
-  ],
-};
 
 /** Shown under every media kind's list, from the demo — real asset actions in the library today. */
-export const MEDIA_SHARED_CHANGES: ChangeItem[] = [
-  { label: "Once any media exists", sub: "Rename · Download · Make a variation · Playback (repeat, play sound, volume) · Set as board background · Which pool it belongs to" },
-];
 
 export const CARD_LIST_CHANGES: ChangeItem[] = [
   { label: "The list's name", say: "Rename the Song Pool to Karaoke Night Pool" },

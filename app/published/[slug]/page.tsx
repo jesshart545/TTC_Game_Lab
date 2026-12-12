@@ -1,6 +1,7 @@
 "use client";
 
 import { useSupportBridge, requestResearchOpen } from "../../../lib/support-client";
+import { realProjectTools } from "../../../lib/tool-content";
 import {runSequence,type SequenceProgress} from "../../../lib/sequences";
 import {controlLabel,controlButtonStyle,infoTypes} from "../../../lib/game-tools";
 import {RemoteTopBar,controlGlyph} from "../../../components/DashboardRemote";
@@ -100,7 +101,7 @@ export default function PublishedDashboard() {
     } catch (error) { setStatus(error instanceof Error ? error.message : "Could not reset the game."); }
   }
   useSupportBridge({
-    context: { scope: `live:${slug}`, page: "host", stage: "live", assetCount: project?.assets.length || 0, toolCount: project?.gameTools.length || 0, controlCount: project?.controls.length || 0, status: status || loadError || cards.error },
+    context: { scope: `live:${slug}`, page: "host", stage: "live", assetCount: project?.assets.length || 0, toolCount: project ? realProjectTools(project).filter(tool => tool.type !== "youtube").length : 0, controlCount: project?.controls.length || 0, status: status || loadError || cards.error },
     slug, hostKey,
     navigate: target => { if (target === "web-research") { requestResearchOpen(); return true; } return false; },
   });

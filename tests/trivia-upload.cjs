@@ -193,11 +193,11 @@ assert.match(page,/accept=\{UPLOAD_ACCEPT\}/,'the shared upload input is rendere
 assert.match(captionLib,/image\/\*,video\/\*,audio\/\*,\.zip,application\/zip,\.txt,text\/plain/,'the shared upload input accepts .txt files');
 console.log('PASS: the shared upload input accepts .txt alongside media and zips.');
 
-for(const file of ['components/TalkshowStage.tsx','components/TalkshowSteps.tsx']){
+for(const file of ['components/TalkshowStage.tsx']){ // the TalkshowSteps copy lived in a dead screen removed in the fix pass
   const source=fs.readFileSync(file,'utf8');
   const card=source.indexOf('Upload your media');
   assert.ok(card>=0,`${file} still has its Upload your media box`);
-  assert.match(source.slice(card,card+600),/A \.txt file of your own trivia questions becomes a question list\./,`${file} mentions the trivia text upload on its upload box`);
+  assert.match(source.slice(card,card+600),/A \.txt file of your own quiz questions becomes a question list\./,`${file} mentions the .txt question upload on its upload box — quiz, not trivia (kind purity, Jessica, 2026-12-12: no game-show wording in a talk show)`);
 }
 const assetsPanel=fs.readFileSync('components/WorkshopAssetsPanel.tsx','utf8');
 assert.match(assetsPanel,/A \.txt file of your own trivia questions becomes a question list\./,'the Workshop upload box mentions the trivia text upload');

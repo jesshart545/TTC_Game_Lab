@@ -9,6 +9,7 @@ import {
 } from "../lib/gameshow-path";
 import { listCards, savedListEntries } from "../lib/card-lists";
 import { cardDesign, questionPool } from "../lib/question-cards";
+import { realProjectTools } from "../lib/tool-content";
 import { EFFECT_NAMES } from "../lib/composition-effects";
 import { AskStrip, BareStageContext, ChangeList, DrawDemo, GameshowExampleStage, StepShell, useNow, type GameshowWorkshopProps } from "./GameshowWorkshop";
 import { FittedCard } from "./QuestionCards";
@@ -355,8 +356,8 @@ export function ScenesStep(props: ScreenProps) {
 export function ToolboxStep(props: ScreenProps) {
   const { project, doors, onNavigateStep, onAskJewel: onAsk } = props;
   const bare = useContext(BareStageContext);
-  const tools = (project.gameTools || []).filter(tool => tool.type !== "youtube");
-  const compositions = project.compositions || [];
+  const tools = realProjectTools(project).filter(tool => tool.type !== "youtube");
+  const compositions = (project.compositions || []).filter(comp => (comp.clips || []).length > 0);
   const firstCard = (project.gameTools || []).find(tool => tool.type === "question-card" || tool.type === "blank-card");
   const firstList = (project.gameTools || []).find(tool => tool.type === "card-list");
   const firstBoard = (project.gameTools || []).find(tool => tool.type === "trivia-board" || tool.type === "blank-board");
@@ -367,7 +368,6 @@ export function ToolboxStep(props: ScreenProps) {
     { icon: "✂", title: "Media editor", action: () => project.assets.length ? doors.openMediaEditor(0) : bare ? onAsk("Make a backdrop for my show") : onNavigateStep(0, "media") },
     { icon: "⚙", title: "Tool editors", action: doors.showSavedWork },
     { icon: "⚡", title: "Asset Composer", action: doors.openComposer },
-    { icon: "✎", title: "Game plan form", action: () => doors.showPlanForm() },
     { icon: "🗂", title: "Organize assets & pools", action: doors.showSavedWork },
   ];
   const toolStatus = (tool: GameTool) => tool.type === "trivia-list"

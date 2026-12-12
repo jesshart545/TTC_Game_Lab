@@ -113,7 +113,7 @@ function baseProject(overrides = {}) {
   assert(/function askJewel\(text: string\) \{\s*setDraft\(text\);\s*focusJewelPrompt\(\);/.test(page), 'example asks fill Jewel’s real input and focus it — fill only, never auto-send');
   assert(page.includes('openCityCrimeScene: ccssBuilder.openCityCrimeScene'), 'the CCS door is the existing builder opener');
   assert(page.includes('downloadTriviaPdf'), 'the trivia PDF door survives its move onto the saved list');
-  assert(page.includes('showPlanForm: () => openGamePlanEntry()'), 'the plan form stays reachable as a manual door, opened the same way as today');
+  assert(!page.includes('showPlanForm'), 'the plan form is retired — no manual-form door remains (Jessica, 2026-12-12)');
   console.log('PASS: page wiring gates on kind=gameshow, feeds the evaluator in, and routes asks to Jewel’s input.');
 }
 
@@ -183,7 +183,16 @@ function baseProject(overrides = {}) {
 {
   const flow = fs.readFileSync('app/project/new/flow.tsx', 'utf8');
   assert(flow.includes('kind === "gameshow" ? ('), 'the gameshow scratch screen keeps the title + theme ask (its own block since talk got its branch-first block in the talk branch build)');
-  assert(flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask still ends by inviting the pieces tap, exactly as before');
+  assert(flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask invites a pieces tap — the tiles row stands on the start screen (Jessica, 2026-12-12: she has not ruled on the row, so it stays)');
+  assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
+  assert(flow.includes('How do you want to start?'), 'the start popup stands before the two inputs — scratch or template (Jessica, 2026-12-12)');
+  assert(!flow.includes('nameSuggestion'), 'no title is pre-filled into the box — the title screen labels the box and shows placeholder text (Jessica, 2026-12-12)');
+  assert(flow.includes("Type your show's title here"), 'the gameshow title box shows placeholder text saying where the title goes');
+  assert(flow.includes('np-fieldlabel'), 'the title and theme boxes carry visible labels');
+  assert(flow.includes("Here's what I understand from your idea"), "the gameshow Jewel greeting opens with a rundown of what she understands from the creator's idea (Jessica, 2026-12-12)");
+  assert(flow.includes("say yes and we'll build it, or tell me what to change"), "the greeting waits for the creator's yes or correction before anything is built (Jessica, 2026-12-12)");
+  assert(flow.includes("I'll repeat back what I understand before we build anything"), "with no idea typed, the greeting asks for the idea and promises the repeat-back first (Jessica, 2026-12-12)");
+  assert(flow.includes("Let's start with your background"), 'the gameshow Jewel greeting still starts the build with the background, once the creator says yes');
   assert(flow.includes('theme: kind === "talk" || kind === "gameshow" ? theme.trim() || undefined : undefined'), 'starting a gameshow scratch project carries the theme answer forward');
   assert(flow.includes('if ((start.kind === "talk" || start.kind === "gameshow") && start.theme)'), 'gameshow creation seeds the theme exactly like talk creation');
   assert(flow.includes('project.gamePlan = { ...(project.gamePlan || {}), theme: start.theme }'), 'the creation theme lands in gamePlan.theme');
@@ -194,13 +203,13 @@ function baseProject(overrides = {}) {
   assert(!stage.includes('Your game plan — as it stands'), 'the giant “Your game plan” card is off the stage');
   assert(planArea.includes('<JewelWandScene'), 'the plan area opens with Jewel’s wand-scene doorway');
   assert(!planArea.includes('jewelPanel'), 'the plan area carries no copy of her panel — her conversation stands at the head of the stage, before the whole area (2026-11-15)');
-  assert(planArea.includes('<span>Prefer to type it yourself?</span>'), 'the plan door is one short line');
-  assert(planArea.includes('>Open the plan form</button>'), 'the plan door keeps its working button');
+  assert(!planArea.includes('Prefer to type it yourself?'), 'no manual-form door remains — Jewel is the way in');
+  assert(!planArea.includes('Open the plan form'), 'the retired plan form has no button left');
   assert(!planArea.includes('<p>'), 'the plan area carries no explanatory paragraph');
   assert(!planArea.includes('title, theme, purpose, rules, rounds, turns, scoring, winning'), 'the old plan-form paragraph is gone');
 
   const library = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
-  const templates = library.slice(library.indexOf('export function PlanTemplates'), library.indexOf('function PlanStep'));
+  const templates = library.slice(library.indexOf('export function PlanTemplates'), library.indexOf('function AudioDemo')); // PlanStep was removed as dead code; AudioDemo now follows PlanTemplates
   assert(templates.includes('<span className="gsw-an">{template.name}</span>'), 'a template card is its picture plus the template name');
   assert(templates.includes('`All ${GAME_TEMPLATES.length} templates →`'), 'the all-templates tile is picture-led and name-only');
   assert(templates.includes('"Fewer templates ↑"'), 'the open catalog folds back to fewer with one tap');
@@ -315,7 +324,7 @@ function baseProject(overrides = {}) {
 // --- Preservation: every existing Workshop capability is still reachable ----
 {
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
-  for (const anchor of ['WorkshopAssetsPanel', 'WorkshopAiPanel', 'key="game-plan"', 'Check video result', '<BoardDesigner', 'AssetComposer', 'MediaEditor']) {
+  for (const anchor of ['WorkshopAssetsPanel', 'WorkshopAiPanel', 'Check video result', '<BoardDesigner', 'AssetComposer', 'MediaEditor']) {
     assert(page.includes(anchor), `preserved entry point still in the page: ${anchor}`);
   }
   const assetsPanel = fs.readFileSync('components/WorkshopAssetsPanel.tsx', 'utf8');

@@ -46,7 +46,7 @@ export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:numb
  return {...tool,config:{...tool.config,questionCard:place(cardDesign(tool)),answerCard:place(cardDesign(tool,true))}};}
 export function isCardTool(tool:GameTool|undefined):boolean{return tool?.type==='question-card'||tool?.type==='blank-card';}
 export function questionPool(project:Project,tool:GameTool):CardQuestion[]{
- const pool=project.gameTools.find(t=>t.id===tool.config.poolId&&t.enabled&&t.type==='trivia-list');
+ const pool=project.gameTools.find(t=>t.id===(tool.config||{}).poolId&&t.enabled&&t.type==='trivia-list');
  const raw=Array.isArray(pool?.config.questions)?pool.config.questions:[];
  const seen=new Set<string>();
  return raw.flatMap((item:unknown)=>{const q=record(item),question=String(q.question||q.prompt||'').trim(),answer=String(q.answer||'').trim();const id=question.toLocaleLowerCase().replace(/\s+/g,' ');if(!question||!answer||seen.has(id))return [];seen.add(id);const choice=cleanQuizChoice(q);return [{id,question,answer,category:String(q.category||''),...(choice?{options:choice.options,correctIndex:choice.correctIndex}:{})}];});

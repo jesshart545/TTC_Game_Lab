@@ -45,7 +45,9 @@ for (const file of sweptFiles) {
     'game-templates: no $-prefixed ladder values or prize names remain');
   assert(src.includes('tagline: "Climb the money ladder to 1,000,000"'), 'game-templates: tagline keeps the amount, no $');
   assert(src.includes('subtitle: "ONE QUESTION AWAY FROM 1,000,000"'), 'game-templates: overlay subtitle keeps the amount, no $');
-  assert(src.includes('"25 Gift Card"'), 'game-templates: prize name keeps its amount, no $');
+  // (The dead, unregistered prize-draw wheel const — the old home of a
+  // "25 Gift Card" prize — was removed in the fix pass; no live template
+  // carries that prize name anymore.)
   const ladder = ['100', '200', '500', '1,000', '5,000', '10,000', '50,000', '100,000', '500,000', '1,000,000'];
   for (const value of ladder) {
     assert(src.includes(`value: "${value}"`), `game-templates: ladder value ${value} still present as a plain number`);

@@ -7,9 +7,10 @@ import { assetBackdropText, assetPromptText, backgroundAssets, promptAsset } fro
 import { assetCategory } from "../lib/asset-folders";
 import { assetPlaced } from "../lib/asset-filing";
 import { quizQuestionsOf } from "../lib/quiz";
+import { realProjectTools } from "../lib/tool-content";
 import { isVideo } from "../lib/workshop-libraries";
 import {
-  DEMO_FONTS, EXAMPLE_QUIZ, SAMPLE_PROMPT, SAMPLE_RESEARCH, TALK_CREATIVITY_BANNER, TALK_TOOL_TYPES,
+  DEMO_FONTS, EXAMPLE_QUIZ, SAMPLE_PROMPT, SAMPLE_RESEARCH, SAMPLE_RESEARCH_TALK, TALK_CREATIVITY_BANNER, TALK_TOOL_TYPES,
   demoBackdrop, demoTextSpec,
 } from "../lib/talkshow-path";
 import { UPLOAD_CAPTION } from "../lib/upload-caption";
@@ -171,12 +172,12 @@ function BackgroundStage({ project, doors, jewelPanel, onEnterJewel }: StageProp
             const lettering = assetBackdropText(asset);
             return (
               <div key={assetKey(asset)} className="gsw-asset-wrap">
-                <button type="button" className="gsw-asset" onClick={() => doors.applyBackground(assetKey(asset))}>
+                <button type="button" className="gsw-asset" onClick={() => doors.askJewelToStage(assetKey(asset), asset.name)}>
                   <AssetThumbnail asset={asset} kind={assetCategory(asset)} />
                   <div className="gsw-shade" />
                   <span className="gsw-ak">{isVideo(asset) ? "Animated backdrop" : "Backdrop"}{asset.sign ? " · Your sign" : ""}</span>
                   <span className="gsw-an">{asset.name}<br />
-                    <span style={{ color: "#cfc8e6", fontWeight: 600, fontSize: 12 }}>{assetPlaced(asset) ? "✓ On your overlay — tap another to switch" : "Tap to put it on your overlay"}{lettering ? ` · Lettered: “${lettering.text}”` : ""}</span>
+                    <span style={{ color: "#cfc8e6", fontWeight: 600, fontSize: 12 }}>{assetPlaced(asset) ? "✓ On your overlay" : "Tap to stage it with Jewel"}{lettering ? ` · Lettered: “${lettering.text}”` : ""}</span>
                   </span>
                 </button>
                 <button type="button" className="gsw-asset-del" aria-label={`Delete ${asset.name}`} onClick={() => doors.deleteAsset(asset)}>Delete</button>
@@ -258,6 +259,10 @@ function PromptStage({ project, jewelPanel }: StageProps) {
 function ResearchStage({ project, jewelPanel }: StageProps) {
   const theme = (project.gamePlan?.theme || "").trim();
   const promptSpec = assetPromptText(promptAsset(project));
+  // Branch-aware sample (kind purity, Jessica, 2026-12-12): a talk show
+  // demonstrates a talk-show research question; the classroom sample
+  // shows only for a classroom.
+  const sampleResearch = project.talkBranch === "classroom" ? SAMPLE_RESEARCH : SAMPLE_RESEARCH_TALK;
   return (
     <div>
       <div className="gsw-display" style={{ fontSize: 22, marginBottom: 10 }}>Research on your topic — Jewel gathers the data points</div>
@@ -268,18 +273,18 @@ function ResearchStage({ project, jewelPanel }: StageProps) {
 
       <span className="gsw-demotag" style={{ marginTop: 22 }}>Demonstration — what Jewel’s research looks like</span>
       <div className="gsw-qcard" style={{ textAlign: "left" }}>
-        <div className="gsw-qk">Sample question · a classroom show</div>
-        <div className="gsw-qq" style={{ fontSize: 17 }}>{SAMPLE_RESEARCH.question}</div>
+        <div className="gsw-qk">{project.talkBranch === "classroom" ? "Sample question · a classroom show" : "Sample question · a talk show"}</div>
+        <div className="gsw-qq" style={{ fontSize: 17 }}>{sampleResearch.question}</div>
       </div>
       <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
-        {SAMPLE_RESEARCH.findings.map(finding => (
+        {sampleResearch.findings.map(finding => (
           <div key={finding.text} className="gsw-card">
             <p style={{ margin: 0 }}>{finding.text}</p>
             <div className="gsw-chipsrow"><span className="gsw-vchip">{finding.source}</span></div>
           </div>
         ))}
       </div>
-      <p className="gsw-demostatus" style={{ marginTop: 10 }}>{SAMPLE_RESEARCH.note}</p>
+      <p className="gsw-demostatus" style={{ marginTop: 10 }}>{sampleResearch.note}</p>
     </div>
   );
 }
@@ -296,7 +301,7 @@ function QuizStage({ project, doors, jewelPanel }: StageProps) {
   const anyCardTool = cardTools[0];
   return (
     <div>
-      <div className="gsw-display" style={{ fontSize: 22, marginBottom: 10 }}>{project.talkBranch === "classroom" ? "Quiz your class — quizzes, tasks and tests from your curriculum" : "Quiz your class or create follow up questions for your prompt"}</div>
+      <div className="gsw-display" style={{ fontSize: 22, marginBottom: 10 }}>{project.talkBranch === "classroom" ? "Quiz your class — quizzes, tasks and tests from your curriculum" : "Quiz your audience or create follow up questions for your prompt"}</div>
       <span className="gsw-demotag">{saved.length ? "Your quiz — tap a card to see the answer side" : "Live demonstration — tap a card to see the answer side"}</span>
       {!saved.length && <p className="gsw-hint" style={{ marginBottom: 10 }}>Example questions — the quiz you build with Jewel is stored here, flipped the same way.</p>}
       <div className="gsw-grid2">
@@ -367,7 +372,7 @@ function MediaStage({ project, doors, jewelPanel }: StageProps) {
               <span className="gsw-an">Opening sequence &amp; theme song</span>
             </div>
             <div className="gsw-asset">
-              <img src="/redesign/kind-radio.webp" alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+              <img src="/redesign/talk-backdrop-example.webp" alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
               <div className="gsw-shade" />
               <span className="gsw-ak">Cutscene · Example</span>
               <span className="gsw-an">Short commercial cutscene</span>
@@ -377,17 +382,16 @@ function MediaStage({ project, doors, jewelPanel }: StageProps) {
               <div className="gsw-shade" style={{ background: "rgba(8,6,14,.38)" }} />
               <div className="tsw-ytcenter"><div className="tsw-ytplay" aria-hidden="true">▶</div></div>
               <span className="gsw-ak">Video moment · Example</span>
-              <span className="gsw-an">A YouTube video, playing on your backdrop<br /><span style={{ color: "#cfc8e6", fontWeight: 600, fontSize: 12 }}>{youtube ? "✓ YouTube is on your dashboard" : "Jewel can add it to your dashboard"}</span></span>
+              <span className="gsw-an">A YouTube video, playing on your backdrop<br /><span style={{ color: "#cfc8e6", fontWeight: 600, fontSize: 12 }}>{youtube ? "✓ YouTube is on your dashboard" : ""}</span></span>
             </div>
           </div>
         </>
       )}
-      {youtube && media.length > 0 && <p className="gsw-demostatus" style={{ marginTop: 10 }}>✓ YouTube is on your dashboard — during the show you search privately and send the video to your backdrop.</p>}
       <div className="gsw-card" style={{ marginTop: 14 }}>
         <h4>Upload your media</h4>
         <p>Your own clips, images, and sounds file here — ready for your show.</p>
         <p>A .zip asks whether everything inside becomes one pool or individual files.</p>
-        <p>A .txt file of your own trivia questions becomes a question list.</p>
+        <p>A .txt file of your own quiz questions becomes a question list.</p>
         <div className="gsw-chipsrow"><button type="button" className="gsw-demobtn gold" onClick={doors.uploadMedia}>Upload</button></div>
         <p className="upload-caption">{UPLOAD_CAPTION}</p>
       </div>
@@ -398,12 +402,10 @@ function MediaStage({ project, doors, jewelPanel }: StageProps) {
 /* ---------------- Anything we missed? ---------------- */
 
 function MissedStage({ project, onSaveProject, jewelPanel }: StageProps) {
-  const tools = (project.gameTools || []).filter(tool => TALK_TOOL_TYPES.includes(tool.type));
+  const tools = realProjectTools(project).filter(tool => TALK_TOOL_TYPES.includes(tool.type));
   const toolStatus = (tool: (typeof tools)[number]) => tool.type === "trivia-list"
     ? `${quizQuestionsOf(tool).length} quiz questions`
-    : tool.type === "youtube"
-      ? "In your dashboard toolbox"
-      : (tool.inToolbox ? "✓ In Dashboard Toolbox" : "Saved in toolbox");
+    : (tool.inToolbox ? "✓ In Dashboard Toolbox" : "Saved in toolbox");
   return (
     <div>
       <div className="gsw-display" style={{ fontSize: 22, marginBottom: 10 }}>Anything we missed?</div>

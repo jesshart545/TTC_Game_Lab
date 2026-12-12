@@ -211,14 +211,14 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   <h2 className="library-unity-heading" hidden={workflowStep === 0 && workshopStep !== 1}>Your library — everything in this project</h2>
   <div className="detail-block" id="workshop-assets" hidden={workflowStep === 0 && workshopStep !== 1}>
     <div className="media-library-head"><h3>Media library</h3><Link href="/assets" className="assets-library-link">Open the full Asset Library</Link></div>
-    <p className="asset-library-help">Open a media folder to find your assets. Select an item to edit, place it on the overlay, or add it to a game pool.</p>
+    <p className="asset-library-help">Open a media folder to find your assets. Select an item to edit or add it to a game pool.</p>
     {project.assets.length === 0 ? <button type="button" className="workshop-upload-box" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>
       <span aria-hidden="true">⬆</span>
       <strong>Upload from your device</strong>
       <small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list. After uploading, select a file to place it on the overlay or use it as the background.</small>
     </button> : <div className="workshop-upload-compact"><button type="button" className="build-btn" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>⬆ Upload</button><small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list.</small></div>}
     <p className="upload-caption">{UPLOAD_CAPTION}</p>
-    <CollapsibleFolder title="Asset pools" count={(project.assetPools || []).length} description="Named groups used by your game controls" storageKey={`${project.id}:pools`} keepMounted><AssetPoolManager pools={project.assetPools || []} assets={project.assets} onChange={saveAssetPools} saveStatus={saveStatus} /></CollapsibleFolder>
+    <CollapsibleFolder title="Asset pools" count={(project.assetPools || []).filter(pool => (project.assets || []).some(asset => pool.assetKeys.includes(asset.storageKey || asset.name))).length} description="Named groups used by your game controls" storageKey={`${project.id}:pools`} keepMounted><AssetPoolManager pools={project.assetPools || []} assets={project.assets} onChange={saveAssetPools} saveStatus={saveStatus} /></CollapsibleFolder>
     <CollapsibleFolder title="Characters" count={roster.length} description="Your saved cast — describe one to Jewel to create or animate them" storageKey={`${project.id}:characters`} keepMounted><div className="detail-block">
       {roster.length === 0 ? <p className="empty-note">No characters yet. Describe a character to Jewel and she will build their portrait with you.</p> : <div className="workshop-assets-grid">{roster.map(entry => { const key = entry.character.id; const portrait = entry.portrait; return <button type="button" key={key} className={`workshop-asset-tile${selectedCharacterId===key?" selected":""}`} aria-pressed={selectedCharacterId===key} aria-label={`Select character ${entry.character.name}`} onClick={()=>setSelectedCharacterId(selectedCharacterId===key?null:key)}>{portrait ? <AssetThumbnail asset={portrait} kind="image"/> : <span className="workshop-asset-name">No portrait yet</span>}<span className="workshop-asset-name">{entry.character.name}</span><small>{entry.character.archetype || "Character"}</small></button>; })}</div>}
       {selectedCharacter && <div className="character-detail">
@@ -279,7 +279,7 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   </div></CollapsibleFolder></div>
   <div id="workshop-tools" hidden={workflowStep === 0 && workshopStep !== 1}><CollapsibleFolder title={isTalk ? "Show tools & cards" : "Game tools & cards"} count={visibleTools.length} description={isTalk ? "Cards, questions and your show’s tools" : "Cards, boards, questions and customized tools"} storageKey={`${project.id}:tools`} keepMounted><div className="detail-block">
     <span>WORKSPACE CREATIONS</span>
-    <p className="empty-note">{isTalk ? "Edit your quiz, cards and show tools below, or customize them in chat with Jewel." : "Only tools made for this game are listed here. Edit appearance and settings below, or customize them in chat, then add finished boards to the overlay and finished tools to the dashboard toolbox."}</p>
+    <p className="empty-note">{isTalk ? "Edit your quiz, cards and show tools below, or customize them in chat with Jewel." : "Only tools made for this game are listed here. Edit appearance and settings below, or customize them in chat with Jewel."}</p>
     <div className="tool-config-list">
       <div className="workshop-assets-toolbar">
         <label className="workshop-assets-search">Find a tool<input type="search" value={toolSearch} onChange={event => setToolSearch(event.target.value)} placeholder="Search by name or kind" /></label>

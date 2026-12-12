@@ -1,6 +1,7 @@
 import type { Project, ProjectEvent } from './project';
 import { assetPlaced } from './asset-filing';
 import { mediaKind } from './board-design';
+import { toolHasRealContent } from './tool-content';
 
 export const additionTypes = [
   { id: 'image', label: 'Images & logos', help: 'Choose an image, position it on the overlay, then name its Show and Hide buttons.' },
@@ -28,8 +29,8 @@ export function creationsForType(project: Project, type: AdditionType): BuildCre
   if (type === 'image' || type === 'video' || type === 'audio') return project.assets
     .filter(a => mediaKind(a) === type && !(a.role === 'background' && assetPlaced(a)))
     .map(a => ({ kind: 'asset', id: a.storageKey || a.name, name: a.name }));
-  if (type === 'composition') return (project.compositions || []).map(c => ({ kind: 'composition', id: c.id, name: c.name }));
-  return project.gameTools.filter(t => t.enabled && t.type === type).map(t => ({ kind: 'tool', id: t.id, name: t.name }));
+  if (type === 'composition') return (project.compositions || []).filter(c => (c.clips || []).length > 0).map(c => ({ kind: 'composition', id: c.id, name: c.name }));
+  return project.gameTools.filter(t => t.enabled && t.type === type && toolHasRealContent(project, t)).map(t => ({ kind: 'tool', id: t.id, name: t.name }));
 }
 export function creationControls(project: Project, creation: BuildCreation): ProjectEvent[] {
   const matches=(c:ProjectEvent)=>creation.kind === 'asset' ? c.action === `asset.show.${creation.id}`

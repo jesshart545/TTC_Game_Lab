@@ -141,7 +141,8 @@ test('source contracts: overlay renderers read placement; placement writers neve
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   assert.equal(page.split('project.assets.filter(a => assetPlaced(a) && a.url)').length - 1, 2, 'both draft-overlay copies render placed assets only');
   assert(!/inProject:\s*false/.test(page), 'the project page contains no inProject:false write anymore');
-  assert(page.includes('inOverlayBuild: true, role: "background" as const'), 'the Talk backdrop door places through the placement field');
+  assert(!page.includes('inOverlayBuild: true, role: "background" as const'), 'the Talk tap-to-place backdrop door is gone — backdrops ask Jewel instead (Jessica, 2026-12-12)');
+  assert(page.includes('inOverlayBuild: true, role }'), 'backdrop placement still moves through the placement field');
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
   assert(published.includes('assetPlaced(asset) && asset.url'), 'the published overlay renders placed assets only');
   const stageReview = fs.readFileSync('components/StageReview.tsx', 'utf8');

@@ -160,7 +160,7 @@ export type SetupPiece = {
 };
 
 export const SETUP_PIECES: SetupPiece[] = [
-  { id: "question-cards", label: "Question cards", defaultOn: false, image: "/redesign/kind-talkshow.webp" },
+  { id: "question-cards", label: "Question cards", defaultOn: false, glyph: "?" },
   { id: "game-wheel", label: "Game Wheel", defaultOn: false, glyph: "◐", toolType: "wheel", toolName: "Game Wheel" },
   { id: "dice", label: "Dice", defaultOn: false, glyph: "⚄", toolType: "dice", toolName: "Dice Roll" },
   { id: "timer", label: "Timer", defaultOn: false, glyph: "1:00", toolType: "countdown", toolName: "Countdown" },
@@ -169,8 +169,9 @@ export const SETUP_PIECES: SetupPiece[] = [
 ];
 
 // Add the tapped pieces to a freshly created project. Question cards go
-// through createCardSystem — the exact creator the Workshop's card flow
-// uses, controls included. Every other piece is minted the way Build
+// through createCardSystem filed-only (Jessica, 2026-12-12): the tool is
+// saved in the project unplaced with no dashboard button — wiring waits
+// for the creator in Set the Stage. Every other piece is minted the way Build
 // Space mints a tool from the Library: enabled, in the toolbox, default
 // config, and NOT wired to any dashboard button (wiring stays the user's
 // Library choice, as always). Untapped pieces are simply not added.
@@ -179,7 +180,7 @@ export function applySetupPieces(project: Project, pieceIds: readonly string[]):
   for (const piece of SETUP_PIECES) {
     if (!pieceIds.includes(piece.id)) continue;
     if (piece.id === "question-cards") {
-      next = createCardSystem(next);
+      next = createCardSystem(next, undefined, "question", { fileOnly: true });
       continue;
     }
     if (!piece.toolType || !piece.toolName) continue;

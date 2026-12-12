@@ -86,3 +86,6 @@
 .np-foot { position:relative; text-align:center; padding:26px 20px 30px; z-index:1; }
 .np-foot a { color:#948bb3; font-size:14.5px; font-weight:600; text-decoration:none; }
 .np-foot a:hover { color:#e9c979; }
+
+.np-fieldlabel { font-size:13px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:#e9c979; margin:18px 0 0; }
+.np-nameinput::placeholder { color:#8d84ab; font-weight:500; }

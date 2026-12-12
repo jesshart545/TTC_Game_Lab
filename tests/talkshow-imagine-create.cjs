@@ -118,7 +118,9 @@ const quizTool = (overrides = {}) => ({
   assert(!stepsSrc.includes('Upload your own sign') && !stepsSrc.includes('Have your own sign?'), 'the legacy steps carry no sign-upload button either');
   assert(!page.includes('signUploadIntent') && !page.includes('uploadSign'), 'the dead sign-upload plumbing is out of the page entirely');
   assert(!fs.readFileSync('lib/talkshow-path.ts', 'utf8').includes('Your own uploaded sign'), 'the legacy change lists offer no sign-upload path');
-  assert(stage.includes('doors.applyBackground'), 'background keeps the backdrops shelf');
+  assert(stage.includes('doors.askJewelToStage'), 'background keeps the backdrops shelf — tapping a tile asks Jewel to stage it, never places it from Create (Jessica, 2026-12-12)');
+  assert(!stage.includes('Tap to put it on your overlay') && !stepsSrc.includes('Tap to put it on your overlay'), 'no tap-to-place copy survives on the backdrops shelf');
+  assert(!stage.includes('doors.applyBackground') && !stepsSrc.includes('doors.applyBackground'), 'the direct-placing door is gone from the talk stage and the step library');
   assert(stage.includes('doors.uploadMedia'), 'media keeps the upload door');
   assert(stage.includes('doors.openCardEditor') && stage.includes('doors.createQuizCards'), 'quiz/follow-ups keep the card designer door');
   assert(!stage.includes('doors.addYoutube'), 'YouTube is added by Jewel in conversation — no duplicate door on the stage');
@@ -567,18 +569,21 @@ const quizTool = (overrides = {}) => ({
   const stage = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
   const steps = fs.readFileSync('components/TalkshowSteps.tsx', 'utf8');
   const css = fs.readFileSync('components/talkshow-workshop.css', 'utf8');
-  assert(steps.includes('/redesign/kind-talkshow.webp'), 'empty projects demonstrate over the pictured Talk Show stage artwork');
+  assert(steps.includes('/redesign/talk-backdrop-example.webp'), 'empty projects demonstrate over the pictured Talk Show stage artwork');
   assert(!steps.includes('tsw-stagefill') && !css.includes('tsw-stagefill'), 'the flat gradient stage void is gone');
   assert(!steps.includes('tsw-ytframe') && !css.includes('tsw-ytframe'), 'the YouTube text frame is gone — the moment renders on a stage visual');
   assert(stage.includes('tsw-ytcenter'), 'the YouTube play medallion centers on the stage');
   // Research on the stage is a demonstration, shown — its sample findings
   // stand with their sources; the interactive run lived on the old area
   // page and is not a control the storage stage carries.
-  assert(stage.includes('SAMPLE_RESEARCH.findings'), 'the research topic shows the sample findings, pictured as cards with sources');
+  assert(stage.includes('sampleResearch.findings'), 'the research topic shows the sample findings, pictured as cards with sources');
   assert(!stage.includes('Run the sample search'), 'no run-the-demo button on the stage — research itself happens in conversation');
   const sample = talkPath.SAMPLE_RESEARCH;
   assert(Array.isArray(sample.findings) && sample.findings.length >= 2, 'the sample answer is findings with sources');
   for (const finding of sample.findings) assert(finding.text && finding.source, 'every sample finding carries its source');
+  const talkSample = talkPath.SAMPLE_RESEARCH_TALK;
+  assert(Array.isArray(talkSample.findings) && talkSample.findings.length >= 2, 'the talk-show sample is findings with sources too (kind purity, Jessica, 2026-12-12)');
+  for (const finding of talkSample.findings) assert(finding.text && finding.source, 'every talk sample finding carries its source');
   assert(steps.includes('tsw-deckstrip') && steps.includes('Example deck'), 'the deck is a pictured tile strip, with a labelled example deck when empty');
   assert(steps.includes('kind: candidate.kind, label: candidate.label, refKey: candidate.refKey'),
     'adding to the deck still writes the same slide shape — the candidate thumbnail never leaks into talkDeck');
@@ -625,8 +630,8 @@ const quizTool = (overrides = {}) => ({
 
   // Fix 3 refinement: a NEW talk project starts with the ask.
   const flow = fs.readFileSync('app/project/new/flow.tsx', 'utf8');
-  assert(flow.includes('the title of your show') && flow.includes('its theme, vibe, or subject'), 'a new talk project starts with the title + theme ask');
-  assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the setup screen renders the kind’s own pieces');
+  assert(flow.includes('the title of your talk show') && flow.includes('what you envision for your talk show'), 'a new talk project starts with the title + envision ask');
+  assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the setup screen renders pieces tiles for gameshow and game night — gated away from talk (Jessica, 2026-12-12: she has not ruled on the row, so it stays)');
   assert(flow.includes('project.gamePlan = { ...(project.gamePlan || {}), theme: start.theme }'), 'the theme answer seeds gamePlan.theme at creation');
   console.log('PASS: fix build — locked stage names; from-scratch talk projects offer, picture, and list talk pieces only; the ask comes first.');
 }
@@ -657,7 +662,7 @@ const quizTool = (overrides = {}) => ({
   assert(page.includes('{!lightCreateFrame && !stageReviewView && <div className="workshop-flow-heading">'), 'the Brainstorm & create heading block leaves the talk view (and the stage-review views)');
   assert(page.includes('entryGuide={talkCreateView || gameshowCreateView || radioCreateView || stageReviewView ? undefined :'), 'the Current Task card leaves the talk view (and the stage-review views)');
   assert(page.includes('bare={lightCreateFrame || stageReviewView}'), 'the nav renders bare for the talk views (and the stage-review views) — stage buttons only');
-  assert(page.includes('{workflowStep === 0 && project.kind !== "talk" && project.kind !== "radio" && <details key="game-plan"'), 'the gameshow-shaped game plan form leaves the talk view (and the radio view)');
+  assert(!page.includes('<details key="game-plan"'), 'the gameshow-shaped game plan form is retired entirely — it leaves the talk view (and the radio view) because it leaves every view');
   const stage = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
   assert(!stage.includes('gamePlan') || !stage.includes('theme: event.target.value'), 'the stage carries no theme editing — theme is a fact from creation');
   assert(!stage.includes('<textarea'), 'the stage carries no typing boxes at all — words are settled in conversation');

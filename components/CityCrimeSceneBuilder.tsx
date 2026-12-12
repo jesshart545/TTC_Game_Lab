@@ -45,6 +45,7 @@ export function useCityCrimeSceneBuilder(deps: Deps) {
   }
 
   function renderBuilder() {
+    if (!ccssEntitled) return null;
     const editingCcss = (project?.gameTools || []).find(t => t.id === cityCrimeSceneId && t.type === "city-crime-scene");
     if (!editingCcss || !project) return null;
     return (

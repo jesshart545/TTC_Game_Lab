@@ -32,13 +32,13 @@ assert(page.includes('const stageReviewView = workflowStep === 1 && (project.kin
 assert(page.includes('{workflowStep===1 && stageReviewView && <StageReview'), 'the review surface renders for gameshow/talk/radio at stage 1');
 assert(page.includes('{workflowStep===1 && !stageReviewView && <BuildSpace'), 'BuildSpace still serves stage 1 for the kinds outside the review spaces (kind-unset projects)');
 assert(page.includes('{!stageReviewView && <WorkshopAssetsPanel'), 'the workshop shelf leaves the stage-review page');
-assert(page.includes('workflowStep !== 2 && !stageReviewView && <details className="workshop-help">'), 'the guide details leave the stage-review page');
+assert(!page.includes('workshop-help'), 'the six-article Guide is gone entirely — Jewel carries the guidance in conversation (Jessica, 2026-12-12)');
 assert(page.includes('entryGuide={talkCreateView || gameshowCreateView || radioCreateView || stageReviewView ? undefined :'), 'the entry guide leaves the stage-review views (and the radio create view)');
 assert(page.includes('{!lightCreateFrame && !stageReviewView && <div className="workshop-flow-heading">'), 'the flow heading leaves the stage-review page — nothing pushes the surface down');
 assert(page.includes('bare={lightCreateFrame || stageReviewView}'), 'the stage nav renders bare (stage buttons only) in the review view — no explanatory note stacked above the surface');
 assert(page.includes('{!stageReviewView && mediaPlayback &&'), 'the video-trim notice leaves the stage-review page');
 assert(page.includes('{!stageReviewView && Boolean(project.pendingVideos?.length)'), 'pending-video blocks cannot sit above the review surface');
-assert(page.includes('{!stageReviewView && backgroundDestinationKey&&'), 'the background-destination editor leaves the stage-review page');
+assert(page.includes('{!stageReviewView && workflowStep === 1 && backgroundDestinationKey&&'), 'the background-destination editor leaves the stage-review page — and it only ever renders in Set the Stage, never in Create (Jessica, 2026-12-12)');
 assert(!page.includes('onEnterJewel={enterJewelFromScene} onAskJewel'), 'the page no longer hands the review surface a deck-shelf ask — deck staging goes through Jewel\'s conversation');
 assert(page.includes('stageReview={stageReviewView}'), 'the page passes the review flag to Jewel\'s panel');
 assert(page.includes('<StageReview onOpenLibrary={() => setLibraryDrawerOpen(true)} ccssEntitled={ccssEntitled} jewelPanel={jewelPanelElement} onEnterJewel={enterJewelFromScene}'), 'the review surface gets the one Jewel panel and the wand-scene entry');

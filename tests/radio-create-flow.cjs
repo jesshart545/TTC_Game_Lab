@@ -59,34 +59,49 @@ assert(!/talk radio/i.test(radioInfo.description), 'radio card no longer adverti
 assert(/music/i.test(radioInfo.description), 'radio card copy is music-only');
 console.log('PASS: radio kind card advertises music shows only — no talk radio.');
 
-// 3. The format question comes before the title in radio's flow, the
-// title is asked on both branches, and the music-show question exists
-// only on the radio/DJ branch.
+// 3. The format question stands alone as its own pictured step —
+// radio/DJ live stream or karaoke live — before the title screen.
+// The title is asked on both branches, and the music-show question
+// exists only on the radio/DJ branch.
+assert(flow.includes('screen === "radio-choice"'), 'radio has its own standalone format-choice screen');
+const choiceAt = flow.indexOf('screen === "radio-choice"');
+const scratchAt = flow.indexOf('{screen === "scratch"');
+assert(choiceAt >= 0 && choiceAt < scratchAt, 'the format choice renders before the scratch screen — the question comes first, alone');
+const choiceStep = flow.slice(choiceAt, scratchAt);
+assert(choiceStep.includes('Is this a radio/DJ live stream, or a karaoke live?'), 'the choice step asks the format question as its heading');
+assert(choiceStep.includes('pickRadioBranch("radio-dj")'), 'the radio/DJ choice picks the radio-dj branch');
+assert(choiceStep.includes('pickRadioBranch("karaoke")'), 'the karaoke choice picks the karaoke branch');
+assert(choiceStep.includes('/redesign/kind-radio.webp'), 'the choice step is pictured, not words alone');
+assert(!choiceStep.includes('np-nameinput'), 'no title field stands on the choice step — nothing is asked until a choice is picked');
+assert(flow.includes('function pickRadioBranch(branch: RadioBranch)'), 'picking a choice goes through the branch picker');
+assert(flow.includes('if (next === "radio")') && flow.includes('setScreen("radio-choice")'), 'choosing the radio kind opens the choice step, not the form');
 const radioBranchStart = flow.indexOf(') : kind === "radio" ? (');
 assert(radioBranchStart >= 0, 'the scratch screen has a dedicated radio branch');
-const radioScreen = flow.slice(radioBranchStart, radioBranchStart + 4000);
-const formatAt = radioScreen.indexOf('is this a radio/DJ live stream, or a karaoke live?');
+const radioScreen = flow.slice(radioBranchStart, radioBranchStart + 2000);
+assert(!radioScreen.includes('is this a radio/DJ live stream, or a karaoke live?'), 'the format question is not repeated on the title screen — it had its own step');
 const titleAt = radioScreen.indexOf('aria-label="Show title"');
-const musicAt = radioScreen.indexOf('aria-label="What kind of music show"');
-assert(formatAt >= 0, 'radio asks the format question');
-assert(titleAt > formatAt, 'the title is asked AFTER the format question');
+const musicAt = radioScreen.indexOf('aria-label="Tell Jewel what you envision for your show"');
+assert(titleAt >= 0, 'the title is asked on the title screen');
 assert(musicAt > titleAt, 'the music-show question follows the title');
-assert(radioScreen.includes('setRadioBranch("radio-dj")'), 'the radio/DJ choice sets the radio-dj branch');
-assert(radioScreen.includes('setRadioBranch("karaoke")'), 'the karaoke choice sets the karaoke branch');
 assert(radioScreen.includes('radioBranch === "radio-dj" && ('), 'the music-show question renders only on the radio/DJ branch');
 assert(flow.includes('if (kind === "radio" && !radioBranch) return;'), 'creation cannot start until a branch is picked');
 assert(flow.includes('disabled={(kind === "radio" && !radioBranch) || (kind === "talk" && !talkBranch)}'), 'the Next button stays disabled until a branch is picked (radio, and talk likewise since the talk branch build)');
-console.log('PASS: format question first, then title on both branches, music-show question on the radio/DJ branch only.');
+console.log('PASS: format question stands alone as its own pictured step, then title on both branches, music-show question on the radio/DJ branch only.');
 
-// 4. No pieces step for radio — the kind offers no setup pieces, the
-// scratch screen renders no pieces grid for radio, and a radio scratch
-// start carries no pieces. Other kinds keep their pieces untouched.
+// 4. No pieces step for radio — a scratch start carries no pieces.
+// The pieces themselves are NOT deleted from the library: the kind
+// functions still list them (they stay reachable through Jewel and
+// the Library). The tiles row itself stands for gameshow and game
+// night (Jessica, 2026-12-12: she has not ruled on the row, so it
+// stays) — gated to kinds other than radio and talk.
 eq(setupPiecesForKind('radio'), [], 'radio offers no setup pieces');
-assert.equal(setupPiecesForKind('gameshow').length, 6, 'gameshow still offers the full shared list');
+assert.equal(setupPiecesForKind('gameshow').length, 6, 'gameshow still offers the full shared list through Jewel and the Library');
 eq(setupPiecesForKind('talk').map(p => p.id), ['question-cards', 'video-clips'], 'talk still offers only its own pieces');
-assert(flow.includes('{kind !== "radio" && kind !== "talk" && ('), 'the pieces grid is not rendered for radio (nor for talk, which folded its pieces step into the Jewel flow in the talk branch build)');
+assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
+assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen offers pieces tiles for gameshow and game night');
+assert(flow.includes('kind !== "radio" && kind !== "talk"'), 'the tiles row is gated away from radio and talk');
 assert(flow.includes('scratch.pieces = [];'), 'a radio scratch start carries no pieces');
-console.log('PASS: radio has no pieces step; gameshow and talk pieces are unchanged.');
+console.log('PASS: no pieces step for radio; the pieces remain available through Jewel and the Library.');
 
 // 5. The chosen branch is stored on the created project: the scratch
 // start carries it, creation stamps it onto the project record, and

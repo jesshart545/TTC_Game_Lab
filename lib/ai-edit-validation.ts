@@ -1,6 +1,7 @@
 import {assignControlAction,controlConnectionError} from './control-connections';
 import {requestedFont,resolveFont,isSupportedFont} from './fonts';
 import {unlinkedInGameTools} from './tool-linkage';
+import {assetPlaced} from './asset-filing';
 const record=(v:unknown):Record<string,any>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,any>:{};
 
 function validateOverlayResult(value:unknown){
@@ -155,6 +156,63 @@ export function validateButtonCoverageClaim(response:unknown,project:unknown) {
  throw new Error(`Your reply claims every tool has a dashboard button, but ${names} still ${unlinked.length===1?'has':'have'} no dashboard button. Do not claim full button coverage. Name the tools still missing a button instead — ${names} — and say they can be connected in Set the Stage, or connect them now if that is what the creator asked for.`);
 }
 
+
+// Placement claims ("it's on your overlay", "everything is placed",
+// "your background is on the stage") are checked against the project
+// the response leaves behind — the same facts the Set the Stage
+// evaluators verify (lib/workflow-progress: backgroundComplete,
+// placedComplete). A claim that names something that IS placed passes;
+// a blanket claim while nothing is placed is refused, so the retry
+// says the true thing instead.
+const BOARD_TYPES = ["trivia-board", "blank-board"];
+const backgroundPlacementClaimPatterns = [
+ /\bbackground\b[^.!?\n]{0,25}\b(?:is|are)\s+(?:now\s+)?(?:on (?:the )?(?:overlay|stage)|placed|standing)\b/i,
+ /\b(?:placed|set|put)\b[^.!?\n]{0,30}\b(?:the\s+)?background\b[^.!?\n]{0,30}\bon\b/i,
+];
+const placementClaimPatterns = [
+ /\beverything\b[^.!?\n]{0,50}\bplaced\b/i,
+ /\b(?:all|every)\s+(?:of\s+)?(?:the\s+|your\s+)?(?:pieces?|items?|tools?)\b[^.!?\n]{0,50}\b(?:placed|on (?:the )?(?:overlay|stage))\b/i,
+ /\bpieces?\b[^.!?\n]{0,40}\bare\s+(?:now\s+)?on\b/i,
+ /\b(?:is|are|it'?s)\s+(?:now\s+)?on\s+(?:the\s+|your\s+)?(?:overlay|stage)\b/i,
+];
+export function validatePlacementClaim(response:unknown,project:unknown) {
+ const reply=String(record(response).reply||'');
+ if(!reply||!project||typeof project!=='object')return;
+ const p=project as any;
+ const backgroundPlaced=(p.assets||[]).some((a:any)=>a.role==="background"&&assetPlaced(a))
+  ||(p.gameTools||[]).some((t:any)=>t.enabled&&t.inOverlayBuild&&BOARD_TYPES.includes(t.type));
+ const placedAssets=(p.assets||[]).filter((a:any)=>assetPlaced(a)&&a.role!=="background").length;
+ const placedTools=(p.gameTools||[]).filter((t:any)=>t.inOverlayBuild).length;
+ const anythingPlaced=backgroundPlaced||placedAssets+placedTools>0||(p.controls||[]).length>0;
+ const placedNames=[...(p.assets||[]).filter((a:any)=>assetPlaced(a)).map((a:any)=>a.name||''),
+  ...(p.gameTools||[]).filter((t:any)=>t.inOverlayBuild).map((t:any)=>t.name||'')].filter(Boolean);
+ const lowered=reply.toLowerCase();
+ if(placedNames.some(name=>lowered.includes(String(name).toLowerCase())))return;
+ if(!backgroundPlaced&&backgroundPlacementClaimPatterns.some(pattern=>pattern.test(reply)))
+  throw new Error('Your reply says the background is on the overlay or stage, but no background is placed there yet. Do not claim it is placed. Say the background is saved and ask whether to put it on the overlay, or place it now if that is what the creator asked for.');
+ if(!anythingPlaced&&placementClaimPatterns.some(pattern=>pattern.test(reply)))
+  throw new Error('Your reply says pieces are placed on the stage, but nothing is placed yet — no piece on the overlay and no dashboard button. Do not claim placement. Say what is saved in the library and ask what to place first.');
+}
+
+// Publish claims ("you're published", "it's live", "gone live") are
+// checked the same way: only a project with a published snapshot (or
+// Published status) may be described as published or live. Anything
+// else is refused, so the retry points at the Publish step instead.
+const publishClaimPatterns = [
+ /\b(?:is|are|it'?s|you'?re|we'?re)\s+(?:now\s+)?(?:published|live)\b/i,
+ /\bjust published\b/i,
+ /\bpublished your (?:show|experience|latest)\b/i,
+ /\bgone live\b/i,
+];
+export function validatePublishClaim(response:unknown,project:unknown) {
+ const reply=String(record(response).reply||'');
+ if(!reply||!project||typeof project!=='object')return;
+ const p=project as any;
+ if(Boolean(p.publishedSnapshot)||p.status==="Published")return;
+ if(!publishClaimPatterns.some(pattern=>pattern.test(reply)))return;
+ throw new Error('Your reply says the show is published or live, but it is not published yet. Do not claim it is published or live. Say the publish checks instead, and that publishing happens from the Showtime! step.');
+}
+
 export function validateSequenceBehavior(before:any,after:any,input:unknown) {
  const changes=record(input);
  for(const raw of changes.sequences||[]) {
@@ -172,6 +230,29 @@ export function validateRequestedAutomation(request:string,input:unknown) {
  const timed=(changes.sequences||[]).some((sequence:any)=>(sequence.steps||[]).some((step:any)=>Number(step.delaySeconds)>0));
  const requested=/\b(?:sequence|automatically|automatic|auto[- ]?(?:hide|remove)|wait|delay)\b|\bwhen\b[^.\n]{0,100}\b(?:ends?|finishes?|expires?|zero)\b|\bafter\b[^.\n]{0,50}\b(?:seconds?|countdown|timer|finishes?|ends?)\b/i.test(request);
  if(timed&&!requested)throw new Error('Timed automation was not explicitly requested. Preserve manual controls; apply unambiguous edits and ask whether removal should be automatic at countdown end or manual. Do not assume automatic behavior from a vague request to streamline.');
+}
+
+// Wiring is never a side effect (Jessica, 2026-12-12): Jewel must not
+// connect, stage or wire anything — dashboard connections, timer
+// buttons, timer auto-hide, or a coin press-cycle — unless the creator
+// explicitly asked for that connection in the same request. In Set the
+// Stage (workspaceStage "build") a request to add an existing item is
+// itself the ask for its connection, so connections pass there; timer
+// and coin wiring still need their own explicit ask. A refused wiring
+// throws, and the retry must say so in plain words instead of wiring.
+export function validateUnrequestedWiring(request:string,input:unknown,workspaceStage?:string){
+ const changes=record(input);
+ const connections=Array.isArray(changes.connections)?changes.connections:[];
+ const timerControls=Array.isArray(changes.timerControls)?changes.timerControls:[];
+ const timerLifecycle=Array.isArray(changes.timerLifecycle)?changes.timerLifecycle:[];
+ const coinCycles=Array.isArray(changes.coinCycles)?changes.coinCycles:[];
+ if(!connections.length&&!timerControls.length&&!timerLifecycle.length&&!coinCycles.length)return;
+ const placeAsk=/\b(?:connect|link|wire|hook\s*up)\b[^.\n]{0,90}\b(?:dashboard|overlay|stage|button|control)s?\b|\b(?:put|place|add|stage|show|send)\b[^.\n]{0,50}\b(?:on|onto|to)\b[^.\n]{0,30}\b(?:my\s+)?(?:dashboard|overlay|stage)\b/i.test(request);
+ const timerAsk=/\b(?:timer|countdown)\b[^.\n]{0,70}\b(?:show|add|button|start|stop|display|hide|auto\w*|only|separate)\b|\b(?:show|start|stop)\b[^.\n]{0,40}\b(?:timer|countdown)\b|\badd\b[^.\n]{0,30}\bbutton\b[^.\n]{0,30}\b(?:timer|countdown)\b/i.test(request);
+ const coinAsk=/\bcoin\b[^.\n]{0,70}\b(?:press|click|tap|flip|cycle|show|reveal|remove)\b|\b(?:flip|show)\b[^.\n]{0,40}\bcoin\b/i.test(request);
+ if(connections.length&&!placeAsk&&workspaceStage!=='build')throw new Error('The creator did not ask for anything to be placed or wired. Do not connect it — say in plain words that it is filed in the library and they can ask you to put it on the dashboard or stage when they are ready.');
+ if((timerControls.length||timerLifecycle.length)&&!timerAsk)throw new Error('The creator did not ask for a timer button or timer wiring. Do not wire the timer — say in plain words what the timer can do and ask which button they want.');
+ if(coinCycles.length&&!coinAsk)throw new Error('The creator did not ask for a coin press-cycle. Do not wire the coin button — say in plain words what it can do and ask how they want it to work.');
 }
 
 /**

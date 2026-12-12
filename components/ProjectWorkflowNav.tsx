@@ -2,9 +2,8 @@
 
 import type { ReactNode } from "react";
 
-const projectStages = ["Imagine and Create", "Set the Stage", "Showtime!"];
 const workshopSections = [
-  { label: "Game plan", hint: "Name and describe the game" },
+  { label: "Create with Jewel", hint: "Tell Jewel what to make" },
   { label: "Assets & tools", hint: "Media, cards, boards, tools" },
   { label: "Scenes & effects", hint: "Optional timed sequences" },
 ];
@@ -24,10 +23,19 @@ type Props = {
   lockedStages?: number[];
   /** The line shown under the stage buttons while any stage is locked. */
   lockNote?: string;
+  /** A Game Night project: the third stage is Publish & Share, never
+   *  Showtime!, and the note speaks publishing and sharing by link —
+   *  no overlay, no host dashboard (kind purity, Jessica, 2026-12-12). */
+  isMultiplayer?: boolean;
 };
 
-export default function ProjectWorkflowNav({ stage, workshopSection, onStageChange, entryGuide, bare, lockedStages, lockNote }: Props) {
+export default function ProjectWorkflowNav({ stage, workshopSection, onStageChange, entryGuide, bare, lockedStages, lockNote, isMultiplayer }: Props) {
   const locked = new Set(lockedStages || []);
+  // The third stage's name follows the kind: a Game Night publishes and
+  // shares its play link — it never has a showtime.
+  const projectStages = isMultiplayer
+    ? ["Imagine and Create", "Set the Stage", "Publish & Share"]
+    : ["Imagine and Create", "Set the Stage", "Showtime!"];
   return (
     <>
       <nav className="workshop-steps" aria-label="Project stages">
@@ -49,7 +57,9 @@ export default function ProjectWorkflowNav({ stage, workshopSection, onStageChan
       {locked.size > 0 && lockNote && <p className="workflow-navigation-note">{lockNote}</p>}
       {!bare && (
         <p className="workflow-navigation-note">
-          Imagine and Create is for creating materials. Set the Stage assembles the overlay and host dashboard. Showtime! only when you choose to.
+          {isMultiplayer
+            ? "Imagine and Create is for creating your games. Set the Stage is where you test them. Publish & Share is where you publish and share the play link."
+            : "Imagine and Create is for creating materials. Set the Stage assembles the overlay and host dashboard. Showtime! only when you choose to."}
         </p>
       )}
       {!bare && stage === 0 && (

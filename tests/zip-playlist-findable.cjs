@@ -52,7 +52,7 @@ console.log('PASS: the panel renders the just-created playlist\u2019s player wit
 
 // --- Every "Upload your media" box says a .zip asks whether everything
 // inside becomes one pool or individual files.
-for(const file of ['components/TalkshowStage.tsx','components/TalkshowSteps.tsx']){
+for(const file of ['components/TalkshowStage.tsx']){ // the TalkshowSteps copy lived in a dead screen removed in the fix pass
   const source=fs.readFileSync(file,'utf8');
   const card=source.indexOf('Upload your media');
   assert.ok(card>=0,`${file} still has its Upload your media box`);

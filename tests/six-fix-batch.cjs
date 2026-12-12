@@ -91,8 +91,8 @@ assert(!gridBlock.includes('chooseTemplate(template.id)'), 'a card click no long
 assert(!gridBlock.includes('template.description'), 'the create-flow card carries no description text');
 const detailBlock = flow.slice(flow.indexOf('screen === "tpl-detail"'), flow.indexOf('screen === "gn-templates"'));
 assert(detailBlock.includes('{template.description}'), 'the description lives in the click-open detail view');
-assert(detailBlock.includes('the title of your show') && detailBlock.includes('its theme, vibe, or subject'), 'the detail view asks the two inputs');
-assert(detailBlock.includes('aria-label="Show title"') && detailBlock.includes('aria-label="Theme, vibe, or subject"'), 'the detail view carries both input fields');
+assert(detailBlock.includes('the title of your show') && detailBlock.includes('what you envision for your show'), 'the detail view asks the two inputs');
+assert(detailBlock.includes('aria-label="Show title"') && detailBlock.includes('aria-label="Tell Jewel what you envision for your show"'), 'the detail view carries both input fields');
 assert(detailBlock.includes('chooseTemplate(template.id)'), 'Continue creates the project from the detail view');
 assert(flow.includes('const creatorTheme = theme.trim();'), 'creation reads the creator\u2019s theme');
 assert(flow.includes('project.description = creatorTheme || draft.description;'), 'the theme seeds the project idea');
@@ -101,7 +101,7 @@ console.log('PASS: template cards open a two-input detail view; Continue creates
 
 // ---------- Fix 5b: TemplateBrowser cards carry a picture, no tagline ----------
 const browser = read('components/TemplateBrowser.tsx');
-assert(browser.includes('<img src="/redesign/kind-gameshow.webp"'), 'TemplateBrowser cards render the template picture (the same picture PlanTemplates uses)');
+assert(browser.includes('<img src={template.image}'), 'TemplateBrowser cards render the template’s own distinct picture (the same picture PlanTemplates uses)');
 assert(!browser.includes('<small>{template.tagline}</small>'), 'no tagline text on the TemplateBrowser card face');
 assert(browser.includes('<strong>{template.name}</strong>'), 'the card still names the template');
 console.log('PASS: TemplateBrowser cards are picture + name.');

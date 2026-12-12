@@ -40,7 +40,6 @@ export type GameNightTemplate = {
   buildDraft: () => TemplateDraft;
 };
 
-const KIND_ART = "/redesign/kind-multiplayer.webp";
 
 const cardsOf = (prefix: string, texts: string[]) =>
   texts.map((text, i) => ({ id: `${prefix}-${i + 1}`, text, design: {} }));
@@ -55,7 +54,7 @@ const bingo: GameNightTemplate = {
   description:
     "The classic call-and-mark game. Items are called one by one, and the first player to complete a line on their card wins.",
   icon: "🎱",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-bingo.webp",
   buildDraft: () => {
     const items = [
       "Birthday Cake", "Beach Ball", "Popcorn", "Disco Ball", "Karaoke Mic",
@@ -94,7 +93,7 @@ const quizBoard: GameNightTemplate = {
   description:
     "A trivia board of categories and point squares. Players take turns picking a square and everyone answers — right answers gain the points, wrong answers lose them.",
   icon: "🧠",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-quiz-board.webp",
   buildDraft: () => ({
     name: "Quiz Board",
     description: "A ready-to-play quiz board: three categories, nine questions. Swap in your own questions and categories with Jewel.",
@@ -147,7 +146,7 @@ const surveyShowdown: GameNightTemplate = {
   description:
     "Two teams face off to guess what the survey said. Name the most popular answers to clear the board — three strikes and the other team can steal the pot.",
   icon: "📋",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-survey-showdown.webp",
   buildDraft: () => ({
     name: "Survey Showdown",
     description: "Three survey questions with ranked answers, ready to play. Ask Jewel for new questions on any theme you like.",
@@ -203,7 +202,7 @@ const perfectMatch: GameNightTemplate = {
   description:
     "A prompt card is shown and everyone plays an answer card from their hand. The rotating judge picks the best match each round.",
   icon: "💘",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-perfect-match.webp",
   buildDraft: () => {
     const prompts = [
       "Spooky", "Worth a million followers", "Smells amazing", "Best birthday surprise",
@@ -249,7 +248,7 @@ const wordChain: GameNightTemplate = {
   description:
     "One word leads to the next against the clock. Repeat a word or run out of time and you take a strike — two strikes and you're out.",
   icon: "🔗",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-word-chain.webp",
   buildDraft: () => {
     const starters = [
       "Ocean", "Mountain", "River", "Forest", "Desert", "Garden", "Winter",
@@ -280,7 +279,7 @@ const drawGuess: GameNightTemplate = {
   description:
     "One player draws a secret word while everyone else races to guess it. First correct guess scores — and the drawer scores too.",
   icon: "🎨",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-draw-guess.webp",
   buildDraft: () => {
     const words = [
       "Bicycle", "Birthday Cake", "Lighthouse", "Elephant", "Guitar", "Snowman",
@@ -311,7 +310,7 @@ const propertyTycoon: GameNightTemplate = {
   description:
     "Roll the dice, travel the board, and buy streets as you land on them. Charge rent, dodge tax, and finish with the greatest fortune.",
   icon: "🏠",
-  image: KIND_ART,
+  image: "/redesign/template-game-night-property-tycoon.webp",
   buildDraft: () => {
     // The board follows list order: the properties below run from the
     // quiet end of town to the grandest squares. There is deliberately
@@ -372,9 +371,12 @@ export function getGameNightTemplate(id: string): GameNightTemplate | undefined 
  *  from (gamePlan.theme — the same slot the Gameshow scratch start
  *  seeds). Blanks fall back the way the Gameshow flow treats them: a
  *  blank title keeps the template's name, a blank theme keeps the
- *  template's description. Jewel's greeting speaks to the project's
- *  own name and idea, so a creator's title and theme are what she
- *  greets — never the template's stock words dressed as the idea. */
+ *  template's description. Jewel's greeting gives her rundown from the
+ *  template's synopsis AND the creator's idea together, and waits for
+ *  their yes or their correction before building anything — the synopsis
+ *  is the framework's shape, never the creator's idea dressed in stock
+ *  words. From that point on it is exactly like build-from-scratch; the
+ *  only difference is the template they picked. */
 export function applyGameNightTemplate(project: Project, template: GameNightTemplate, nameOverride?: string, themeOverride?: string): Project {
   const draft = template.buildDraft();
   const creatorTheme = themeOverride?.trim() || "";
@@ -389,7 +391,13 @@ export function applyGameNightTemplate(project: Project, template: GameNightTemp
   project.prompt = `Started from the "${template.name}" game night template.`;
   project.messages = [{
     role: "assistant",
-    text: `Your "${project.name}" game night is ready! ${creatorTheme || template.description} Tell me what you want different — the name, the items, the questions — and I'll change it. When it plays the way you want, publish it and share the play link: friends join by name, no account needed, and the game runs itself.`,
+    // A template starts exactly like scratch (Jessica, 2026-12-12):
+    // Jewel's understanding base is the template's synopsis AND the
+    // creator's idea together — rundown first, confirm-or-deny, then
+    // background once they say yes. The game is NOT ready yet.
+    text: creatorTheme
+      ? `Here's what I understand from your idea for "${project.name}" — you picked the "${template.name}" game night: ${template.description} And you want it to be ${creatorTheme}. Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your game night to look? Tell me what you see, still or moving, and I'll make it.`
+      : `Here's what I understand — you picked the "${template.name}" game night: ${template.description} Tell me what you envision for it — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your game night to look? Tell me what you see, still or moving, and I'll make it.`,
   }];
   return project;
 }

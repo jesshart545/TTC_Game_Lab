@@ -450,12 +450,11 @@ function CityCrimeSceneDemo(props: GameshowWorkshopProps) {
 
 /* ---------------- The step ---------------- */
 
-const TYPE_ORDER = ["wheel", "random-picker", "scoreboard", "countdown", "poll", "coin-toss", "dice", "game-tool-list", "youtube"];
+const TYPE_ORDER = ["wheel", "random-picker", "scoreboard", "countdown", "poll", "coin-toss", "dice", "game-tool-list"];
 const TYPE_BLURBS: Record<string, string> = {
   wheel: "Spin for a segment", "random-picker": "Draw from your list", scoreboard: "Names & scores on screen",
   countdown: "Seconds on the clock", poll: "Let the audience vote",
   "coin-toss": "Heads or tails", dice: "Roll the dice", "game-tool-list": "Gifts viewers send, actions they cause",
-  youtube: "Play a video in your show",
 };
 
 const DEMOS: Record<string, (props: GameshowWorkshopProps) => ReactNode> = {
