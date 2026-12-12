@@ -176,6 +176,18 @@ function moduleFrom(file, deps = {}, globals = {}) {
   assert.equal(response.status, 200);
   assert.equal(rows[0].status, 'Resolved');
 
+  // BIGSERIAL ids reach the browser as text; the status dropdown and the
+  // reply box send that text back, so a string id must work too
+  // (Jessica, 2026-12-11: status changes from the dropdown did not stick).
+  response = await call('PATCH', { id: '1', status: 'Reviewed' });
+  assert.equal(response.status, 200, 'a string id status change is accepted');
+  assert.equal(rows[0].status, 'Reviewed');
+  response = await call('PATCH', { id: '1', reply: 'String id reply.' });
+  assert.equal(response.status, 200, 'a string id reply is accepted');
+  assert.equal(rows[0].admin_reply, 'String id reply.');
+  response = await call('PATCH', { id: 'not-a-number', status: 'New' });
+  assert.equal(response.status, 400, 'a non-numeric id is still refused');
+
   // ---- UI wiring (source-level) --------------------------------------------
   const help = fs.readFileSync('app/help/page.tsx', 'utf8');
   assert(help.includes('Admin reply'), 'the user side of the help page labels the admin reply block');

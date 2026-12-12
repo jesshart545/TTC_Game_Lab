@@ -41,11 +41,12 @@ export async function DELETE(request: Request) {
   const user = await requireCreator();
   if (!user || !isSiteOwner(user)) return NextResponse.json({ error: "Only the site owner can remove bulletins." }, { status: 403 });
   const data = await request.json().catch(() => ({}));
-  if (!Number.isSafeInteger(data?.id)) return NextResponse.json({ error: "Choose a valid bulletin." }, { status: 400 });
+  const id = (typeof data?.id === "number" || typeof data?.id === "string") ? Number(data.id) : NaN;
+  if (!(Number.isSafeInteger(id) && id > 0)) return NextResponse.json({ error: "Choose a valid bulletin." }, { status: 400 });
   const db = getDb();
   if (!db) return NextResponse.json({ error: "Bulletins are unavailable right now." }, { status: 503 });
   try {
-    const removed = await deleteBulletin(db, Number(data.id));
+    const removed = await deleteBulletin(db, id);
     if (!removed) return NextResponse.json({ error: "That bulletin could not be found." }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch {
