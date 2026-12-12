@@ -57,6 +57,12 @@ function moduleFrom(file, deps = {}, globals = {}) {
   function fakeDb(strings, ...values) {
     const text = strings.join(' ');
     if (text.includes('CREATE TABLE') || text.includes('ALTER TABLE')) return Promise.resolve([]);
+    if (text.includes('UPDATE support_messages SET status') && text.includes('RETURNING id')) {
+      const systemSide = text.includes("user_id='system'");
+      const hit = rows.filter(r => (systemSide ? r.user_id === 'system' : r.user_id !== 'system') && r.status !== values[0]);
+      hit.forEach(r => { r.status = values[0]; });
+      return Promise.resolve(hit.map(r => ({ id: r.id })));
+    }
     if (text.includes('GROUP BY')) return Promise.resolve([{ is_system: false, total: rows.filter(r => r.user_id !== 'system').length }, { is_system: true, total: rows.filter(r => r.user_id === 'system').length }]);
     if (text.includes("user_id<>'system'")) return Promise.resolve(rows.filter(r => r.user_id !== 'system').sort((a, b) => b.id - a.id).map(r => ({ ...r })));
     if (text.includes("user_id='system'")) return Promise.resolve(rows.filter(r => r.user_id === 'system').sort((a, b) => b.id - a.id).map(r => ({ ...r })));
@@ -188,6 +194,22 @@ function moduleFrom(file, deps = {}, globals = {}) {
   response = await call('PATCH', { id: 'not-a-number', status: 'New' });
   assert.equal(response.status, 400, 'a non-numeric id is still refused');
 
+  // Mark-all (Jessica, 2026-12-11): one action marks a whole side of the
+  // mailbox, and only that side.
+  rows.push({ id: ++lastId, user_id: 'system', email: 'system', topic: 'Site issue', message: 'alert', page: '', status: 'New', created_at: new Date(), admin_reply: null, admin_reply_at: null });
+  response = await call('PATCH', { bulk: true, view: 'system', status: 'Resolved' });
+  assert.equal(response.status, 200, 'bulk system mark is accepted');
+  assert.equal((await response.json()).updated, 1, 'only the system alert was marked');
+  assert.equal(rows[1].status, 'Resolved');
+  assert.equal(rows[0].status, 'Reviewed', 'user feedback is untouched by a system-side mark-all');
+  response = await call('PATCH', { bulk: true, view: 'user', status: 'Resolved' });
+  assert.equal((await response.json()).updated, 1, 'only the user message was marked');
+  assert.equal(rows[0].status, 'Resolved');
+  response = await call('PATCH', { bulk: true, view: 'everything', status: 'Resolved' });
+  assert.equal(response.status, 400, 'an unknown mailbox side is refused');
+  response = await call('PATCH', { bulk: true, view: 'user', status: 'New' });
+  assert.equal(response.status, 400, 'mark-all only offers Reviewed or Resolved');
+
   // ---- UI wiring (source-level) --------------------------------------------
   const help = fs.readFileSync('app/help/page.tsx', 'utf8');
   assert(help.includes('Admin reply'), 'the user side of the help page labels the admin reply block');
@@ -198,6 +220,8 @@ function moduleFrom(file, deps = {}, globals = {}) {
   assert(mailbox.includes('Your reply'), 'the admin mailbox shows the existing reply');
   assert(mailbox.includes('Update reply') && mailbox.includes('Send reply'), 'the admin mailbox offers Send reply / Update reply');
   assert(mailbox.includes('reply:draft'), 'the admin mailbox reply form posts the reply through the same PATCH endpoint');
+  assert(mailbox.includes('Mark all') && mailbox.includes('as Reviewed') && mailbox.includes('as Resolved'), 'the admin mailbox offers mark-all Reviewed and Resolved for the side being viewed');
+  assert(mailbox.includes('bulk:true'), 'mark-all posts the bulk action through the same PATCH endpoint');
 
   console.log('PASS: admin reply is admin-only, saves before it emails, replaces in one slot, surfaces in both GETs and both admin surfaces plus the owner view, email failures stay soft, and the original submission email path is untouched.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

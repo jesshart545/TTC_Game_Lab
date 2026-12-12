@@ -29,6 +29,7 @@ export default function AdminMailbox(){
  const [view,setView]=useState<MailboxView>('user');
  const [counts,setCounts]=useState<{user:number;system:number}|null>(null);
  const [error,setError]=useState(''),[status,setStatus]=useState('');
+ const [bulkBusy,setBulkBusy]=useState(false);
  async function refresh(which:MailboxView=view){
   const r=await fetch(`/api/help?view=${which}`,{cache:'no-store'});
   const data=await r.json();
@@ -47,6 +48,17 @@ export default function AdminMailbox(){
    await refresh();
   }catch(e){setStatus(e instanceof Error?e.message:'Update failed.');}
  }
+ async function markAll(newStatus:'Reviewed'|'Resolved'){
+  const side=view==='system'?'system alerts':'user feedback';
+  const total=counts?counts[view]:messages.length;
+  if(!window.confirm(`Mark all ${total} ${side} as ${newStatus}?`))return;
+  setBulkBusy(true);setStatus('');try{
+   const r=await fetch('/api/help',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({bulk:true,view,status:newStatus})});
+   const data=await r.json();if(!r.ok)throw new Error(data.error||'Statuses could not be saved.');
+   await refresh();
+   setStatus(`Marked ${data.updated} ${side} as ${newStatus}.`);
+  }catch(e){setStatus(e instanceof Error?e.message:'Update failed.');}finally{setBulkBusy(false);}
+ }
  return <main className="help-page"><Link href="/admin">← Admin dashboard</Link><h1>Support mailbox</h1>
  {error&&<p role="alert">{error}</p>}
  {admin===false&&<p role="alert">Admin access required.</p>}
@@ -56,6 +68,10 @@ export default function AdminMailbox(){
    <button type="button" role="tab" aria-selected={view==='system'} className={view==='system'?'build-btn':'outline-btn'} onClick={()=>void switchView('system')}>System alerts{counts?` (${counts.system})`:''}</button>
   </div>
   {view==='system'&&<p>Automated alerts the site files for the admin — Jewel failure audits and system notices. They are kept apart so real feedback is never buried.</p>}
+  {messages.length>0&&<div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}>
+   <button type="button" className="outline-btn" disabled={bulkBusy} onClick={()=>void markAll('Reviewed')}>Mark all {view==='system'?'system alerts':'user feedback'} as Reviewed</button>
+   <button type="button" className="outline-btn" disabled={bulkBusy} onClick={()=>void markAll('Resolved')}>Mark all {view==='system'?'system alerts':'user feedback'} as Resolved</button>
+  </div>}
   {!messages.length?<p>{view==='user'?'No user feedback yet.':'No system alerts.'}</p>:messages.map(m=><article key={m.id}><strong>{m.topic} · {m.status}</strong>{m.email&&<p>{m.email}</p>}<p style={{whiteSpace:'pre-wrap'}}>{m.message}</p>{m.page&&<small>{m.page}</small>}{m.admin_reply&&<div><p><strong>Your reply</strong>{m.admin_reply_at&&<small> · {new Date(m.admin_reply_at).toLocaleString()}</small>}</p><p style={{whiteSpace:'pre-wrap'}}>{m.admin_reply}</p></div>}<label>Review status<select value={m.status} onChange={e=>void setReviewStatus(m.id,e.target.value)}>{['New','Reviewed','Resolved'].map(s=><option key={s}>{s}</option>)}</select></label>{view==='user'&&<ReplyForm key={`reply-${m.id}-${m.admin_reply_at||''}`} m={m} onDone={()=>refresh()}/>}</article>)}
   {status&&<p role="status">{status}</p>}
  </>}
