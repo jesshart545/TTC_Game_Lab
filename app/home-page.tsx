@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import SignOutButton from "./sign-out-button";
 import { TipsCard } from "./workspace-home";
 import OwnerHealthNotice from "../components/OwnerHealthNotice";
+import BulletinCard from "../components/BulletinCard";
+import type { Bulletin } from "../lib/bulletins";
 import "./home.css";
 
 /* The main site HOME page — the front door every signed-in creator lands
@@ -39,12 +41,12 @@ const COMING_SOON = [
   },
 ];
 
-type BulletinCard = { id: number; headline: string; body: string; imageKey: string };
+type HomeBulletin = Bulletin;
 
 export default function HomePage() {
   const [accountEmail, setAccountEmail] = useState("");
   const [viewerIsAdmin, setViewerIsAdmin] = useState(false);
-  const [bulletins, setBulletins] = useState<BulletinCard[]>([]);
+  const [bulletins, setBulletins] = useState<HomeBulletin[]>([]);
   // Owner-only site-health notification: the count comes from the
   // owner-gated /api/admin/health endpoint. Every other account is
   // refused there, the count stays null, and no notification renders.
@@ -78,6 +80,23 @@ export default function HomePage() {
 
   const initial = (accountEmail.trim()[0] || "C").toUpperCase();
 
+  // Bulletins appear where Jessica placed each one (2026-12-12):
+  // top of Home, the Announcements area, or lower on Home. Newest
+  // first within a placement; an empty placement renders nothing.
+  const bulletinsAt = (placement: string) => bulletins.filter(item => (item.placement || "announcements") === placement);
+  const renderBulletins = (placement: string, label?: string) => {
+    const placed = bulletinsAt(placement);
+    if (!placed.length) return null;
+    return (
+      <section aria-label={label || "Announcements"} style={{ marginBottom: 28 }}>
+        {label && <div className="rd-seclabel">{label}</div>}
+        <div className="rd-news">
+          {placed.map(item => <BulletinCard key={item.id} bulletin={item} />)}
+        </div>
+      </section>
+    );
+  };
+
   return (
     <main className="rd-home">
       <header className="rd-top">
@@ -104,6 +123,7 @@ export default function HomePage() {
       </header>
 
       <div className="rd-main">
+        {renderBulletins("top")}
         <div className="rd-hello">Welcome back.</div>
         <h1 className="rd-h1 display">TTC Game Lab</h1>
         <p className="rd-tagline">Turning ideas into experiences</p>
@@ -114,22 +134,7 @@ export default function HomePage() {
 
         <OwnerHealthNotice openCount={healthOpenCount} />
 
-        {bulletins.length > 0 && (
-          <section aria-label="Announcements" style={{ marginBottom: 28 }}>
-            <div className="rd-seclabel">Announcements</div>
-            <div className="rd-news">
-              {bulletins.map(item => (
-                <article className="rd-news-card" key={item.id}>
-                  {item.imageKey && <div className="rd-news-imgwrap"><img src={'/api/bulletins/image?key=' + encodeURIComponent(item.imageKey)} alt="" /></div>}
-                  <div className="rd-news-body">
-                    <div className="rd-news-t">{item.headline}</div>
-                    {item.body && <p className="rd-news-d">{item.body}</p>}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
+        {renderBulletins("announcements", "Announcements")}
 
         <div className="rd-cols">
           <section aria-label="Site news">
@@ -163,6 +168,8 @@ export default function HomePage() {
             ))}
           </div>
         </section>
+
+        {renderBulletins("lower")}
 
         <section aria-label="Donate" className="rd-donate">
           <div className="rd-seclabel">Support the lab</div>
