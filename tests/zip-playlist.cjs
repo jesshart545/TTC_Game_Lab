@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),ts=require('typescript');
 const output=ts.transpileModule(fs.readFileSync('lib/zip-playlist.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 const exported={};vm.runInNewContext(output,{exports:exported,require:()=>({})});
-const {planZipPlaylist,audioMimeTypeForName,playlistPoolName,isZipFileName,zipEntryBaseName}=exported;
+const {planZipPlaylist,planZipImport,describeZipContents,describeZipSkipped,zipMediaKindForName,zipMimeTypeForName,audioMimeTypeForName,playlistPoolName,isZipFileName,zipEntryBaseName}=exported;
 const poolsOutput=ts.transpileModule(fs.readFileSync('lib/asset-pools.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 const poolsExported={};vm.runInNewContext(poolsOutput,{exports:poolsExported,require:()=>({})});
 const {poolAudioTracks}=poolsExported;
@@ -76,4 +76,71 @@ const {poolAudioTracks}=poolsExported;
   assert.equal(zipEntryBaseName('Album/Sub/01 Song.mp3'),'01 Song.mp3');
   assert.equal(zipEntryBaseName('01 Song.mp3'),'01 Song.mp3');
   console.log('PASS: zip files are detected by extension and entry paths reduce to their file names.');
+}
+
+// Any-kind import (owner spec, 2026-12-03): a zip's pictures, videos
+// and songs are ALL accepted — an all-video zip no longer adds
+// nothing — counted by kind, in natural name order, each with the
+// MIME type that files it into the right library folder.
+{
+  const plan=planZipImport(['clips/intro.mp4','clips/outro.MOV','pics/cover.png','pics/logo.JPG','song.mp3','notes.txt','inner.zip','mystery.xyz','noextension']);
+  assert.deepEqual(Array.from(plan.entries.map(e=>e.name)),['cover.png','intro.mp4','logo.JPG','outro.MOV','song.mp3'],'accepted media lands in natural name order across kinds');
+  assert.deepEqual({...plan.counts},{audio:1,video:2,image:2},'counts by kind');
+  assert.equal(plan.entries.find(e=>e.name==='intro.mp4').mimeType,'video/mp4');
+  assert.equal(plan.entries.find(e=>e.name==='outro.MOV').kind,'video','extension matching is case-insensitive');
+  assert.equal(plan.entries.find(e=>e.name==='cover.png').mimeType,'image/png');
+  assert.equal(describeZipContents(plan.counts),'1 song, 2 videos and 2 pictures','plain-words contents by kind');
+  console.log('PASS: zip import accepts pictures, videos and songs together, counted and described by kind.');
+}
+
+// An all-video zip (the reported failure) plans real entries, and a
+// song-only zip plans exactly the playlist it always did.
+{
+  const videos=planZipImport(['a.mp4','b.webm','c.mov']);
+  assert.equal(videos.counts.video,2,'mp4 and mov are videos');
+  assert.equal(videos.counts.audio,1,'webm stays audio, as it was when only songs came out of a zip');
+  const songs=planZipImport(['track2.mp3','track10.mp3','track1.mp3']);
+  assert.deepEqual(Array.from(songs.entries.map(e=>e.name)),['track1.mp3','track2.mp3','track10.mp3'],'playlist order is unchanged for a song zip');
+  assert.equal(describeZipContents(songs.counts),'3 songs');
+  console.log('PASS: an all-video zip imports its videos, and a song zip keeps its playlist order.');
+}
+
+// Skipped files are reported by kind; junk and folders stay silent.
+{
+  const plan=planZipImport(['song.mp3','notes.txt','readme.md','inner.zip','data.bin','__MACOSX/._song.mp3','.DS_Store','folder/']);
+  assert.equal(plan.entries.length,1);
+  assert.equal(describeZipSkipped(plan.skipped),'2 text files, 1 zip file and 1 other file','skipped counted by kind, junk never counted');
+  assert.equal(describeZipSkipped([]),'','nothing skipped says nothing');
+  assert.equal(describeZipContents({audio:0,video:0,image:0}),'','an empty zip describes as empty');
+  console.log('PASS: skipped zip entries are reported by kind while junk and folders stay uncounted.');
+}
+
+// Kind/MIME resolution matches the single-upload kinds exactly.
+{
+  assert.equal(zipMediaKindForName('clip.mkv'),'video');
+  assert.equal(zipMediaKindForName('photo.heic'),'image');
+  assert.equal(zipMediaKindForName('voice.opus'),'audio');
+  assert.equal(zipMediaKindForName('questions.txt'),'','a text file is not media, even though a lone .txt uploads as a trivia list');
+  assert.equal(zipMimeTypeForName('photo.jpeg'),'image/jpeg');
+  assert.equal(zipMimeTypeForName('clip.avi'),'video/x-msvideo');
+  assert.equal(zipMimeTypeForName('archive.zip'),'','a zip inside a zip is not unpacked');
+  console.log('PASS: zip entry kinds and MIME types resolve for audio, video and image names only.');
+}
+
+// The upload prompt: handleFiles asks pool-or-individual BEFORE
+// adding a zip's contents, cancelling adds nothing, the dialog rides
+// into every render path beside the shared file input, and nothing
+// from a zip is wired onto the overlay.
+{
+  const page=fs.readFileSync('app/project/[id]/page.tsx','utf8');
+  assert.match(page,/const choice = await askZipDestination\(zipFile\.name, describeZipContents\(plan\.counts\)\);/,'the creator is prompted at upload time, with what the zip holds');
+  assert.ok(page.indexOf('askZipDestination(zipFile.name') < page.indexOf('for (const entry of plan.entries)'),'the prompt comes before any file from the zip is uploaded');
+  assert.match(page,/if \(!choice\) \{/,'cancelling the prompt adds nothing from that zip');
+  assert.match(page,/answerZipPrompt\("pool"\)/,'the prompt offers one pool');
+  assert.match(page,/answerZipPrompt\("individual"\)/,'the prompt offers individual files');
+  assert.equal((page.match(/zipPromptElement/g)||[]).length,4,'the prompt element is defined once and rendered in all three return paths, like the file input');
+  assert.equal((page.match(/fileInputElement/g)||[]).length,4,'the file input pattern the prompt mirrors is unchanged');
+  assert.match(page,/assets\.push\(\{ asset: \{ \.\.\.stored, inProject: true, inOverlayBuild: false \}, kind: entry\.kind \}\)/,'zip files land in the library only — never placed on the overlay');
+  assert.match(page,/if \(zipImport\.choice === "pool"\) \{/,'a pool is created only when the creator chose one');
+  console.log('PASS: zip upload prompts pool-or-individual before adding anything, in every render path, with no auto-wiring.');
 }

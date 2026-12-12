@@ -29,7 +29,7 @@ const buildSpace = fs.readFileSync('components/BuildSpace.tsx', 'utf8');
 const captionLib = fs.readFileSync('lib/upload-caption.ts', 'utf8');
 
 // --- The shared caption, defined once, word for word -----------------------
-assert.match(captionLib, /Images, video, or audio — a \.zip of songs becomes a playlist, and a \.txt of questions becomes a list under your tools\./,
+assert.match(captionLib, /Images, video, or audio — a \.zip asks whether everything inside becomes one pool or individual files, and a \.txt of questions becomes a list under your tools\./,
   'the shared upload caption is defined once, exactly as the audit worded it');
 for (const [name, source] of [['WorkshopAssetsPanel', assetsPanel], ['TalkshowStage', talkStage], ['GameshowWorkshop', gameshowWorkshop], ['CityCrimeSceneBuilder', ccsBuilder]]) {
   assert.ok(source.includes('{UPLOAD_CAPTION}'), `${name} renders the shared caption under its upload button`);
@@ -41,13 +41,13 @@ assert.equal((page.match(/type="file"/g) || []).length, 1, 'the page renders exa
 assert.ok(!panel.includes('type="file"'), 'Jewel’s composer no longer hides the input');
 assert.match(page, /<input ref=\{fileInputRef\} type="file" hidden multiple accept=\{UPLOAD_ACCEPT\} onChange=\{handleFiles\}\/>/,
   'the hoisted input keeps the same accept list and the same handleFiles');
-assert.ok(page.includes('return <>{fileInputElement}{ccssBuilderView}</>'), 'the City Crime Scene full-screen view carries the input');
-assert.ok(page.includes('if(editingBoard)return <main className="workspace-page">{fileInputElement}'), 'the Board Designer full-screen view carries the input');
-assert.ok(page.includes('{fileInputElement}\n    <header className="workspace-topbar">'), 'the main workspace carries the input');
+assert.ok(page.includes('return <>{fileInputElement}{zipPromptElement}{ccssBuilderView}</>'), 'the City Crime Scene full-screen view carries the input and the zip prompt');
+assert.ok(page.includes('if(editingBoard)return <main className="workspace-page">{fileInputElement}{zipPromptElement}'), 'the Board Designer full-screen view carries the input and the zip prompt');
+assert.ok(page.includes('{fileInputElement}\n    {zipPromptElement}\n    <header className="workspace-topbar">'), 'the main workspace carries the input and the zip prompt');
 console.log('PASS: the single shared file input lives at page level and renders in every project view.');
 
 // --- Full-screen creation editors get an Upload button (not Set the Stage) -
-assert.match(page, /if\(editingBoard\)return <main className="workspace-page">\{fileInputElement\}<div className="jewel-access-bar">[\s\S]*?>Upload<\/button>/,
+assert.match(page, /if\(editingBoard\)return <main className="workspace-page">\{fileInputElement\}\{zipPromptElement\}<div className="jewel-access-bar">[\s\S]*?>Upload<\/button>/,
   'the Board Designer bar carries an Upload button beside Ask Jewel');
 assert.ok(ccsBuilder.includes('onUpload') && ccsBuilder.includes('>Upload</button>'), 'the City Crime Scene builder bar carries an Upload button beside Ask Jewel');
 assert.ok(page.includes('onUpload:()=>{setBackgroundIntent(false);fileInputRef.current?.click();}'), 'the CCS Upload button clicks the shared input');

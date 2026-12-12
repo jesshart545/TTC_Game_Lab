@@ -78,7 +78,7 @@ import AssetDetailsDialog from "../../../components/AssetDetailsDialog";
 import AssetThumbnail from "../../../components/AssetThumbnail";
 import { createAssetPool, removeAssetFromPools } from "../../../lib/asset-pools";
 import { removeGameTool } from "../../../lib/tool-removal";
-import { audioMimeTypeForName, isZipFileName, planZipPlaylist, playlistPoolName, zipEntryBaseName } from "../../../lib/zip-playlist";
+import { describeZipContents, describeZipSkipped, isZipFileName, planZipImport, playlistPoolName, type ZipMediaKind } from "../../../lib/zip-playlist";
 import { isTriviaTextFileName, parseTriviaText, triviaListBaseName, type TriviaUploadResult } from "../../../lib/trivia-upload";
 import { cleanTriviaQuestions } from "../../../lib/quiz";
 import { unzipSync } from "fflate";
@@ -525,6 +525,23 @@ export default function ProjectWorkspace() {
   // the asset pools for it. Local presentation state only — the pool
   // and its tracks are already saved into the project by handleFiles.
   const [addedPlaylist, setAddedPlaylist] = useState<{ projectId: string; poolName: string; tracks: ProjectAsset[] } | null>(null);
+  // The zip destination prompt (owner spec, 2026-12-03): when a zip
+  // is uploaded the creator is asked, before anything is added,
+  // whether everything inside lands as ONE pool or as INDIVIDUAL
+  // files — nothing silent, nothing assumed. handleFiles awaits the
+  // answer through the stored resolver; cancelling adds nothing
+  // from that zip. The dialog element rides alongside the shared
+  // file input into every render path, so the prompt can always
+  // actually appear wherever the upload started.
+  const [zipPrompt, setZipPrompt] = useState<{ zipName: string; contents: string; resolve: (choice: "pool" | "individual" | null) => void } | null>(null);
+  function askZipDestination(zipName: string, contents: string) {
+    return new Promise<"pool" | "individual" | null>(resolve => setZipPrompt({ zipName, contents, resolve }));
+  }
+  function answerZipPrompt(choice: "pool" | "individual" | null) {
+    const prompt = zipPrompt;
+    setZipPrompt(null);
+    prompt?.resolve(choice);
+  }
   useEffect(() => { if (assetStatus) taskProgress.current?.(assetStatus); }, [assetStatus]);
   // Generation queue: when the current generation finishes, start the next
   // queued request for this project automatically.
@@ -1067,44 +1084,59 @@ export default function ProjectWorkspace() {
       // in the project, never placed on the overlay — stamped exactly
       // like the zip tracks below (filing consistency, 2026-11-12).
       const uploaded = (await Promise.all(plainFiles.map(file => storeUploadedAsset(project.id, file)))).map(asset => ({ ...asset, inProject: true, inOverlayBuild: false }));
-      // Zip playlists (owner request, 2026-11-08): a .zip is unpacked
-      // in the browser and every song inside goes through the same
-      // upload path as a single file, filed in the project like any
-      // upload (in the project, never placed on the overlay), then
-      // grouped into one pool named after the zip. Non-audio entries
-      // are skipped and system junk (__MACOSX, dotfiles) ignored —
-      // the planning rules live in lib/zip-playlist.
-      // Each song is uploaded on its own: one track failing (an
+      // Zip import (owner spec, 2026-12-03; re-reported 2026-12-11):
+      // ANY .zip is unpacked in the browser and every picture, video
+      // and song inside — the same media kinds a single upload
+      // accepts — goes through the same upload path as a single
+      // file, filed in the project like any upload (in the library,
+      // never placed on the overlay or dashboard). Before anything
+      // from a zip is added, the creator is prompted: everything in
+      // ONE pool named after the zip, or INDIVIDUAL files in the
+      // library. Cancelling adds nothing from that zip. Non-media
+      // entries are skipped and reported by kind; system junk
+      // (__MACOSX, dotfiles) is ignored — the planning rules live in
+      // lib/zip-playlist.
+      // Each file is uploaded on its own: one file failing (an
       // oversized file, a hiccup) must not throw away the rest of
       // the zip, and a zip that cannot be opened at all must not
-      // throw away the other files in the same upload. Failed songs
+      // throw away the other files in the same upload. Failed files
       // are collected by name and reported in the completion note.
-      const playlists: { zipName: string; tracks: ProjectAsset[]; skipped: number; failed: string[]; openError?: string }[] = [];
+      const zipImports: { zipName: string; choice: "pool" | "individual" | null; assets: { asset: ProjectAsset; kind: ZipMediaKind }[]; counts: Record<ZipMediaKind, number>; skippedNote: string; failed: string[]; openError?: string }[] = [];
       for (const zipFile of zipFiles) {
         setAssetStatus(`Unpacking ${zipFile.name}…`);
         let entries: ReturnType<typeof unzipSync>;
         try {
           entries = unzipSync(new Uint8Array(await zipFile.arrayBuffer()));
         } catch {
-          playlists.push({ zipName: zipFile.name, tracks: [], skipped: 0, failed: [], openError: `${zipFile.name} couldn't be opened — it may be damaged, so nothing was added from it.` });
+          zipImports.push({ zipName: zipFile.name, choice: null, assets: [], counts: { audio: 0, video: 0, image: 0 }, skippedNote: "", failed: [], openError: `${zipFile.name} couldn't be opened — it may be damaged, so nothing was added from it.` });
           continue;
         }
-        const plan = planZipPlaylist(Object.keys(entries));
-        const tracks: ProjectAsset[] = [];
+        const plan = planZipImport(Object.keys(entries));
+        const skippedNote = describeZipSkipped(plan.skipped);
+        if (!plan.entries.length) {
+          zipImports.push({ zipName: zipFile.name, choice: null, assets: [], counts: plan.counts, skippedNote, failed: [] });
+          continue;
+        }
+        const choice = await askZipDestination(zipFile.name, describeZipContents(plan.counts));
+        if (!choice) {
+          zipImports.push({ zipName: zipFile.name, choice: null, assets: [], counts: plan.counts, skippedNote, failed: [] });
+          continue;
+        }
+        setAssetStatus(`Adding ${describeZipContents(plan.counts)} from ${zipFile.name}…`);
+        const assets: { asset: ProjectAsset; kind: ZipMediaKind }[] = [];
         const failed: string[] = [];
-        for (const entryPath of plan.tracks) {
-          const baseName = zipEntryBaseName(entryPath);
+        for (const entry of plan.entries) {
           try {
-            const bytes = entries[entryPath];
+            const bytes = entries[entry.path];
             const exactBytes = new Uint8Array(bytes.byteLength);
             exactBytes.set(bytes);
-            const stored = await storeUploadedAsset(project.id, new File([exactBytes], baseName, { type: audioMimeTypeForName(baseName) }));
-            tracks.push({ ...stored, inProject: true, inOverlayBuild: false });
+            const stored = await storeUploadedAsset(project.id, new File([exactBytes], entry.name, { type: entry.mimeType }));
+            assets.push({ asset: { ...stored, inProject: true, inOverlayBuild: false }, kind: entry.kind });
           } catch {
-            failed.push(baseName);
+            failed.push(entry.name);
           }
         }
-        playlists.push({ zipName: zipFile.name, tracks, skipped: plan.skipped, failed });
+        zipImports.push({ zipName: zipFile.name, choice, assets, counts: plan.counts, skippedNote, failed });
       }
       // Plain-text trivia uploads (owner request, 2026-11-09): a .txt
       // of the creator's own questions is read as text — never stored
@@ -1116,7 +1148,7 @@ export default function ProjectWorkspace() {
         setAssetStatus(`Reading ${triviaFile.name}…`);
         triviaUploads.push({ fileName: triviaFile.name, result: parseTriviaText(await triviaFile.text()) });
       }
-      const hydratedUploaded = (await Promise.all([...uploaded, ...playlists.flatMap(playlist => playlist.tracks)].map(asset => hydrateAsset(asset)))).map(asset => backgroundIntent && isImage(asset) ? { ...asset, role: "background" as const, inProject: true, inOverlayBuild: false } : asset);
+      const hydratedUploaded = (await Promise.all([...uploaded, ...zipImports.flatMap(zipImport => zipImport.assets.map(entry => entry.asset))].map(asset => hydrateAsset(asset)))).map(asset => backgroundIntent && isImage(asset) ? { ...asset, role: "background" as const, inProject: true, inOverlayBuild: false } : asset);
       // Derive from projectRef and save through the guarded queue: the
       // render snapshot in `project` can lag changes another flow just
       // made, and a direct save built on it would erase them on the
@@ -1126,25 +1158,49 @@ export default function ProjectWorkspace() {
       let poolsChanged = false;
       const playlistNotes: string[] = [];
       const createdPlaylists: { poolName: string; tracks: ProjectAsset[] }[] = [];
-      for (const playlist of playlists) {
-        if (playlist.openError) {
-          playlistNotes.push(playlist.openError);
+      for (const zipImport of zipImports) {
+        if (zipImport.openError) {
+          playlistNotes.push(zipImport.openError);
           continue;
         }
-        if (!playlist.tracks.length) {
-          playlistNotes.push(playlist.failed.length
-            ? `None of the songs from ${playlist.zipName} could be added: ${playlist.failed.join(", ")}. No playlist was made from it — please try those songs again.`
-            : `${playlist.zipName} had no audio files in it, so nothing was added.`);
+        if (!zipImport.choice) {
+          // No choice means either the zip held no accepted media or
+          // the creator cancelled the prompt — either way nothing
+          // from it was added, and the note says which, plainly.
+          const heldMedia = zipImport.counts.audio + zipImport.counts.video + zipImport.counts.image > 0;
+          playlistNotes.push(heldMedia
+            ? `Nothing was added from ${zipImport.zipName} — you cancelled, so its ${describeZipContents(zipImport.counts)} stayed out. Upload it again whenever you're ready.`
+            : `${zipImport.zipName} had no pictures, videos or songs in it, so nothing was added.`);
+          if (zipImport.skippedNote) playlistNotes.push(`Skipped ${zipImport.skippedNote} in ${zipImport.zipName} — only pictures, videos and audio are added from a zip.`);
           continue;
         }
-        const poolName = playlistPoolName(playlist.zipName, nextPools.map(pool => pool.name));
-        const created = createAssetPool(nextPools, poolName, playlist.tracks.map(track => track.storageKey || track.name));
-        nextPools = created.pools;
-        poolsChanged = true;
-        createdPlaylists.push({ poolName: created.pool.name, tracks: created.pool.assetKeys.map(poolKey => hydratedUploaded.find(asset => (asset.storageKey || asset.name) === poolKey)).filter((asset): asset is ProjectAsset => Boolean(asset)) });
-        playlistNotes.push(`Added the “${poolName}” playlist — ${playlist.tracks.length} ${playlist.tracks.length === 1 ? "track" : "tracks"} from ${playlist.zipName}, saved in your asset pools.`);
-        if (playlist.skipped) playlistNotes.push(`${playlist.skipped} ${playlist.skipped === 1 ? "file" : "files"} in ${playlist.zipName} ${playlist.skipped === 1 ? "wasn't" : "weren't"} audio and ${playlist.skipped === 1 ? "was" : "were"} skipped.`);
-        if (playlist.failed.length) playlistNotes.push(`${playlist.failed.length} ${playlist.failed.length === 1 ? "song" : "songs"} from ${playlist.zipName} couldn't be added: ${playlist.failed.join(", ")}. Everything else was added.`);
+        if (!zipImport.assets.length) {
+          playlistNotes.push(`None of the files from ${zipImport.zipName} could be added: ${zipImport.failed.join(", ")}. Nothing was made from it — please try those files again.`);
+          if (zipImport.skippedNote) playlistNotes.push(`Skipped ${zipImport.skippedNote} in ${zipImport.zipName} — only pictures, videos and audio are added from a zip.`);
+          continue;
+        }
+        const addedCounts: Record<ZipMediaKind, number> = { audio: 0, video: 0, image: 0 };
+        for (const entry of zipImport.assets) addedCounts[entry.kind] += 1;
+        const addedWords = describeZipContents(addedCounts);
+        if (zipImport.choice === "pool") {
+          const poolName = playlistPoolName(zipImport.zipName, nextPools.map(pool => pool.name));
+          const created = createAssetPool(nextPools, poolName, zipImport.assets.map(entry => entry.asset.storageKey || entry.asset.name));
+          nextPools = created.pools;
+          poolsChanged = true;
+          // A pool holding songs keeps its playlist player at the
+          // upload spot, exactly as a song zip always has; the
+          // player's queue is the pool's audio members only.
+          const audioKeys = new Set(zipImport.assets.filter(entry => entry.kind === "audio").map(entry => entry.asset.storageKey || entry.asset.name));
+          if (audioKeys.size) createdPlaylists.push({ poolName: created.pool.name, tracks: created.pool.assetKeys.filter(poolKey => audioKeys.has(poolKey)).map(poolKey => hydratedUploaded.find(asset => (asset.storageKey || asset.name) === poolKey)).filter((asset): asset is ProjectAsset => Boolean(asset)) });
+          const allSongs = addedCounts.audio === zipImport.assets.length;
+          playlistNotes.push(allSongs
+            ? `Added the “${poolName}” playlist — ${zipImport.assets.length} ${zipImport.assets.length === 1 ? "track" : "tracks"} from ${zipImport.zipName}, saved in your asset pools.`
+            : `Added the “${poolName}” pool — ${addedWords} from ${zipImport.zipName}, saved in your asset pools.`);
+        } else {
+          playlistNotes.push(`Added ${addedWords} from ${zipImport.zipName} to your library as individual files.`);
+        }
+        if (zipImport.skippedNote) playlistNotes.push(`Skipped ${zipImport.skippedNote} in ${zipImport.zipName} — only pictures, videos and audio are added from a zip.`);
+        if (zipImport.failed.length) playlistNotes.push(`${zipImport.failed.length} ${zipImport.failed.length === 1 ? "file" : "files"} from ${zipImport.zipName} couldn't be added: ${zipImport.failed.join(", ")}. Everything else was added.`);
       }
       // Each parsed .txt becomes ONE new trivia-list tool named after
       // its file — the same tool shape a generated list is saved as,
@@ -2357,9 +2413,14 @@ export default function ProjectWorkspace() {
   // render no Jewel panel to hide an input inside. Every upload
   // button in the app just clicks this input via fileInputRef.
   const fileInputElement=<input ref={fileInputRef} type="file" hidden multiple accept={UPLOAD_ACCEPT} onChange={handleFiles}/>;
+  // The zip destination prompt, carried into every return path
+  // beside the file input for the same reason: a zip uploaded from
+  // the Board Designer or the City Crime Scene builder must still
+  // get its pool-or-individual question answered, never hang.
+  const zipPromptElement=zipPrompt ? <div className="zip-prompt-backdrop" onKeyDown={event=>{if(event.key==="Escape")answerZipPrompt(null);}}><div className="confirm-dialog zip-prompt" role="dialog" aria-modal="true" aria-label={`How should ${zipPrompt.zipName} land?`}><div className="confirm-dialog-panel"><h3>How should {zipPrompt.zipName} land?</h3><p>It holds {zipPrompt.contents}. Put everything in one pool named after the zip, or add each file to your library on its own?</p><div className="confirm-dialog-actions zip-prompt-actions"><button type="button" className="outline-btn" onClick={()=>answerZipPrompt(null)}>Cancel</button><button type="button" className="outline-btn" onClick={()=>answerZipPrompt("individual")}>Individual files</button><button type="button" className="build-btn" autoFocus onClick={()=>answerZipPrompt("pool")}>One pool</button></div></div></div></div> : null;
   const ccssBuilderView=ccssBuilder.renderBuilder();
-  if(ccssBuilderView)return <>{fileInputElement}{ccssBuilderView}</>;
-  if(editingBoard)return <main className="workspace-page">{fileInputElement}<div className="jewel-access-bar"><button type="button" className="build-btn ask-jewel-btn" aria-label="Ask Jewel" onClick={()=>{setBoardDesignerId("");setBoardDraft(null);openJewel();}}>✦ Ask Jewel</button><span className="jewel-access-upload"><button type="button" className="build-btn" onClick={()=>{setBackgroundIntent(false);fileInputRef.current?.click();}}>Upload</button><small className="upload-caption">{UPLOAD_CAPTION}</small></span></div><BoardDesigner key={editingBoard.id} project={project} tool={editingBoard} deferSave={!project.gameTools.some(t=>t.id===editingBoard.id)} onSave={next=>{const current=projectRef.current||project;const exists=current.gameTools.some(t=>t.id===next.id);persist({...current,gameTools:exists?current.gameTools.map(t=>t.id===next.id?{...next,config:{...next.config,...(t.type==='trivia-board'?{categories:t.config.categories}: {})}}:t):[...current.gameTools,next]});}} onClose={()=>{setBoardDesignerId("");setBoardDraft(null);}} onCreateArtwork={()=>{setBoardDesignerId("");setBoardDraft(null);setDraft("Create a seamless animated game board background. Keep game spaces readable.");openJewel();}}/></main>;
+  if(ccssBuilderView)return <>{fileInputElement}{zipPromptElement}{ccssBuilderView}</>;
+  if(editingBoard)return <main className="workspace-page">{fileInputElement}{zipPromptElement}<div className="jewel-access-bar"><button type="button" className="build-btn ask-jewel-btn" aria-label="Ask Jewel" onClick={()=>{setBoardDesignerId("");setBoardDraft(null);openJewel();}}>✦ Ask Jewel</button><span className="jewel-access-upload"><button type="button" className="build-btn" onClick={()=>{setBackgroundIntent(false);fileInputRef.current?.click();}}>Upload</button><small className="upload-caption">{UPLOAD_CAPTION}</small></span></div><BoardDesigner key={editingBoard.id} project={project} tool={editingBoard} deferSave={!project.gameTools.some(t=>t.id===editingBoard.id)} onSave={next=>{const current=projectRef.current||project;const exists=current.gameTools.some(t=>t.id===next.id);persist({...current,gameTools:exists?current.gameTools.map(t=>t.id===next.id?{...next,config:{...next.config,...(t.type==='trivia-board'?{categories:t.config.categories}: {})}}:t):[...current.gameTools,next]});}} onClose={()=>{setBoardDesignerId("");setBoardDraft(null);}} onCreateArtwork={()=>{setBoardDesignerId("");setBoardDraft(null);setDraft("Create a seamless animated game board background. Keep game spaces readable.");openJewel();}}/></main>;
   // Talk Show Imagine and Create (Jessica, 2026-11-04): a bare top
   // (Rename · Save project · Delete), no generic workshop frame, and no
   // guided path on the page at all — Jewel's conversation carries the
@@ -2470,6 +2531,7 @@ export default function ProjectWorkspace() {
   const gameNightJewelPanel = cloneElement(jewelPanelElement, { stageReview: true, gameNight: true });
   return <main className="workspace-page">
     {fileInputElement}
+    {zipPromptElement}
     <header className="workspace-topbar"><Link href="/" className="back">← TTCGameLab</Link><div className="workspace-title">{renamingProject ? <form onSubmit={saveProjectTitle} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><input autoFocus aria-label="Project title" maxLength={100} value={projectTitleDraft} onChange={event => { setProjectTitleDraft(event.target.value); }} onKeyDown={event => { if (event.key === "Escape") setRenamingProject(false); }} style={{ minWidth: 180, maxWidth: "35vw", padding: "8px 10px", borderRadius: 8, color: "#fff", background: "#172032", border: "1px solid #3ddde6" }}/><button type="submit">Save</button><button type="button" onClick={() => setRenamingProject(false)}>Cancel</button></form> : <>{project.name} <button type="button" aria-label="Rename project" title="Rename project" onClick={() => { setProjectTitleDraft(project.name); setRenamingProject(true); }} style={{ marginLeft: 8, cursor: "pointer" }}>✎ Rename</button></>}{!lightCreateFrame && <span>{project.status}</span>}{!lightCreateFrame && <label style={{ marginLeft: 10, fontSize: 12.5, color: "#8a96a8" }}>Kind <select aria-label="Project kind" value={project.kind || ""} onChange={event => { const value = event.target.value; persist({ ...project, kind: value ? (value as Project["kind"]) : undefined, updatedAt: "just now" }); }} style={{ padding: "6px 8px", borderRadius: 8, color: "#fff", background: "#172032", border: "1px solid #2b3a55", fontSize: 12.5 }}><option value="">Not set</option>{PROJECT_KINDS.map(info => { const gated = isKindGatedFor(info.id, viewerEmail) && project.kind !== info.id; return <option key={info.id} value={info.id} disabled={gated}>{gated ? `${info.title} — Coming Soon!` : info.title}</option>; })}</select></label>}{viewerIsAdmin && !lightCreateFrame && <span style={{ marginLeft: 10, fontSize: 12.5, color: "#8a96a8" }}>{creatorEmail ? `Created by ${creatorEmail}` : "Creator unknown"}</span>}</div><div className="workspace-actions">{!lightCreateFrame && <button type="button" className="build-btn ask-jewel-btn" aria-label="Ask Jewel" onClick={openJewel}>✦ Ask Jewel</button>}{workflowStep===1&&<div className="workspace-history-group" role="group" aria-label="Undo and redo"><button type="button" className="outline-btn" onClick={undoManualEdit} disabled={historyDepth.undo===0} title="Undo (Ctrl+Z)">&#8617; Undo</button><button type="button" className="outline-btn" onClick={redoManualEdit} disabled={historyDepth.redo===0} title="Redo (Ctrl+Y)">&#8618; Redo</button></div>}<div className="workspace-save-group"><button type="button" className="build-btn" onClick={saveProgress} disabled={saveBusy || assetBusy || building}>{saveBusy ? "Saving…" : lightCreateFrame ? "Save project" : "Save progress"}</button>{!lightCreateFrame && <small role="status" aria-live="polite">{saveStatus || "Draft changes save automatically."}</small>}</div><button type="button" onClick={handleDeleteProject} className="danger-btn">Delete Project</button></div></header>
     <section className={"workshop-flow"+(workflowStep===1?" compact-build-heading":"")} ref={workflowRef} aria-label="Project workflow">
       {!gameNightViews && <>
