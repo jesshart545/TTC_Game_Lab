@@ -41,7 +41,7 @@ assert(page.includes('{!stageReviewView && Boolean(project.pendingVideos?.length
 assert(page.includes('{!stageReviewView && backgroundDestinationKey&&'), 'the background-destination editor leaves the stage-review page');
 assert(!page.includes('onEnterJewel={enterJewelFromScene} onAskJewel'), 'the page no longer hands the review surface a deck-shelf ask — deck staging goes through Jewel\'s conversation');
 assert(page.includes('stageReview={stageReviewView}'), 'the page passes the review flag to Jewel\'s panel');
-assert(page.includes('<StageReview ccssEntitled={ccssEntitled} jewelPanel={jewelPanelElement} onEnterJewel={enterJewelFromScene}'), 'the review surface gets the one Jewel panel and the wand-scene entry');
+assert(page.includes('<StageReview onOpenLibrary={() => setLibraryDrawerOpen(true)} ccssEntitled={ccssEntitled} jewelPanel={jewelPanelElement} onEnterJewel={enterJewelFromScene}'), 'the review surface gets the one Jewel panel and the wand-scene entry');
 assert(page.includes('overlay={draftOverlay} onTrigger={trigger}'), 'the review receives the same draft overlay node and trigger the preview uses');
 
 assert(panel.includes('const stripWithheld = talkCreateView || gameshowCreateView || radioCreateView || stageReview;'), 'the progress strip is withheld in the review spaces as in talk create (and now gameshow create and radio create)');

@@ -22,7 +22,7 @@ function renderRichText(text: string) {
   });
 }
 const targetLabels: Record<SupportTarget, string> = {
-  "game-plan": "Open game plan", materials: "Open materials", scenes: "Open scenes & effects",
+  "game-plan": "Open game plan", materials: "Open materials", library: "Open library", scenes: "Open scenes & effects",
   background: "Choose a background", "add-items": "Add items in Build Space", test: "Open draft test",
   "publish-review": "Open publishing review", "media-generator": "Open media generator", "media-editor": "Open media editor",
   "game-tools": "Open game tools", "web-research": "Open Web Research", projects: "Choose a project",

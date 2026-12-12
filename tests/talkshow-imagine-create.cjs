@@ -616,7 +616,8 @@ const quizTool = (overrides = {}) => ({
   const panel = fs.readFileSync('components/WorkshopAssetsPanel.tsx', 'utf8');
   assert(panel.includes('visibleTools'), 'the assets panel lists a kind-scoped tool set');
   assert(panel.includes('!isTalk && <button type="button" onClick={() => openWorkshopTool("tools")}>'), 'the game-tools gallery button is gameshow-only');
-  assert(panel.includes('!isTalk && <div className="detail-block" id="workshop-game-templates"'), 'game templates are not offered inside a talk project');
+  assert(!panel.includes('workshop-game-templates') && !panel.includes('TemplateBrowser'),
+    'game templates live at the creation start, never in the library panel — for no kind, talk included');
   assert(panel.includes('title={isTalk ? "Show tools & cards" : "Game tools & cards"}'), 'the tools folder takes talk framing for talk projects');
   const aiPanel = fs.readFileSync('components/WorkshopAiPanel.tsx', 'utf8');
   assert(aiPanel.includes('project.kind!=="talk"&&project.kind!=="radio"&&<div id="tool-templates"'), 'the pictured tool-template gallery never opens in a talk project (nor in a radio project)');

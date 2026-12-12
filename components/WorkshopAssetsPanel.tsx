@@ -13,7 +13,6 @@ import Link from "next/link";
 import CollapsibleFolder from "./CollapsibleFolder";
 import { UPLOAD_CAPTION } from "../lib/upload-caption";
 import AssetFolders from "./AssetFolders";
-import TemplateBrowser from "./TemplateBrowser";
 import AssetPoolManager from "./AssetPoolManager";
 import AssetPoolAssignment from "./AssetPoolAssignment";
 import AssetDetailsDialog from "./AssetDetailsDialog";
@@ -21,6 +20,7 @@ import AssetThumbnail from "./AssetThumbnail";
 import { isAudio, isVideo } from "../lib/workshop-libraries";
 import { TALK_TOOL_TYPES } from "../lib/talkshow-path";
 import { characterRoster, removeCharacter } from "../lib/characters";
+import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
 
 /**
  * The questions saved inside a trivia-list tool, shown in the item itself:
@@ -72,7 +72,6 @@ export type WorkshopAssetsPanelProps = {
   onMakeVariation: (asset: ProjectAsset) => void;
   onRenameAsset: (index: number, name: string) => void;
   ccssEntitled: boolean;
-  onAddTemplate: (templateId: string) => void;
   openCityCrimeScene: () => void;
   setShowBoardGuide: Dispatch<SetStateAction<boolean>>;
   setShowAssetComposer: Dispatch<SetStateAction<boolean>>;
@@ -85,7 +84,6 @@ export type WorkshopAssetsPanelProps = {
   setTriviaTopics: Dispatch<SetStateAction<string[]>>;
   onDownloadTriviaPdf: (questions: any[]) => void;
   addGameTool: (type: any) => void;
-  createWorkshopCard: (kind: "question" | "blank") => void;
   deleteComposition: (id: string) => void;
   handleDeleteAsset: (asset: ProjectAsset) => void;
   onDeleteTool: (tool: GameTool) => void;
@@ -113,11 +111,11 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     closeTriviaQuestion, placeSceneImage, saveAssetPools, beginBlank, spinWheel,
     setBackgroundIntent, setEditingComposition, setPositionAssetKey,
     setSideBySideTesting, setListEditorId, setNewCardEditorId,
-    fileInputRef, openWorkshopTool, onMakeVariation, onRenameAsset, ccssEntitled, onAddTemplate, openCityCrimeScene, setShowBoardGuide, setShowAssetComposer,
+    fileInputRef, openWorkshopTool, onMakeVariation, onRenameAsset, ccssEntitled, openCityCrimeScene, setShowBoardGuide, setShowAssetComposer,
     setAssetKindFilter, setAssetSearch, setAssetStatus, setBoardDesignerId,
     setEditingAssetIndex, setGuideBoardId,
     setTriviaTopics, onDownloadTriviaPdf, addGameTool,
-    createWorkshopCard, deleteComposition, handleDeleteAsset, onDeleteTool, pushWorkspaceCreation,
+    deleteComposition, handleDeleteAsset, onDeleteTool, pushWorkspaceCreation,
     revealTriviaAnswer, toggleAssetInProject, toggleComposition,
     triggerTriviaQuestion, updateWheelField, useImageAsBlankBoardBackground,
     addCompositionControl, TRIVIA_CONFIG, triviaConfig, selectedAssetIndex,
@@ -133,8 +131,37 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   // holds talk pieces only. Gameshow tools stay in the project's data —
   // they are simply never pictured or listed here.
   const isTalk = project.kind === "talk";
-  const visibleTools = (project.gameTools || []).filter(tool => tool.type !== "youtube" && (!isTalk || TALK_TOOL_TYPES.includes(tool.type)));
+  // Library rule (Jessica, 2026-12-12, hard rule): Game tools lists
+  // ONLY tools explicitly designed and made for this game, with their
+  // real contents (lib/tool-content). Blank, unused tool templates are
+  // never rows here — creating a new tool happens through Jewel /
+  // creation, outside the library view. Tools with nothing in them
+  // yet are counted, not listed, in one quiet line below.
+  const visibleTools = realProjectTools(project).filter(tool => tool.type !== "youtube" && (!isTalk || TALK_TOOL_TYPES.includes(tool.type)));
+  const hiddenToolCount = (project.gameTools || []).filter(tool => tool.type !== "youtube" && (!isTalk || TALK_TOOL_TYPES.includes(tool.type)) && !toolHasRealContent(project, tool)).length;
 
+  const [toolSearch, setToolSearch] = useState("");
+  // Tool groups (2026-12-12): the tools list was one long wall of
+  // collapsed rows with no grouping, counts, or search. Tools now sit
+  // in groups by what they do, each headed with its count, with a
+  // search that filters by name or kind.
+  const TOOL_GROUPS: { id: string; label: string; description: string; types: string[] }[] = [
+    { id: "cards", label: "Cards & questions", description: "Question cards, blank cards, lists and trivia", types: ["question-card", "blank-card", "card-list", "trivia-list"] },
+    { id: "boards", label: "Boards", description: "Trivia boards and custom boards", types: ["trivia-board", "blank-board"] },
+    { id: "chance", label: "Chance & play", description: "Wheels, dice, draws and polls", types: ["wheel", "dice", "coin-toss", "random-picker", "plinko", "higher-lower", "cliffhanger", "poll"] },
+    { id: "timers", label: "Timers & scoring", description: "Countdowns, banks and scoreboards", types: ["countdown", "bank", "scoreboard"] },
+    { id: "music", label: "Music & sound", description: "DJ decks and sound boards", types: ["dj-deck", "sound-board"] },
+    { id: "other", label: "Stories & other tools", description: "Everything else in this project", types: [] },
+  ];
+  const toolMatchesSearch = (tool: GameTool) => {
+    const query = toolSearch.trim().toLowerCase();
+    return !query || tool.name.toLowerCase().includes(query) || tool.type.replace(/-/g, " ").includes(query);
+  };
+  const groupedTools = TOOL_GROUPS.map(group => ({
+    ...group,
+    tools: visibleTools.filter(tool => toolMatchesSearch(tool) && (group.types.length ? group.types.includes(tool.type) : !TOOL_GROUPS.some(other => other.types.includes(tool.type)))),
+  })).filter(group => group.tools.length > 0);
+  const [showAllRecent, setShowAllRecent] = useState(false);
   const [downloadNote, setDownloadNote] = useState("");
   async function downloadSelectedAsset() {
     if (!selectedAsset) return;
@@ -181,20 +208,15 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     <article><h3>4. Assemble and test</h3><p>In Set the Stage, add the board to the overlay, position its interactive areas, and connect host controls. Preview the artwork and behavior together before publishing.</p><button type="button" className="build-btn" onClick={() => chooseWorkflowStep(1)}>Continue to Set the Stage</button></article>
   </div>}
 </section>}
-  {!isTalk && <div className="detail-block" id="workshop-game-templates" hidden={workflowStep === 0 && workshopStep !== 1}>
-    <h3>Game Templates</h3>
-    <p className="asset-library-help">Pick a ready-made game — its tools and dashboard buttons join this project.</p>
-    <TemplateBrowser project={project} onChoose={onAddTemplate} ccssEntitled={ccssEntitled}/>
-  </div>}
   <h2 className="library-unity-heading" hidden={workflowStep === 0 && workshopStep !== 1}>Your library — everything in this project</h2>
   <div className="detail-block" id="workshop-assets" hidden={workflowStep === 0 && workshopStep !== 1}>
     <div className="media-library-head"><h3>Media library</h3><Link href="/assets" className="assets-library-link">Open the full Asset Library</Link></div>
     <p className="asset-library-help">Open a media folder to find your assets. Select an item to edit, place it on the overlay, or add it to a game pool.</p>
-    <button type="button" className="workshop-upload-box" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>
+    {project.assets.length === 0 ? <button type="button" className="workshop-upload-box" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>
       <span aria-hidden="true">⬆</span>
       <strong>Upload from your device</strong>
       <small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list. After uploading, select a file to place it on the overlay or use it as the background.</small>
-    </button>
+    </button> : <div className="workshop-upload-compact"><button type="button" className="build-btn" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>⬆ Upload</button><small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list.</small></div>}
     <p className="upload-caption">{UPLOAD_CAPTION}</p>
     <CollapsibleFolder title="Asset pools" count={(project.assetPools || []).length} description="Named groups used by your game controls" storageKey={`${project.id}:pools`} keepMounted><AssetPoolManager pools={project.assetPools || []} assets={project.assets} onChange={saveAssetPools} saveStatus={saveStatus} /></CollapsibleFolder>
     <CollapsibleFolder title="Characters" count={roster.length} description="Your saved cast — describe one to Jewel to create or animate them" storageKey={`${project.id}:characters`} keepMounted><div className="detail-block">
@@ -212,7 +234,7 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
       <label className="workshop-assets-search">Find an asset<input type="search" value={assetSearch} onChange={event => setAssetSearch(event.target.value)} placeholder="Search by name" /></label>
       <label className="workshop-assets-filter">Show<select value={assetKindFilter} onChange={event => setAssetKindFilter(event.target.value as typeof assetKindFilter)}><option value="all">All media</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option><option value="other">Other files</option></select></label>
     </div>
-    {assetSearch.trim() === "" && assetKindFilter === "all" && project.assets.length > 0 && <div className="recent-assets"><h4>Recently added</h4><div className="workshop-assets-grid">{[...project.assets].slice(-6).reverse().map(asset => { const key = asset.storageKey || asset.name; const kind = assetCategory(asset); return <button type="button" key={key} className="workshop-asset-tile" aria-label={`Select ${asset.name}`} onClick={() => setSelectedAssetKey(key)}><AssetThumbnail asset={asset} kind={kind} /><span className="workshop-asset-name">{asset.name}</span><small>{kind === "sfx" ? "Sound effect" : kind === "other" ? asset.type : kind[0].toUpperCase() + kind.slice(1)}</small></button>; })}</div></div>}
+    {assetSearch.trim() === "" && assetKindFilter === "all" && project.assets.length > 0 && <div className="recent-assets"><h4>Recently added</h4><div className="workshop-assets-grid">{[...project.assets].slice(showAllRecent ? undefined : -6).reverse().map(asset => { const key = asset.storageKey || asset.name; const kind = assetCategory(asset); return <button type="button" key={key} className="workshop-asset-tile" aria-label={`Select ${asset.name}`} onClick={() => setSelectedAssetKey(key)}><AssetThumbnail asset={asset} kind={kind} /><span className="workshop-asset-name">{asset.name}</span><small>{kind === "sfx" ? "Sound effect" : kind === "other" ? asset.type : kind[0].toUpperCase() + kind.slice(1)}</small></button>; })}</div>{project.assets.length > 6 && <button type="button" className="build-btn" onClick={() => setShowAllRecent(value => !value)}>{showAllRecent ? "Show less" : `Show all ${project.assets.length} in Recently added`}</button>}</div>}
     {visibleAssets.length > 0 ? <AssetFolders
       assets={visibleAssets} scope={`workshop:${project.id}`} selectedAssetKey={selectedAssetKey}
       searchKey={assetSearch.trim() || (assetKindFilter !== "all" ? `filter:${assetKindFilter}` : "")}
@@ -263,9 +285,15 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   </div></CollapsibleFolder></div>
   <div id="workshop-tools" hidden={workflowStep === 0 && workshopStep !== 1}><CollapsibleFolder title={isTalk ? "Show tools & cards" : "Game tools & cards"} count={visibleTools.length} description={isTalk ? "Cards, questions and your show’s tools" : "Cards, boards, questions and customized tools"} storageKey={`${project.id}:tools`} keepMounted><div className="detail-block">
     <span>WORKSPACE CREATIONS</span>
-    <p className="empty-note">{isTalk ? "Edit your quiz, cards and show tools below, or customize them in chat with Jewel." : "Choose templates from Creation Tools above. Edit appearance and settings below, or customize them in chat, then add finished boards to the overlay and finished tools to the dashboard toolbox."}</p>
+    <p className="empty-note">{isTalk ? "Edit your quiz, cards and show tools below, or customize them in chat with Jewel." : "Only tools made for this game are listed here. Edit appearance and settings below, or customize them in chat, then add finished boards to the overlay and finished tools to the dashboard toolbox."}</p>
     <div className="tool-config-list">
-      <div className="background-destination"><h3>{isTalk ? "Create cards for your show" : "Create cards for your game"}</h3><button type="button" onClick={()=>createWorkshopCard("question")}>Create question and answer cards</button><button type="button" onClick={()=>createWorkshopCard("blank")}>Create blank card</button></div>{visibleTools.map(tool => (
+      <div className="workshop-assets-toolbar">
+        <label className="workshop-assets-search">Find a tool<input type="search" value={toolSearch} onChange={event => setToolSearch(event.target.value)} placeholder="Search by name or kind" /></label>
+      </div>
+      {hiddenToolCount > 0 && <p className="empty-note">{hiddenToolCount} {hiddenToolCount === 1 ? "tool" : "tools"} with nothing in {hiddenToolCount === 1 ? "it" : "them"} yet {hiddenToolCount === 1 ? "is" : "are"} not listed here — ask Jewel to fill {hiddenToolCount === 1 ? "it" : "them"} in or remove {hiddenToolCount === 1 ? "it" : "them"}.</p>}
+      {groupedTools.length === 0 ? <p className="empty-note">{visibleTools.length === 0 ? "No tools made for this game yet — ask Jewel to make one with you." : "No tools match that search."}</p> : groupedTools.map(group => (
+        <CollapsibleFolder key={group.id} title={group.label} count={group.tools.length} description={group.description} storageKey={`${project.id}:tool-group:${group.id}`} defaultOpen expandKey={toolSearch.trim() ? `search:${toolSearch.trim()}` : ""} keepMounted><div className="tool-config-list">
+          {group.tools.map(tool => (
         <CollapsibleFolder key={tool.id} title={tool.name} description={tool.type.replace(/-/g," ")} storageKey={`${project.id}:tool:${tool.id}`} sectionId={`workshop-tool-${tool.id}`} keepMounted><div className="tool-config">
           <div>
             <b>{tool.name}</b>
@@ -276,6 +304,8 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
           </div>
           <small>{(tool.type==="trivia-board" || tool.type==="blank-board") ? (tool.inOverlayBuild ? "✓ In Overlay Build" : "Board customization workspace") : (tool.inToolbox ? "✓ In Dashboard Toolbox" : "Tool customization workspace")}</small>{(tool.type === "trivia-board" || tool.type === "blank-board") ? <button className="build-btn build-only" disabled={tool.inOverlayBuild} onClick={()=>pushWorkspaceCreation(tool)}>{tool.inOverlayBuild ? "Added to Overlay Build" : "Add to Overlay Build"}</button> : <small>{tool.type === "youtube" ? "Connected to dashboard and overlay · test in the preview before publishing" : "Saved in Toolbox · connect to a button in Set the Stage when needed"}</small>}
           <button type="button" className="danger-btn" onClick={()=>onDeleteTool(tool)}>Delete tool</button>
+        </div></CollapsibleFolder>
+          ))}
         </div></CollapsibleFolder>
       ))}
     </div>

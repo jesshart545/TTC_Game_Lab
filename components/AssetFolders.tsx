@@ -14,11 +14,18 @@ type Props<T extends ProjectAsset> = {
   selectedAssetKey?: string | null;
   bulkAction?: FolderBulkAction;
   showControls?: boolean;
+  /** Open every media folder on first view (the Library drawer, where
+   * the folders ARE the library — a collapsed first view would hide
+   * everything the creator came to see). A folder the creator
+   * collapsed before keeps its saved state: CollapsibleFolder's
+   * stored choice wins over this default. */
+  defaultOpenFolders?: boolean;
 };
 
 export default function AssetFolders<T extends ProjectAsset>({
   assets, scope, renderAsset, gridClassName = "workshop-assets-grid",
   searchKey = "", selectedAssetKey, bulkAction, showControls = true,
+  defaultOpenFolders = false,
 }: Props<T>) {
   const [localAction, setLocalAction] = useState<FolderBulkAction>({ open: false, sequence: 0 });
   const action = bulkAction || localAction;
@@ -35,7 +42,7 @@ export default function AssetFolders<T extends ProjectAsset>({
         return <CollapsibleFolder
           key={folder.kind} title={folder.label} count={folder.items.length}
           storageKey={`${scope}:media:${folder.kind}`}
-          defaultOpen={Boolean(action.sequence && action.open)}
+          defaultOpen={Boolean(defaultOpenFolders || (action.sequence && action.open))}
           expandKey={searchKey || (reveal ? `asset:${selectedAssetKey}` : "")}
           bulkAction={action}
         >

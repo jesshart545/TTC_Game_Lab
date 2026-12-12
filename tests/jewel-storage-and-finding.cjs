@@ -14,6 +14,10 @@ const load = require('./load.cjs');
 // suffix never compounds; (c) a "where is my X" answer goes through
 // Jewel's validated navigate mechanism to the shelf that holds it,
 // and her instructions ground her in places that actually exist.
+// (2026-12-12, library unification: the Library now DOES exist on
+// every project page — a button in the toolbar opening the full
+// Library drawer — so (c) changed from "never name the invented
+// library" to "open the real Library and name its folder".)
 
 const { fileGeneratedAsset, editBaseName, nextEditName } = load('lib/asset-filing.ts');
 const { validateNavigate } = load('lib/workflow-progress.ts');
@@ -126,13 +130,25 @@ function baseProject(overrides = {}) {
   assert(talkStage.includes('requestedTopic?: string | null') && talkStage.includes('requestedTopic'), 'the talk stage surfaces the topic Jewel named over its resting topic');
 
   // And her instructions ground the answer in the page she operates:
-  // take them there via navigate; the invented place is named as the
-  // thing she must never say.
+  // take them there via navigate to the real Library drawer, and name
+  // the folder the thing is filed under. The 2026-11-04 failure's
+  // invented place is now a real one, so the instruction names it as
+  // existing instead of forbidding it.
   const route = fs.readFileSync('app/api/jewel/route.ts', 'utf8');
   assert(route.includes('FINDING THINGS — TAKE THEM THERE, NEVER SEND THEM HUNTING'), 'Jewel is instructed to answer "where is it" by taking the creator there');
   assert(route.includes('do not answer by describing a place'), 'a name list or a described location is not an answer');
-  assert(route.includes('there is NO "library/assets area on this page"'), 'the invented location from the failure is named as nonexistent in her instructions');
+  assert(route.includes('the Library button at the top of every project page'), 'the Library button is named as the one real place, present in every area');
+  assert(route.includes('stepId "library"'), 'Jewel opens the Library drawer with a navigate stepId "library"');
+  assert(route.includes('in the Images folder'), 'Jewel names the folder the media is filed under, in plain words');
+  assert(!route.includes('there is NO "library/assets area on this page"'), 'the old "no library here" wording is gone — the Library exists now');
+  assert(route.includes('Never say "on this page" unless the thing is truly visible'), 'Jewel never claims a thing is on the page unless it truly is');
   assert(route.includes('your knowledge of what the project holds comes from the project\'s own saved assets'), 'her knowledge of generated media comes from the project itself');
+  // The "library" navigate validates for every stage, and an invented
+  // stepId still strips the whole directive.
+  for (const stage of [0, 1, 2]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(validateNavigate(gameshow, { stage, stepId: 'library' }))), { stage, stepId: 'library' }, `navigate to the Library validates from stage ${stage}`);
+  }
+  assert.equal(validateNavigate(gameshow, { stage: 0, stepId: 'no-such-step' }), null, 'an invented stepId still strips the directive');
   console.log('PASS: (c) a "where is my X" ask is answered by Jewel\'s validated navigate directive to the shelf that holds it, on both light stages — never by a described place that is not on the page.');
 }
 

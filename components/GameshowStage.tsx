@@ -182,7 +182,7 @@ function PlanArea(props: StageProps) {
       <div style={{ marginTop: 20, marginBottom: 12 }}>
         <JewelWandScene onEnter={onEnterJewel} />
       </div>
-      <PlanTemplates doors={doors} />
+      <PlanTemplates project={props.project} doors={doors} ccssEntitled={props.ccssEntitled} />
       {/* The liberty banner stands BELOW the ready-made shows it
           speaks about (Jessica, 2026-11-26): directly under Jewel it
           read as if the creator's own work with her were "only

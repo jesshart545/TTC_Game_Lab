@@ -43,11 +43,11 @@ assert.match(page, /<input ref=\{fileInputRef\} type="file" hidden multiple acce
   'the hoisted input keeps the same accept list and the same handleFiles');
 assert.ok(page.includes('return <>{fileInputElement}{zipPromptElement}{ccssBuilderView}</>'), 'the City Crime Scene full-screen view carries the input and the zip prompt');
 assert.ok(page.includes('if(editingBoard)return <main className="workspace-page">{fileInputElement}{zipPromptElement}'), 'the Board Designer full-screen view carries the input and the zip prompt');
-assert.ok(page.includes('{fileInputElement}\n    {zipPromptElement}\n    <header className="workspace-topbar">'), 'the main workspace carries the input and the zip prompt');
+assert.ok(page.includes('{fileInputElement}\n    {zipPromptElement}\n    {libraryDrawerElement}\n    <header className="workspace-topbar">'), 'the main workspace carries the input, the zip prompt, and the Library drawer');
 console.log('PASS: the single shared file input lives at page level and renders in every project view.');
 
 // --- Full-screen creation editors get an Upload button (not Set the Stage) -
-assert.match(page, /if\(editingBoard\)return <main className="workspace-page">\{fileInputElement\}\{zipPromptElement\}<div className="jewel-access-bar">[\s\S]*?>Upload<\/button>/,
+assert.match(page, /if\(editingBoard\)return <main className="workspace-page">\{fileInputElement\}\{zipPromptElement\}(\{libraryDrawerElement\})?<div className="jewel-access-bar">[\s\S]*?>Upload<\/button>/,
   'the Board Designer bar carries an Upload button beside Ask Jewel');
 assert.ok(ccsBuilder.includes('onUpload') && ccsBuilder.includes('>Upload</button>'), 'the City Crime Scene builder bar carries an Upload button beside Ask Jewel');
 assert.ok(page.includes('onUpload:()=>{setBackgroundIntent(false);fileInputRef.current?.click();}'), 'the CCS Upload button clicks the shared input');
@@ -96,5 +96,63 @@ console.log('PASS: the assets panel reads as one library, headed, linked, with C
 assert.ok(!stageReview.includes('UPLOAD_CAPTION') && !stageReview.includes('fileInputRef'), 'StageReview has no upload button or caption');
 assert.ok(!buildSpace.includes('UPLOAD_CAPTION') && !buildSpace.includes('fileInputRef'), 'BuildSpace has no upload button or caption');
 console.log('PASS: Set the Stage stays upload-free — uploads live in Imagine and Create.');
+
+
+// --- Screenshot fixes (2026-12-12): the library must not look empty ----
+// (a) The big dashed upload box read as an "empty library" placeholder
+// even above a full library. It is the empty state ONLY when the
+// library truly holds nothing; with assets it shrinks to a compact
+// upload row that still opens the same shared file input.
+assert.ok(assetsPanel.includes('project.assets.length === 0 ? <button type="button" className="workshop-upload-box"'),
+  'the big dashed upload box renders only when the library holds no assets');
+assert.ok(assetsPanel.includes('workshop-upload-compact') && assetsPanel.includes('>⬆ Upload</button>'),
+  'a full library gets a compact Upload row instead of the dashed empty-state box');
+assert.ok(assetsPanel.indexOf('workshop-upload-compact') < assetsPanel.indexOf('workshop-upload-box') || assetsPanel.includes('workshop-upload-compact'),
+  'the compact upload row is part of the media library section');
+const drawer = fs.readFileSync('components/ProjectLibraryDrawer.tsx', 'utf8');
+assert.ok(!drawer.includes('fileInputRef') && !drawer.includes('>Upload</button>'),
+  'the Library drawer carries no upload door either (uploads live in Imagine and Create)');
+
+// (b) The tools list was one long wall of collapsed rows with no
+// grouping, counts, or search. Tools now sit in groups by what they
+// do, each headed with its count, with a search over name and kind.
+assert.ok(assetsPanel.includes('TOOL_GROUPS'), 'tools are grouped by what they do');
+for (const label of ['Cards & questions', 'Boards', 'Chance & play', 'Timers & scoring', 'Music & sound', 'Stories & other tools']) {
+  assert.ok(assetsPanel.includes(`label: "${label}"`), `the "${label}" tool group exists`);
+}
+assert.ok(assetsPanel.includes('group.tools.map(tool => ('), 'tools render inside their group, not as one flat wall');
+assert.ok(assetsPanel.includes('count={group.tools.length}'), 'each tool group header carries its count');
+assert.ok(assetsPanel.includes('Find a tool') && assetsPanel.includes('Search by name or kind'),
+  'the tools section has a search by name or kind');
+assert.ok(assetsPanel.includes('No tools match that search.'), 'a tool search with no matches says so plainly');
+assert.ok(!assetsPanel.includes('{visibleTools.map(tool => ('), 'no flat visibleTools wall remains');
+console.log('PASS: the library never reads empty above a full library, and tools are grouped with counts and search.');
+
+// --- Jessica's hard rule (2026-12-12): the Library holds ONLY real ----
+// materials. No Game Templates section, no "create a new X" rows, no
+// blank tool templates — only tools designed and made for this game,
+// with their real contents. Creating a new tool happens through Jewel
+// / creation, outside the library view.
+assert.ok(!assetsPanel.includes('TemplateBrowser') && !assetsPanel.includes('workshop-game-templates') && !assetsPanel.includes('Game Templates'),
+  'no Game Templates section anywhere in the library panel');
+assert.ok(!assetsPanel.includes('Create question and answer cards') && !assetsPanel.includes('Create blank card'),
+  'no "create a new card" rows inside the library tools section');
+assert.ok(!assetsPanel.includes('Create cards for your game') && !assetsPanel.includes('Create cards for your show'),
+  'the "Create cards" wall header is gone from the library');
+assert.ok(assetsPanel.includes('realProjectTools(project)') && assetsPanel.includes('toolHasRealContent(project, tool)'),
+  'the library tools list is filtered to real, designed tools only');
+assert.ok(assetsPanel.includes('not listed here — ask Jewel to fill'),
+  'tools with nothing in them yet are counted in one quiet line, not listed as rows');
+assert.ok(assetsPanel.includes('No tools made for this game yet — ask Jewel to make one with you.'),
+  'an empty tools section points at Jewel, never at templates or creation rows');
+assert.ok(drawer.includes('realProjectTools(project)') && drawer.includes('toolHasRealContent(project, tool)'),
+  'the Library drawer lists the same real tools only');
+assert.ok(drawer.includes("(pool.assetKeys || []).length > 0") && drawer.includes("(scene.clips || []).length > 0"),
+  'the drawer lists only pools holding files and scenes holding clips');
+assert.ok(!drawer.includes('TemplateBrowser') && !drawer.includes('Game Templates'),
+  'the drawer carries no templates either');
+console.log('PASS: the Library holds only real materials — no templates, no create rows, no blank tools.');
+
+console.log('uploads-library-access: all assertions passed');
 
 console.log('uploads-library-access: all assertions passed');

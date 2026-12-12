@@ -18,7 +18,7 @@ const { createRoot } = require('react-dom/client');
 const clone = value => JSON.parse(JSON.stringify(value));
 let database = [
   {
-    id: 'alpha', name: 'Duplicate Project', assets: [
+    id: 'alpha', name: 'Duplicate Project', updatedAt: '2026-01-03T10:00:00.000Z', assets: [
       { name: 'Duplicate.png', type: 'image/png', url: 'https://cdn.test/alpha-first.png', storageKey: 'alpha-first' },
       { name: 'Alpha clip.mp4', type: 'video/mp4', url: 'https://cdn.test/alpha-video.mp4', storageKey: 'alpha-video' },
       { name: 'Alpha voice.mp3', type: 'audio/mpeg', url: 'https://cdn.test/alpha-audio.mp3', storageKey: 'alpha-audio' },
@@ -28,7 +28,7 @@ let database = [
     ]
   },
   {
-    id: 'bravo', name: 'Duplicate Project', assets: [
+    id: 'bravo', name: 'Duplicate Project', updatedAt: '2026-01-01T10:00:00.000Z', assets: [
       { name: 'Shared Signal.png', type: 'image/png', url: 'https://cdn.test/bravo-shared.png', storageKey: 'bravo-shared' },
       { name: 'Bravo music.wav', type: 'audio/wav', url: 'https://cdn.test/bravo-audio.wav', storageKey: 'bravo-audio' },
     ]
@@ -161,9 +161,14 @@ async function selectValue(select, value) {
     await settle();
 
     assert.equal(sections('Duplicate Project').length, 2, 'Projects with duplicate names must remain separate folders keyed by project id.');
-    assert.equal(document.querySelectorAll('.library-card').length, 0, 'Project folders must start collapsed without mounting cards.');
-    assert(sections('Duplicate Project').every(section => toggle(section).getAttribute('aria-expanded') === 'false'), 'Every project folder starts collapsed.');
-    assert.equal(saved.length, 0);
+    // Library unification (2026-12-12): first load SHOWS assets — the
+    // most recently updated project folder (alpha, Jan 3) opens with
+    // its media folders, instead of rendering collapsed folders.
+    assert.equal(toggle(sections('Duplicate Project')[0]).getAttribute('aria-expanded'), 'true', 'The most recently updated project folder opens on first load.');
+    assert.equal(toggle(sections('Duplicate Project')[1]).getAttribute('aria-expanded'), 'false', 'The older project folder stays closed on first load.');
+    assert.equal(document.querySelectorAll('.library-card').length, 6, 'The open project shows all of its assets without extra clicks.');
+    assert.equal(toggle(sections('Images')[0]).getAttribute('aria-expanded'), 'true', 'The open project\'s media folders open with it.');
+    assert.equal(saved.length, 0, 'Opening folders by default is a presentation-only action and must not save.');
 
     await click(button('Expand all folders'), 'the expand-all folders control');
     assert(sections('Duplicate Project').every(section => toggle(section).getAttribute('aria-expanded') === 'true'), 'Expand all must open project folders.');
@@ -181,7 +186,7 @@ async function selectValue(select, value) {
 
     await click(toggle(sections('Duplicate Project')[0]), 'the first duplicate-named project folder');
     const images = sections('Images')[0];
-    assert.equal(toggle(images).getAttribute('aria-expanded'), 'false', 'Media folders also start collapsed.');
+    assert.equal(toggle(images).getAttribute('aria-expanded'), 'false', 'A media folder the creator collapsed stays collapsed when its project reopens.');
     await click(toggle(images), 'the Images media folder');
     assert.equal(document.querySelectorAll('.library-card').length, 3, 'The image folder renders all matching cards after expansion.');
     const secondDuplicate = cardNamed('Duplicate.png', 1);
@@ -218,7 +223,23 @@ async function selectValue(select, value) {
     assert.equal(toggle(sections('Other files')[0]).getAttribute('aria-expanded'), 'true', 'Filtering must auto-expand the matching media folder.');
     assert(document.body.textContent.includes('No preview available for this file'), 'Files without a usable preview must explain the unavailable preview.');
     assert.equal(fetchCalls.every(call => call.input === '/api/projects'), true, 'The test must use only its fake fetch implementation.');
-    console.log('PASS: real collapsible project/media folders default closed, retain cards and original indices, search/filter expand matches, and keep copy/rename saves correctly scoped.');
+
+    // --- /assets?project=<id> deep link --------------------------------
+    // A fresh mount with a deep link opens THAT project instead of the
+    // most recent one, still without extra clicks.
+    await React.act(async () => root.unmount());
+    dom.window.sessionStorage.clear();
+    dom.window.history.replaceState(null, '', '/?project=bravo');
+    document.body.insertAdjacentHTML('beforeend', '<div id="root2"></div>');
+    const root2 = createRoot(document.getElementById('root2'));
+    await React.act(async () => root2.render(React.createElement(AssetLibraryPage)));
+    await settle();
+    assert.equal(toggle(sections('Duplicate Project')[1]).getAttribute('aria-expanded'), 'true', 'The ?project= deep link opens that project folder on first load.');
+    assert.equal(toggle(sections('Duplicate Project')[0]).getAttribute('aria-expanded'), 'false', 'The deep link leaves the most recent project folder closed.');
+    assert.equal(document.querySelectorAll('.library-card').length, 3, 'The deep-linked project shows its assets without extra clicks (bravo holds its own two plus the copy from alpha).');
+    assert.equal(saved.length, 2, 'The deep-link mount must not save project data.');
+    await React.act(async () => root2.unmount());
+    console.log('PASS: real collapsible project/media folders default open on the most recent project, ?project= deep-links, retain cards and original indices, search/filter expand matches, and keep copy/rename saves correctly scoped.');
   } finally {
     dom.window.prompt = originalPrompt;
     dom.window.confirm = originalConfirm;

@@ -202,7 +202,9 @@ function baseProject(overrides = {}) {
   const library = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
   const templates = library.slice(library.indexOf('export function PlanTemplates'), library.indexOf('function PlanStep'));
   assert(templates.includes('<span className="gsw-an">{template.name}</span>'), 'a template card is its picture plus the template name');
-  assert(templates.includes('<span className="gsw-an">All {GAME_TEMPLATES.length} templates →</span>'), 'the all-templates tile is picture-led and name-only');
+  assert(templates.includes('`All ${GAME_TEMPLATES.length} templates →`'), 'the all-templates tile is picture-led and name-only');
+  assert(templates.includes('"Fewer templates ↑"'), 'the open catalog folds back to fewer with one tap');
+  assert(templates.includes('<TemplateBrowser project={project} onChoose={doors.applyTemplate} ccssEntitled={ccssEntitled} />'), 'the all-templates tile opens the full catalog right here on the Plan step');
   assert(!templates.includes('template.description'), 'template cards carry no description paragraph');
   assert(!templates.includes('gsw-ak'), 'template cards carry no kicker/label to collide with the name');
   assert(!templates.includes('GAME_TEMPLATES.slice(3, 9)'), 'the all-templates tile is not a text list of names');
@@ -317,7 +319,11 @@ function baseProject(overrides = {}) {
     assert(page.includes(anchor), `preserved entry point still in the page: ${anchor}`);
   }
   const assetsPanel = fs.readFileSync('components/WorkshopAssetsPanel.tsx', 'utf8');
-  assert(assetsPanel.includes('id="workshop-game-templates"'), 'the game-templates shelf the Plan step links to still exists in the assets panel');
+  const workshop = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
+  assert(workshop.includes('<TemplateBrowser project={project} onChoose={doors.applyTemplate} ccssEntitled={ccssEntitled} />'),
+    'the Plan step hosts the full template catalog itself (templates are a creation-start choice, never library contents)');
+  assert(!assetsPanel.includes('workshop-game-templates') && !assetsPanel.includes('TemplateBrowser'),
+    'the assets panel (the Library) carries no Game Templates section at all');
   const steps = fs.readFileSync('components/GameshowSteps.tsx', 'utf8');
   for (const door of ['openBoardDesigner', 'openCardEditor', 'openListEditor', 'openMediaEditor', 'openComposer', 'openNewList', 'showSavedWork']) {
     assert(steps.includes(`doors.${door}`), `the toolbox/scenes steps keep the manual-editor door: ${door}`);

@@ -23,6 +23,24 @@ export default function AssetLibraryPage() {
   const [status,setStatus]=useState("");
   const [editing,setEditing]=useState<LibraryAsset|null>(null);
   const [folderAction,setFolderAction]=useState<FolderBulkAction>({open:false,sequence:0});
+  // Library unification (2026-12-12): the first load must SHOW assets,
+  // not collapsed folders. The most recently updated project folder —
+  // or the one named by /assets?project=<id> — opens with its media
+  // folders. A folder the creator collapsed before keeps its saved
+  // state (CollapsibleFolder's stored choice wins over the default).
+  const [focusedProjectId,setFocusedProjectId]=useState<string|null>(null);
+  useEffect(()=>{const match=window.location.search.match(/[?&]project=([^&]*)/);const id=match?decodeURIComponent(match[1]):null;if(id)setFocusedProjectId(id);},[]);
+  const mostRecentProjectId=useMemo(()=>{
+    let best:string|null=null;let bestTime=-1;
+    for(const project of projects){
+      const raw=(project.updatedAt||"").trim().toLowerCase();
+      const time=raw==="just now"?Date.now():Date.parse(project.updatedAt||"");
+      const value=Number.isFinite(time)?time:0;
+      if(value>bestTime){bestTime=value;best=project.id;}
+    }
+    return best;
+  },[projects]);
+  const openProjectId=focusedProjectId||mostRecentProjectId;
 
   async function refreshAssets() {
     const response=await fetch("/api/projects",{cache:"no-store"});
@@ -182,7 +200,7 @@ export default function AssetLibraryPage() {
     {status&&<div className="asset-library-status">{status}</div>}
     {loading?<div className="asset-library-empty"><strong>Loading your assets…</strong><span>Everything you have generated or uploaded, across your projects, is on its way here.</span></div>:assets.length===0?<div className="asset-library-empty"><strong>No saved assets yet.</strong><span>Generate or upload media in a project and it will appear here.</span><Link href="/project/new" className="build-btn">Create a project →</Link></div>:filtered.length===0?<div className="asset-library-empty"><strong>No matching assets.</strong><span>Try another search or media filter, or generate or upload new media in a project.</span></div>:<>
       <div className="folder-toolbar" role="group" aria-label="Asset library folder controls"><button type="button" onClick={()=>setAllFolders(true)}>Expand all folders</button><button type="button" onClick={()=>setAllFolders(false)}>Collapse all folders</button></div>
-      <div className="asset-library-folders">{projectFolders.map(({project,assets:projectAssets})=><CollapsibleFolder key={project.id} title={project.name} count={projectAssets.length} description="Project assets" storageKey={`library:${project.id}`} defaultOpen={false} expandKey={folderSearchKey?`search:${folderSearchKey}`:""} bulkAction={folderAction}><AssetFolders assets={projectAssets} scope={`library:${project.id}`} renderAsset={renderLibraryAsset} gridClassName="asset-library-grid" searchKey={folderSearchKey} bulkAction={folderAction} showControls={false}/></CollapsibleFolder>)}</div>
+      <div className="asset-library-folders">{projectFolders.map(({project,assets:projectAssets})=><CollapsibleFolder key={project.id} title={project.name} count={projectAssets.length} description="Project assets" storageKey={`library:${project.id}`} defaultOpen={project.id===openProjectId} expandKey={folderSearchKey?`search:${folderSearchKey}`:""} bulkAction={folderAction}><AssetFolders assets={projectAssets} scope={`library:${project.id}`} defaultOpenFolders={project.id===openProjectId} renderAsset={renderLibraryAsset} gridClassName="asset-library-grid" searchKey={folderSearchKey} bulkAction={folderAction} showControls={false}/></CollapsibleFolder>)}</div>
     </>}
   </div></section>{editing&&<MediaEditor asset={editing} onClose={()=>setEditing(null)} onSave={next=>void saveEdits(editing,next)} onSaveAsNew={next=>saveAsNew(editing,next)}/>}</main>;
 }

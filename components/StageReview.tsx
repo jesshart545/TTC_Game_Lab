@@ -158,9 +158,11 @@ type Props = {
   dashboardExtras?: (toolId?: string) => ReactNode;
   feedback?: string;
   ccssEntitled?: boolean;
+  /** Open the project's full Library drawer (library unification). */
+  onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, youtubeOpen, onOpenYoutube, onCloseYoutube, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, youtubeOpen, onOpenYoutube, onCloseYoutube, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -345,6 +347,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
         <div className="sr-review-toggle" role="tablist" aria-label="Choose a review area">
           <button type="button" role="tab" aria-selected={reviewSide === "overlay"} className={reviewSide === "overlay" ? "active" : ""} onClick={() => setReviewSide("overlay")}>Overlay</button>
           <button type="button" role="tab" aria-selected={reviewSide === "dashboard"} className={reviewSide === "dashboard" ? "active" : ""} onClick={() => setReviewSide("dashboard")}>Dashboard</button>
+          {onOpenLibrary && <button type="button" className="build-btn" onClick={onOpenLibrary}>📚 Library ({project.assets.length})</button>}
         </div>
         {reviewSide === "overlay" ? (
         <section ref={overlayCanvasRef} role="tabpanel" className="sr-canvas assembly-canvas" aria-label="Overlay review">
