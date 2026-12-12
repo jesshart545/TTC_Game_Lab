@@ -94,10 +94,16 @@ function bulletinsRoute(currentUser) {
   let nextId = 1;
   async function fakeDb(strings, ...values) {
     const text = strings.join(' ');
-    if (text.includes('CREATE TABLE')) return [];
+    if (text.includes('CREATE TABLE') || text.includes('ALTER TABLE')) return [];
     if (text.includes('INSERT INTO landing_bulletins')) {
-      const row = { id: nextId++, headline: values[0], body: values[1], image_key: values[2], created_by: values[3], created_at: new Date().toISOString() };
+      const row = { id: nextId++, headline: values[0], body: values[1], image_key: values[2], layout: values[3], placement: values[4], size: values[5], picture_position: values[6], picture_fit: values[7], text_align: values[8], accent: values[9], show_headline: values[10], show_body: values[11], created_by: values[12], created_at: new Date().toISOString() };
       rows.push(row);
+      return [row];
+    }
+    if (text.includes('UPDATE landing_bulletins')) {
+      const row = rows.find(r => r.id === values[12]);
+      if (!row) return [];
+      Object.assign(row, { headline: values[0], body: values[1], image_key: values[2], layout: values[3], placement: values[4], size: values[5], picture_position: values[6], picture_fit: values[7], text_align: values[8], accent: values[9], show_headline: values[10], show_body: values[11] });
       return [row];
     }
     if (text.includes('DELETE FROM landing_bulletins')) {
@@ -162,14 +168,80 @@ test('bulletin input is cleaned: headline required, image keys stay bulletin upl
   assert(ok && ok.headline === 'Hello' && ok.body === 'World' && ok.imageKey === 'projects/bulletins/abc-photo.png', 'valid input is trimmed and kept');
 });
 
+test('bulletin appearance defaults to the original card look, and choices are whitelisted', () => {
+  const plain = bulletinsLib.cleanBulletinInput({ headline: 'Hello', body: 'World' });
+  assert.deepEqual(
+    { layout: plain.layout, placement: plain.placement, size: plain.size, picturePosition: plain.picturePosition, pictureFit: plain.pictureFit, textAlign: plain.textAlign, accent: plain.accent, showHeadline: plain.showHeadline, showBody: plain.showBody },
+    { layout: 'card', placement: 'announcements', size: 'standard', picturePosition: 'top', pictureFit: 'fill', textAlign: 'left', accent: 'purple', showHeadline: true, showBody: true },
+    'omitted appearance keeps today\'s exact look');
+  const styled = bulletinsLib.cleanBulletinInput({ headline: 'Flyer', body: '', imageKey: 'projects/bulletins/flyer.png', layout: 'feature', placement: 'top', size: 'large', picturePosition: 'behind', pictureFit: 'whole', textAlign: 'center', accent: 'gold', showHeadline: false, showBody: false });
+  assert(styled && styled.layout === 'feature' && styled.placement === 'top' && styled.pictureFit === 'whole' && styled.showHeadline === false, 'a picture flyer can stand alone with its chosen look');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', layout: 'billboard' }), null, 'an unknown layout is rejected');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', placement: 'footer' }), null, 'an unknown placement is rejected');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', accent: 'red' }), null, 'an unknown accent is rejected');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', showHeadline: 'yes' }), null, 'show flags must be true/false');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', body: '', showHeadline: false, showBody: false }), null, 'a bulletin where nothing would show cannot be saved');
+  assert.equal(bulletinsLib.cleanBulletinInput({ headline: 'Hi', body: 'words', showHeadline: false, showBody: false }), null, 'hidden words with no picture still shows nothing');
+});
+
+test('bulletin appearance is stored on post and adjustable afterward — owner only', async () => {
+  const asOwner = bulletinsRoute({ id: 'u1', email: 'ladylovelace0627@gmail.com', role: 'admin' });
+  let response = await call(asOwner.route, 'POST', { headline: 'Sale', body: 'This week', layout: 'banner', placement: 'top', size: 'large', accent: 'cyan', textAlign: 'center' });
+  assert.equal(response.status, 200);
+  let body = await response.json();
+  assert.equal(body.bulletin.layout, 'banner');
+  assert.equal(body.bulletin.placement, 'top');
+  assert.equal(body.bulletin.accent, 'cyan');
+  assert.equal(body.bulletin.picturePosition, 'top', 'unchosen appearance fields default');
+
+  const otherAdmin = bulletinsRoute({ id: 'u2', email: 'sycoinc23@gmail.com', role: 'admin' });
+  otherAdmin.rows.push(...asOwner.rows);
+  response = await call(otherAdmin.route, 'PATCH', { id: 1, headline: 'Sale', layout: 'card' });
+  assert.equal(response.status, 403, 'another admin cannot adjust a bulletin');
+  const plainUser = bulletinsRoute({ id: 'u3', email: 'fan@example.test', role: 'creator' });
+  response = await call(plainUser.route, 'PATCH', { id: 1, headline: 'Sale', layout: 'card' });
+  assert.equal(response.status, 403, 'a regular account cannot adjust a bulletin');
+
+  response = await call(asOwner.route, 'PATCH', { id: 1, headline: 'Big sale', body: 'All week', layout: 'compact', placement: 'lower', size: 'compact', accent: 'pink', picturePosition: 'left', pictureFit: 'whole', textAlign: 'left', showHeadline: true, showBody: true });
+  assert.equal(response.status, 200, 'the owner can adjust a live bulletin');
+  body = await response.json();
+  assert.equal(body.bulletin.headline, 'Big sale');
+  assert.equal(body.bulletin.layout, 'compact');
+  assert.equal(body.bulletin.placement, 'lower');
+  assert.equal(asOwner.rows[0].layout, 'compact', 'the adjustment is stored');
+
+  response = await call(asOwner.route, 'PATCH', { id: 'nope', headline: 'Sale' });
+  assert.equal(response.status, 400, 'an invalid id is rejected');
+  response = await call(asOwner.route, 'PATCH', { id: 1, headline: 'Sale', layout: 'billboard' });
+  assert.equal(response.status, 400, 'an invalid appearance choice is rejected');
+  response = await call(asOwner.route, 'PATCH', { id: 999, headline: 'Sale' });
+  assert.equal(response.status, 404, 'adjusting a missing bulletin is a plain not-found');
+  response = await call(asOwner.route, 'POST', { headline: 'Hi', body: '', showHeadline: false, showBody: false });
+  assert.equal(response.status, 400, 'posting an invisible bulletin is refused');
+});
+
 /* ---- render paths: signed-in Home yes, signed-out landing no ---- */
 
 test('bulletins render on the signed-in Home and never on the signed-out landing', () => {
   const home = fs.readFileSync(path.join(root, 'app/home-page.tsx'), 'utf8');
   assert(home.includes('/api/admin/bulletins'), 'the Home page loads bulletins');
-  assert(home.includes('bulletins.length > 0'), 'no bulletins means no section at all');
-  assert(home.includes('aria-label="Announcements"'), 'the announcements section is labeled');
-  assert(home.includes('/api/bulletins/image?key='), 'bulletin pictures stream through the bulletin image route');
+  assert(home.includes('if (!placed.length) return null'), 'no bulletins in a placement means nothing renders there');
+  assert(home.includes('renderBulletins("announcements", "Announcements")'), 'the announcements area keeps its label');
+  assert(home.includes('renderBulletins("top")'), 'bulletins can sit at the top of Home');
+  assert(home.includes('renderBulletins("lower")'), 'bulletins can sit lower on Home');
+  assert(home.indexOf('renderBulletins("top")') < home.indexOf('Welcome back.'), 'top placement comes before the welcome');
+  assert(home.indexOf('renderBulletins("lower")') > home.indexOf('Coming soon'), 'lower placement comes after Coming soon');
+  assert(home.indexOf('renderBulletins("lower")') < home.indexOf('aria-label="Donate"'), 'lower placement comes before Donate');
+  assert(home.includes('BulletinCard'), 'Home renders bulletins through the shared component');
+  const card = fs.readFileSync(path.join(root, 'components/BulletinCard.tsx'), 'utf8');
+  assert(card.includes('/api/bulletins/image?key='), 'bulletin pictures stream through the bulletin image route');
+  assert(card.includes('bltn-layout-') && card.includes('bltn-pic-') && card.includes('bltn-fit-'), 'the shared component carries layout, picture position, and picture fit');
+  const admin = fs.readFileSync(path.join(root, 'app/admin/bulletins/page.tsx'), 'utf8');
+  for (const words of ['How it looks', 'Wide banner', 'Picture feature', 'Compact notice', 'Where it sits on Home', 'Top of Home', 'Lower on Home', 'Picture position', 'Behind the words', 'Show the whole picture', 'Accent color', 'Show the headline on the page', 'Adjust appearance', 'Save changes', 'Preview — exactly how it will look on Home']) {
+    assert(admin.includes(words), 'admin bulletins offer: ' + words);
+  }
+  assert(admin.includes('BulletinCard'), 'the admin preview uses the same component as Home');
+  assert(admin.includes("method:'PATCH'"), 'adjusting a live bulletin saves through PATCH');
   const landing = fs.readFileSync(path.join(root, 'app/landing.tsx'), 'utf8');
   assert(!/bulletin/i.test(landing), 'the signed-out landing never mentions bulletins');
 });
