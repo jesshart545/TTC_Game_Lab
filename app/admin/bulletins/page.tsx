@@ -17,6 +17,7 @@ const PICTURE_FITS:[string,string][]=[['fill','Fill the frame (may crop)'],['who
 const TEXT_ALIGNS:[string,string][]=[['left','Left'],['center','Centered']];
 const ACCENTS:[string,string,string][]=[['purple','Purple','#8b5cf6'],['cyan','Cyan','#20e8ff'],['gold','Gold','#e9c979'],['pink','Pink','#ff4fd8']];
 
+const headlineStyle:CSSProperties={display:'block',width:'100%',boxSizing:'border-box',margin:'8px 0',padding:12,background:'#0c1623',color:'#fff',border:'1px solid #526783',borderRadius:8,font:'inherit'};
 const optionStyle=(selected:boolean):CSSProperties=>({padding:'10px 14px',fontSize:14,fontWeight:700,borderRadius:10,cursor:'pointer',...(selected?{}:{color:'#e8f1ff',background:'#14283a',border:'1px solid #526783'})});
 
 function OptionGroup({label,options,value,onPick}:{label:string;options:[string,string][];value:string;onPick:(v:string)=>void}){
@@ -63,7 +64,7 @@ export default function AdminBulletins(){
  const [bulletins,setBulletins]=useState<Bulletin[]>([]);
  const [draft,setDraft]=useState<Draft>(emptyDraft()),[preview,setPreview]=useState('');
  const [editingId,setEditingId]=useState<number|null>(null),[editDraft,setEditDraft]=useState<Draft>(emptyDraft()),[editPreview,setEditPreview]=useState('');
- const [error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
+ const [error,setError]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState<'post'|'save'|''>('');
  async function refresh(){
   const r=await fetch('/api/admin/bulletins',{cache:'no-store'});
   const data=await r.json();
@@ -83,20 +84,20 @@ export default function AdminBulletins(){
   }catch(e){setStatus('');setError(e instanceof Error?e.message:'The picture could not be uploaded.');}
  }
  async function post(){
-  setBusy(true);setError('');setStatus('');try{
+  setBusy('post');setError('');setStatus('');try{
    const r=await fetch('/api/admin/bulletins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
    const data=await r.json();if(!r.ok)throw new Error(data.error||'The bulletin could not be posted.');
    setDraft(emptyDraft());setPreview('');
    await refresh();setStatus('Bulletin posted — it is on the signed-in Home page now.');
-  }catch(e){setError(e instanceof Error?e.message:'The bulletin could not be posted.');}finally{setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:'The bulletin could not be posted.');}finally{setBusy('');}
  }
  async function saveAdjust(id:number){
-  setBusy(true);setError('');setStatus('');try{
+  setBusy('save');setError('');setStatus('');try{
    const r=await fetch('/api/admin/bulletins',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,...editDraft})});
    const data=await r.json();if(!r.ok)throw new Error(data.error||'The bulletin could not be saved.');
    setEditingId(null);setEditPreview('');
    await refresh();setStatus('Bulletin adjusted — Home shows the new look now.');
-  }catch(e){setError(e instanceof Error?e.message:'The bulletin could not be saved.');}finally{setBusy(false);}
+  }catch(e){setError(e instanceof Error?e.message:'The bulletin could not be saved.');}finally{setBusy('');}
  }
  async function remove(id:number){
   setError('');setStatus('');try{
@@ -114,13 +115,13 @@ export default function AdminBulletins(){
  {owner===false&&<p role="alert">Bulletins are posted from the site owner&apos;s account only.</p>}
  {owner===true&&<>
   <section><h2>Post a bulletin</h2>
-   <label>Headline<input value={draft.headline} onChange={e=>patchDraft({headline:e.target.value})} maxLength={140} placeholder="e.g. Game Night is live for everyone"/></label>
+   <label>Headline<input style={headlineStyle} value={draft.headline} onChange={e=>patchDraft({headline:e.target.value})} maxLength={140} placeholder="e.g. Game Night is live for everyone"/></label>
    <label>Message<textarea value={draft.body} onChange={e=>patchDraft({body:e.target.value})} maxLength={600} placeholder="A few short lines, in plain words."/></label>
    <label>Picture (optional)<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f)void uploadImage(f,(imageKey,url)=>{patchDraft({imageKey});setPreview(url);});}}/></label>
    {draft.imageKey&&<p><button type="button" className="outline-btn" onClick={()=>{patchDraft({imageKey:''});setPreview('');}}>Remove picture</button></p>}
    <AppearanceControls draft={draft} set={patchDraft}/>
    <LivePreview draft={draft} imageSrc={preview}/>
-   <button className="build-btn" disabled={busy||!draft.headline.trim()} onClick={()=>void post()}>{busy?'Posting…':'Post bulletin'}</button>
+   <button className="build-btn" disabled={!!busy||!draft.headline.trim()} onClick={()=>void post()}>{busy==='post'?'Posting…':'Post bulletin'}</button>
    {status&&<p role="status">{status}</p>}
   </section>
   <section><h2>Live now ({bulletins.length})</h2>
@@ -130,15 +131,15 @@ export default function AdminBulletins(){
     <p><small>{b.createdAt?new Date(b.createdAt).toLocaleString():''}</small></p>
     {editingId===b.id?<div>
      <h3>Adjust this bulletin</h3>
-     <label>Headline<input value={editDraft.headline} onChange={e=>patchEdit({headline:e.target.value})} maxLength={140}/></label>
+     <label>Headline<input style={headlineStyle} value={editDraft.headline} onChange={e=>patchEdit({headline:e.target.value})} maxLength={140}/></label>
      <label>Message<textarea value={editDraft.body} onChange={e=>patchEdit({body:e.target.value})} maxLength={600}/></label>
      <label>Picture (optional)<input type="file" accept="image/*" onChange={e=>{const f=e.target.files?.[0];if(f)void uploadImage(f,(imageKey,url)=>{patchEdit({imageKey});setEditPreview(url);});}}/></label>
      {editDraft.imageKey&&<p><button type="button" className="outline-btn" onClick={()=>{patchEdit({imageKey:''});setEditPreview('');}}>Remove picture</button></p>}
      <AppearanceControls draft={editDraft} set={patchEdit}/>
      <LivePreview draft={editDraft} imageSrc={editPreview}/>
      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-      <button type="button" className="build-btn" disabled={busy||!editDraft.headline.trim()} onClick={()=>void saveAdjust(b.id)}>{busy?'Saving…':'Save changes'}</button>
-      <button type="button" className="outline-btn" disabled={busy} onClick={()=>{setEditingId(null);setEditPreview('');}}>Cancel</button>
+      <button type="button" className="build-btn" disabled={!!busy||!editDraft.headline.trim()} onClick={()=>void saveAdjust(b.id)}>{busy==='save'?'Saving…':'Save changes'}</button>
+      <button type="button" className="outline-btn" disabled={!!busy} onClick={()=>{setEditingId(null);setEditPreview('');}}>Cancel</button>
      </div>
     </div>:<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
      <button type="button" className="build-btn" onClick={()=>{setEditingId(b.id);setEditDraft(draftOf(b));setEditPreview('');}}>Adjust appearance</button>
