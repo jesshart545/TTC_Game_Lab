@@ -7,6 +7,7 @@ import { createProject, saveProjectToServer, type ProjectKind, type RadioBranch,
 import { GAME_TEMPLATES, getGameTemplate } from "../../../lib/game-templates";
 import { GAME_NIGHT_TEMPLATES, applyGameNightTemplate, getGameNightTemplate } from "../../../lib/game-night-templates";
 import { PROJECT_KINDS, SETUP_PIECES, applySetupPieces, defaultSetupPieces, isKindGatedFor, projectKindInfo, setupPiecesForKind } from "../../../lib/project-kinds";
+import { canUseCityCrimeScene } from "../../../lib/city-crime-scene-access";
 import "./new-project.css";
 
 type ScratchStart = { kind: ProjectKind; pieces: string[]; theme?: string; branch?: RadioBranch; talkBranch?: TalkBranch };
@@ -31,7 +32,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
   // building a talk show or a classroom?" — the first step of talk's
   // create flow (Jessica, 2026-11-24).
   const [talkBranch, setTalkBranch] = useState<TalkBranch | null>(null);
-  const [screen, setScreen] = useState<"kinds" | "talk-choice" | "scratch" | "templates" | "tpl-detail" | "gn-templates" | "gn-detail">("kinds");
+  const [screen, setScreen] = useState<"kinds" | "talk-choice" | "radio-choice" | "scratch" | "templates" | "tpl-detail" | "gn-templates" | "gn-detail">("kinds");
   const [tplDetail, setTplDetail] = useState("");
   const [gnDetail, setGnDetail] = useState("");
   const [popup, setPopup] = useState(false);
@@ -64,8 +65,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
           const res = await fetch("/api/me", { cache: "no-store" });
           const me = await res.json();
           const email = String(me?.email || "").toLowerCase();
-          const allowed = ["biscoe1972@gmail.com", "ladylovelace0627@gmail.com"];
-          return allowed.includes(email);
+          return canUseCityCrimeScene(email);
         } catch {
           return false;
         }
@@ -91,9 +91,19 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
         project.templateId = template.id;
         // Every template in the gallery is a gameshow; City Crime Scene too.
         project.kind = "gameshow";
+        // A template starts exactly like scratch (Jessica, 2026-12-12):
+        // Jewel's understanding base is the synopsis at the top of the
+        // template's detail view AND the creator's idea together — she
+        // gives the rundown from both and waits for their yes or their
+        // correction before building anything. From that point on it is
+        // exactly like build-from-scratch; the only difference is the
+        // template they picked. The game is NOT ready yet — nothing is
+        // built from the idea until they confirm the rundown.
         project.messages = [{
           role: "assistant",
-          text: `Your "${template.name}" game is ready! ${template.tagline} Use "Edit with AI" below to customize anything — the questions, prizes, look, rules — or dive into the workshop and tweak it yourself.`,
+          text: creatorTheme
+            ? `Here's what I understand from your idea — you picked the "${template.name}" template: ${template.description} And you want it to be ${creatorTheme}. Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`
+            : `Here's what I understand — you picked the "${template.name}" template: ${template.description} Tell me what you envision for it — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`,
         }];
       } else if (gnTemplate) {
         // Game Night template: the project starts as a multiplayer game
@@ -116,7 +126,9 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
         }];
         if (start) {
           // Scratch start from the kind flow: stamp the kind and add the
-          // pieces the user tapped, using the Workshop's own creators.
+          // pieces the start carries — the popup's defaults for a
+          // scratch gameshow or game night; none for radio or talk,
+          // which have no pieces step.
           project.kind = start.kind;
           // A gameshow or talk show starts with the ask (Jessica,
           // 2026-11-03/04): the title and the theme/vibe/subject the
@@ -174,6 +186,19 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                   : "Tell me about your show — build your playlist, set up a sound board, make a theme song, a background or a video cutscene, or bring your own music in with uploads. Your show is ready to shape.",
             }];
           }
+          // A gameshow starts with a rundown, not a build (Jessica,
+          // 2026-12-12): before Jewel builds anything she repeats back
+          // what she understands from the creator's idea, in plain
+          // words, and waits for their yes or their correction. Only
+          // on their yes does she start — with the background.
+          if (start.kind === "gameshow") {
+            project.messages = [{
+              role: "assistant",
+              text: start.theme
+                ? `Here's what I understand from your idea — "${start.theme}". Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`
+                : "Tell me what you envision for your show — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.",
+            }];
+          }
           project = applySetupPieces(project, start.pieces);
         }
       }
@@ -213,12 +238,17 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
     // branch is what brings up that branch's start screen. The name
     // suggestion waits for the pick (pickTalkBranch): a talk show is
     // suggested "My Talk Show"; a classroom is not a talk show.
+    // Radio works the same way (Jessica, 2026-12-12): its format
+    // question is its own pictured first step, separate from the
+    // title screen.
     if (next === "talk") {
       setScreen("talk-choice");
       return;
     }
-    const info = projectKindInfo(next);
-    if (info && !name.trim()) setName(info.nameSuggestion);
+    if (next === "radio") {
+      setScreen("radio-choice");
+      return;
+    }
     setScreen("scratch");
   }
 
@@ -227,15 +257,19 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
   // fields are the branch's own (Jessica, 2026-11-24).
   function pickTalkBranch(branch: TalkBranch) {
     setTalkBranch(branch);
-    const info = projectKindInfo("talk");
-    if (branch === "talk-show" && info && !name.trim()) setName(info.nameSuggestion);
-    if (branch === "classroom" && info && name.trim() === info.nameSuggestion) setName("");
     setScreen("scratch");
   }
 
   function closePopup() {
     setPopup(false);
     setKind(null);
+  }
+
+  // Radio's standalone choice step: picking a branch sets it and
+  // advances to the title screen (Jessica, 2026-12-12).
+  function pickRadioBranch(branch: RadioBranch) {
+    setRadioBranch(branch);
+    setScreen("scratch");
   }
 
   function startScratch() {
@@ -359,17 +393,40 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
               <div className="np-kick">Talk show or classroom project</div>
               <h3 className="display np-choicehead">Are we building a talk show or a classroom?</h3>
               <button type="button" className="np-opt" onClick={() => pickTalkBranch("talk-show")}>
-                <div className="np-ic">🎙️</div>
+                <img src="/redesign/talk-backdrop-example.webp" alt="A pictured talk-show stage" style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 12 }} />
                 <div>
                   <div className="np-t">Talk show</div>
                   <div className="np-d">Your show, your topic — you host the conversation live.</div>
                 </div>
               </button>
               <button type="button" className="np-opt" onClick={() => pickTalkBranch("classroom")}>
-                <div className="np-ic">🎓</div>
+                <img src="/redesign/classroom-backdrop-example.webp" alt="A pictured classroom" style={{ width: "100%", height: 110, objectFit: "cover", borderRadius: 12 }} />
                 <div>
                   <div className="np-t">Classroom</div>
                   <div className="np-d">Your class, your subject — you teach it live, lesson by lesson.</div>
+                </div>
+              </button>
+            </div>
+          )}
+
+          {screen === "radio-choice" && kind === "radio" && (
+            <div>
+              <button type="button" className="np-back" onClick={() => { setScreen("kinds"); setKind(null); setRadioBranch(null); setTalkBranch(null); }}>← Back to kinds</button>
+              <div className="np-kick">Radio, DJ, or karaoke project</div>
+              <h3 className="display np-choicehead">Is this a radio/DJ live stream, or a karaoke live?</h3>
+              <img src="/redesign/kind-radio.webp" alt="A live radio broadcast" style={{ width: "100%", height: 150, objectFit: "cover", borderRadius: 16, marginBottom: 12 }} />
+              <button type="button" className="np-opt" onClick={() => pickRadioBranch("radio-dj")}>
+                <div className="np-ic">🎧</div>
+                <div>
+                  <div className="np-t">Radio / DJ live stream</div>
+                  <div className="np-d">You run the music live — a DJ set or a music show of your own.</div>
+                </div>
+              </button>
+              <button type="button" className="np-opt" onClick={() => pickRadioBranch("karaoke")}>
+                <div className="np-ic">🎤</div>
+                <div>
+                  <div className="np-t">Karaoke live</div>
+                  <div className="np-d">Your singers take the mic, one at a time.</div>
                 </div>
               </button>
             </div>
@@ -384,9 +441,11 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
               </div>
               {kind === "talk" ? (
                 <>
-                  <div className="np-ask">First things first — {talkBranch === "classroom" ? <><b>the title of your class</b>, and <b>its subject content</b></> : <><b>the title of your talk show</b>, and <b>its topic</b></>}</div>
-                  <input className="np-nameinput" aria-label={talkBranch === "classroom" ? "Class title" : "Show title"} maxLength={100} value={name} onChange={event => setName(event.target.value)} />
-                  <input className="np-nameinput" aria-label={talkBranch === "classroom" ? "Subject content" : "Topic"} maxLength={200} placeholder={talkBranch === "classroom" ? "Its subject content — e.g. beginner Spanish, week by week" : "Its topic — e.g. cozy faith-and-life chat"} value={theme} onChange={event => setTheme(event.target.value)} />
+                  <div className="np-ask">First things first — {talkBranch === "classroom" ? <><b>the title of your class</b>, and <b>what you envision for your class</b></> : <><b>the title of your talk show</b>, and <b>what you envision for your talk show</b></>}</div>
+                  <div className="np-fieldlabel">{talkBranch === "classroom" ? "Class title" : "Show title"}</div>
+                  <input className="np-nameinput" aria-label={talkBranch === "classroom" ? "Class title" : "Show title"} maxLength={100} placeholder={talkBranch === "classroom" ? "Type your class's title here" : "Type your show's title here"} value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-fieldlabel">{talkBranch === "classroom" ? "Tell Jewel what you envision for your class" : "Tell Jewel what you envision for your talk show"}</div>
+                  <input className="np-nameinput" aria-label={talkBranch === "classroom" ? "Tell Jewel what you envision for your class" : "Tell Jewel what you envision for your talk show"} maxLength={200} placeholder={talkBranch === "classroom" ? "Tell Jewel what you envision for your class" : "Tell Jewel what you envision for your talk show"} value={theme} onChange={event => setTheme(event.target.value)} />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 18 }}>
                     <div>
                       <div className="np-d" style={{ marginBottom: 6 }}>Flat — a still, artistic backdrop</div>
@@ -403,47 +462,42 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                       </div>
                     </div>
                   </div>
-                  <div className="np-ask" style={{ marginTop: "18px" }}>Okay, now let’s talk to Jewel and get started on your ideas — let’s start with the background.</div>
                 </>
               ) : kind === "gameshow" ? (
                 <>
-                  <div className="np-ask">First things first — two things only you can give: <b>the title of your show</b>, and <b>its theme, vibe, or subject</b>. Then tap the pieces your show needs.</div>
-                  <input className="np-nameinput" aria-label="Show title" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
-                  <input className="np-nameinput" aria-label="Theme, vibe, or subject" maxLength={200} placeholder="Its theme, vibe, or subject — e.g. neon 90s music trivia" value={theme} onChange={event => setTheme(event.target.value)} />
+                  <div className="np-ask">First things first — <b>the title of your show</b>, and <b>what you envision for your show</b>. Then tap the pieces your show needs.</div>
+                  <div className="np-fieldlabel">Show title</div>
+                  <input className="np-nameinput" aria-label="Show title" maxLength={100} placeholder="Type your show's title here" value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-fieldlabel">Tell Jewel what you envision for your show</div>
+                  <input className="np-nameinput" aria-label="Tell Jewel what you envision for your show" maxLength={200} placeholder="Tell Jewel what you envision for your show" value={theme} onChange={event => setTheme(event.target.value)} />
                 </>
               ) : kind === "multiplayer" ? (
                 <>
-                  <div className="np-ask">First things first — two things only you can give: <b>the title of your game</b>, and <b>its theme, vibe, or subject</b>. Then tap the pieces your game needs.</div>
-                  <input className="np-nameinput" aria-label="Game title" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
-                  <input className="np-nameinput" aria-label="Theme, vibe, or subject" maxLength={200} placeholder="Its theme, vibe, or subject — e.g. spooky Halloween sleepover" value={theme} onChange={event => setTheme(event.target.value)} />
+                  <div className="np-ask">First things first — <b>the title of your game</b>, and <b>what you envision for your game night</b>. Then tap the pieces your game night needs.</div>
+                  <div className="np-fieldlabel">Game title</div>
+                  <input className="np-nameinput" aria-label="Game title" maxLength={100} placeholder="Type your game's title here" value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-fieldlabel">Tell Jewel what you envision for your game night</div>
+                  <input className="np-nameinput" aria-label="Tell Jewel what you envision for your game night" maxLength={200} placeholder="Tell Jewel what you envision for your game night" value={theme} onChange={event => setTheme(event.target.value)} />
                 </>
               ) : kind === "radio" ? (
                 <>
-                  <div className="np-ask">First things first — <b>is this a radio/DJ live stream, or a karaoke live?</b></div>
-                  <button type="button" className={`np-opt${radioBranch === "radio-dj" ? " on" : ""}`} aria-pressed={radioBranch === "radio-dj"} onClick={() => setRadioBranch("radio-dj")}>
-                    <div className="np-ic">🎧</div>
-                    <div>
-                      <div className="np-t">Radio / DJ live stream</div>
-                      <div className="np-d">You run the music live — a DJ set or a music show of your own.</div>
-                    </div>
-                  </button>
-                  <button type="button" className={`np-opt${radioBranch === "karaoke" ? " on" : ""}`} aria-pressed={radioBranch === "karaoke"} onClick={() => setRadioBranch("karaoke")}>
-                    <div className="np-ic">🎤</div>
-                    <div>
-                      <div className="np-t">Karaoke live</div>
-                      <div className="np-d">Your singers take the mic, one at a time.</div>
-                    </div>
-                  </button>
-                  <div className="np-ask" style={{ marginTop: "22px" }}>And <b>the title of your show</b>{radioBranch === "radio-dj" ? <> — plus <b>what kind of music show is it?</b></> : null}</div>
-                  <input className="np-nameinput" aria-label="Show title" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-ask"><b>The title of your show</b>{radioBranch === "radio-dj" ? <> — plus <b>what you envision for your show</b></> : null}</div>
+                  <div className="np-fieldlabel">Show title</div>
+                  <input className="np-nameinput" aria-label="Show title" maxLength={100} placeholder="Type your show's title here" value={name} onChange={event => setName(event.target.value)} />
                   {radioBranch === "radio-dj" && (
-                    <input className="np-nameinput" aria-label="What kind of music show" maxLength={200} placeholder="What kind of music show — e.g. old-school R&B slow jams" value={theme} onChange={event => setTheme(event.target.value)} />
+                    <>
+                      <div className="np-fieldlabel">Tell Jewel what you envision for your show</div>
+                      <input className="np-nameinput" aria-label="Tell Jewel what you envision for your show" maxLength={200} placeholder="Tell Jewel what you envision for your show" value={theme} onChange={event => setTheme(event.target.value)} />
+                    </>
                   )}
                 </>
               ) : (
                 <>
-                  <div className="np-ask">Two things on this screen: <b>name it</b>, and <b>tap the pieces your show needs</b>.</div>
-                  <input className="np-nameinput" aria-label="Show name" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-ask">Two things on this screen: <b>the title of your show</b>, and <b>what you envision for your show</b>.</div>
+                  <div className="np-fieldlabel">Show name</div>
+                  <input className="np-nameinput" aria-label="Show name" maxLength={100} placeholder="Type your show's title here" value={name} onChange={event => setName(event.target.value)} />
+                  <div className="np-fieldlabel">Tell Jewel what you envision for your show</div>
+                  <input className="np-nameinput" aria-label="Tell Jewel what you envision for your show" maxLength={200} placeholder="Tell Jewel what you envision for your show" value={theme} onChange={event => setTheme(event.target.value)} />
                 </>
               )}
               {kind !== "radio" && kind !== "talk" && (
@@ -471,10 +525,16 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                 })}
               </div>
               )}
+              <div className="np-ask" style={{ marginTop: "18px" }}>Okay, now let’s start building your idea with Jewel.</div>
               <div className="np-nextrow">
                 <button type="button" className="np-nextbtn" disabled={(kind === "radio" && !radioBranch) || (kind === "talk" && !talkBranch)} onClick={startScratch}>Next — make it look like yours →</button>
-                <span className="np-hint">{kind === "radio" || kind === "talk" ? "Then Jewel takes it from there and helps you build the show." : "You can add or remove pieces any time. Nothing is final here."}</span>
+                <span className="np-hint">{kind === "talk" && talkBranch === "classroom" ? "Then Jewel takes it from there and helps you build your class." : kind === "radio" || kind === "talk" ? "Then Jewel takes it from there and helps you build the show." : "You can add or remove pieces any time. Nothing is final here."}</span>
               </div>
+              {(kind === "gameshow" || kind === "multiplayer") && (
+                <div style={{ marginTop: 14 }}>
+                  <button type="button" className="np-back" onClick={() => setScreen(kind === "multiplayer" ? "gn-templates" : "templates")}>Or start from a template →</button>
+                </div>
+              )}
             </div>
           )}
 
@@ -496,7 +556,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                     onClick={() => { setTplDetail(template.id); setScreen("tpl-detail"); }}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setTplDetail(template.id); setScreen("tpl-detail"); } }}
                   >
-                    <img src="/redesign/kind-gameshow.webp" alt="" />
+                    <img src={template.image} alt="" />
                     <div className="np-shade" />
                     <div className="np-txt">
                       <div className="np-kick">{template.category}</div>
@@ -504,6 +564,22 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                     </div>
                   </div>
                 ))}
+                {ccssEntitled && (
+                  <div
+                    className="np-tplcard"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => { setTplDetail("city-crime-scene"); setScreen("tpl-detail"); }}
+                    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setTplDetail("city-crime-scene"); setScreen("tpl-detail"); } }}
+                  >
+                    <img src="/redesign/template-city-crime-scene.webp" alt="" />
+                    <div className="np-shade" />
+                    <div className="np-txt">
+                      <div className="np-kick">Improv whodunnit</div>
+                      <div className="np-t display">City Crime Scene</div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -514,7 +590,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
             return (
               <div>
                 <div className="np-tplcard" style={{ cursor: "default" }}>
-                  <img src="/redesign/kind-gameshow.webp" alt="" />
+                  <img src={template.image} alt="" />
                   <div className="np-shade" />
                   <div className="np-txt">
                     <div style={{ fontSize: "2rem" }} aria-hidden="true">{template.icon}</div>
@@ -522,9 +598,11 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                   </div>
                 </div>
                 <p className="np-ask" style={{ marginTop: "18px" }}>{template.description}</p>
-                <div className="np-ask" style={{ marginTop: "18px" }}>First things first — two things only you can give: <b>the title of your show</b>, and <b>its theme, vibe, or subject</b>.</div>
-                <input className="np-nameinput" aria-label="Show title" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
-                <input className="np-nameinput" aria-label="Theme, vibe, or subject" maxLength={200} placeholder="Its theme, vibe, or subject — e.g. neon 90s music trivia" value={theme} onChange={event => setTheme(event.target.value)} />
+                <div className="np-ask" style={{ marginTop: "18px" }}>First things first — two things only you can give: <b>the title of your show</b>, and <b>what you envision for your show</b>.</div>
+                <div className="np-fieldlabel">Show title</div>
+                <input className="np-nameinput" aria-label="Show title" maxLength={100} placeholder="Type your show's title here" value={name} onChange={event => setName(event.target.value)} />
+                <div className="np-fieldlabel">Tell Jewel what you envision for your show</div>
+                <input className="np-nameinput" aria-label="Tell Jewel what you envision for your show" maxLength={200} placeholder="Tell Jewel what you envision for your show" value={theme} onChange={event => setTheme(event.target.value)} />
                 <div className="np-nextrow">
                   <button type="button" className="np-nextbtn" onClick={() => chooseTemplate(template.id)}>Continue with this template →</button>
                   <button type="button" className="np-back" onClick={() => setScreen("templates")}>← Go back</button>
@@ -575,9 +653,11 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                   </div>
                 </div>
                 <p className="np-ask" style={{ marginTop: "18px" }}>{template.description}</p>
-                <div className="np-ask" style={{ marginTop: "18px" }}>First things first — two things only you can give: <b>the title of your game</b>, and <b>its theme, vibe, or subject</b>.</div>
-                <input className="np-nameinput" aria-label="Game title" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
-                <input className="np-nameinput" aria-label="Theme, vibe, or subject" maxLength={200} placeholder="Its theme, vibe, or subject — e.g. spooky Halloween sleepover" value={theme} onChange={event => setTheme(event.target.value)} />
+                <div className="np-ask" style={{ marginTop: "18px" }}>First things first — two things only you can give: <b>the title of your game</b>, and <b>what you envision for your game night</b>.</div>
+                <div className="np-fieldlabel">Game title</div>
+                <input className="np-nameinput" aria-label="Game title" maxLength={100} placeholder="Type your game's title here" value={name} onChange={event => setName(event.target.value)} />
+                <div className="np-fieldlabel">Tell Jewel what you envision for your game night</div>
+                <input className="np-nameinput" aria-label="Tell Jewel what you envision for your game night" maxLength={200} placeholder="Tell Jewel what you envision for your game night" value={theme} onChange={event => setTheme(event.target.value)} />
                 <div className="np-nextrow">
                   <button type="button" className="np-nextbtn" onClick={() => chooseTemplate(template.id)}>Continue with this template →</button>
                   <button type="button" className="np-back" onClick={() => setScreen("gn-templates")}>← Go back</button>
@@ -594,7 +674,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
               <div className="np-kick">{kind === "multiplayer" ? "Game Night project" : "Gameshow project"}</div>
               <h3 className="display">How do you want to start?</h3>
               <div className="np-sub">Two ways in — pick one and you&apos;re building.</div>
-              <button type="button" className="np-opt" onClick={() => { setPopup(false); if (kind) { setPieces(defaultSetupPieces(kind)); const info = projectKindInfo(kind); if (info && !name.trim()) setName(info.nameSuggestion); } setScreen("scratch"); }}>
+              <button type="button" className="np-opt" onClick={() => { setPopup(false); if (kind) { setPieces(defaultSetupPieces(kind)); } setScreen("scratch"); }}>
                 <div className="np-ic">✨</div>
                 <div>
                   <div className="np-t">Build from Scratch</div>

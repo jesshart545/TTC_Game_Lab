@@ -129,17 +129,20 @@ console.log('PASS: no dollar signs in any game-night template.');
 
 // ---------------------------------------------------------------------------
 // 5. Create-flow wiring (source pins, the admin-multiplayer-create
-//    pattern): the multiplayer start offers Build from Scratch AND the
-//    template shelf; shelf cards render picture + name ONLY; the open
-//    view carries the short description with Continue / Go back.
+//    pattern): the multiplayer start goes through the "How do you want
+//    to start?" popup — scratch or template (Jessica, 2026-12-12) —
+//    and the scratch screen also links out to the template shelf;
+//    shelf cards render picture + name ONLY; the open view carries
+//    the short description with Continue / Go back.
 // ---------------------------------------------------------------------------
 const flow = fs.readFileSync(path.join(__dirname, '..', 'app/project/new/flow.tsx'), 'utf8');
 assert(flow.includes('GAME_NIGHT_TEMPLATES'), 'create flow renders the game-night shelf data');
 assert(flow.includes('getGameNightTemplate'), 'create flow can start a project from a game-night template');
 assert(flow.includes('applyGameNightTemplate'), 'create flow applies game-night templates through the shared helper');
-assert(flow.includes('Build from Scratch'), 'the start popup still offers Build from Scratch');
+assert(flow.includes('Build from Scratch'), 'the start popup offers scratch first — Build from Scratch (Jessica, 2026-12-12)');
+assert(flow.includes('Or start from a template →'), 'the scratch screen also links out to the template shelf');
+assert(flow.includes("Type your game's title here"), 'the game-night title box shows placeholder text saying where the title goes');
 assert(flow.includes('kind === "multiplayer" ? "gn-templates" : "templates"'), 'the multiplayer start routes to the game-night shelf; gameshow keeps its own');
-assert(flow.includes('next === "gameshow" || next === "multiplayer"'), 'multiplayer gets the same two-ways-in popup as gameshow');
 
 const shelfBlock = flow.slice(flow.indexOf('screen === "gn-templates"'), flow.indexOf('screen === "gn-detail"'));
 assert(shelfBlock.includes('template.name'), 'shelf cards show the game name');
@@ -147,7 +150,7 @@ assert(shelfBlock.includes('template.image'), 'shelf cards show the game picture
 assert(!shelfBlock.includes('template.description'), 'shelf cards show picture + name ONLY — no description text on cards');
 assert(!shelfBlock.includes('template.tagline'), 'shelf cards carry no tagline text');
 
-const detailBlock = flow.slice(flow.indexOf('screen === "gn-detail"'), flow.indexOf('{popup &&'));
+const detailBlock = flow.slice(flow.indexOf('screen === "gn-detail"'));
 assert(detailBlock.includes('template.description'), 'the open view shows the short description');
 assert(detailBlock.includes('Continue with this template'), 'the open view prompts: continue with this template');
 assert(detailBlock.includes('Go back'), 'the open view prompts: or go back');
@@ -166,7 +169,7 @@ console.log('PASS: create flow offers scratch + the pictured shelf; cards are pi
 // ---------------------------------------------------------------------------
 assert(detailBlock.includes('the title of your game'), 'the open view asks for the title of the creator’s game');
 assert(detailBlock.includes('aria-label="Game title"'), 'the open view carries a game title input');
-assert(detailBlock.includes('aria-label="Theme, vibe, or subject"'), 'the open view carries a theme input, labeled as creation labels it');
+assert(detailBlock.includes('aria-label="Tell Jewel what you envision for your game night"'), 'the open view carries a theme input, labeled as creation labels it');
 assert(detailBlock.includes('value={name}') && detailBlock.includes('value={theme}'), 'the open view’s two inputs bind the same title/theme state the Gameshow ask uses');
 assert(flow.includes('applyGameNightTemplate(project, gnTemplate, name, theme)'), 'continue passes the creator’s title AND theme into the template helper');
 
@@ -190,16 +193,28 @@ assert.equal(creatorProject.gamePlan && creatorProject.gamePlan.theme, 'spooky H
 const greeting = creatorProject.messages[0].text;
 assert(greeting.includes('"Haunted Manor Night"'), 'Jewel’s greeting speaks to the creator’s title');
 assert(greeting.includes('spooky Halloween sleepover'), 'Jewel’s greeting speaks to the creator’s theme');
-assert(!greeting.includes(matchTemplate.description), 'the greeting does not recite the template’s shelf description as the idea');
+// A template starts exactly like scratch (Jessica, 2026-12-12, Guess
+// the Logo walkthrough): Jewel's understanding base is the synopsis at
+// the top AND the creator's idea together — the greeting gives the
+// rundown from both and waits for their yes or correction. The synopsis
+// is framed as the template they picked, never as the creator's idea,
+// and the stock draft description is never recited at all.
+assert(greeting.includes(matchTemplate.description), 'the greeting carries the template’s synopsis as half of Jewel’s understanding base');
+assert(greeting.includes('you picked the "Perfect Match" game night:'), 'the synopsis is framed as the template they picked, not as the creator’s own idea');
 assert(!greeting.includes(matchDraft.description), 'the greeting does not recite the template’s stock draft description as the idea');
+assert(greeting.includes("Tell me if that's right"), 'the greeting asks confirm-or-deny before building anything');
+assert(greeting.includes("Let's start with your background once you say yes"), 'the greeting leads to the background once they say yes');
+assert(!greeting.includes('is ready!'), 'the greeting never claims the game is ready');
 assert(!creatorProject.description.includes(matchDraft.description), 'the project idea is not the template’s stock description');
 same(creatorProject.gameTools, matchDraft.gameTools, 'the template’s game content is unchanged by the two inputs');
 assert.equal(creatorProject.kind, 'multiplayer', 'two-input project kind is still multiplayer');
 same(creatorProject.controls, [], 'two-input project still carries no dashboard controls');
 assert.equal(engine.pickGame(JSON.parse(JSON.stringify(creatorProject))).gameType, 'perfect-match', 'two-input project still resolves to its template’s game');
 
-// Blanks (and whitespace) fall back exactly as before this change: the
-// template’s name, the template’s descriptions, the same greeting.
+// Blanks (and whitespace) fall back exactly as before this change for
+// name and idea; the greeting is the rundown form, from the synopsis
+// alone when no idea was typed (Jessica, 2026-12-12 — a template starts
+// exactly like scratch).
 for (const template of GAME_NIGHT_TEMPLATES) {
   const draft = template.buildDraft();
   for (const args of [[], ['  ', '   ']]) {
@@ -208,7 +223,8 @@ for (const template of GAME_NIGHT_TEMPLATES) {
     assert.equal(blankProject.name, draft.name, `${template.id}: a blank title keeps the template’s name`);
     assert.equal(blankProject.description, draft.description, `${template.id}: a blank theme keeps the template’s description as the idea`);
     assert(!(blankProject.gamePlan && blankProject.gamePlan.theme), `${template.id}: a blank theme stamps no gamePlan.theme`);
-    assert(blankProject.messages[0].text.startsWith(`Your "${template.name}" game night is ready! ${template.description} `), `${template.id}: the blank-case greeting is the one the site has always given`);
+    assert(blankProject.messages[0].text.startsWith(`Here's what I understand — you picked the "${template.name}" game night: ${template.description} `), `${template.id}: the blank-case greeting is the rundown from the synopsis alone`);
+    assert(blankProject.messages[0].text.includes('Tell me what you envision for it'), `${template.id}: the blank-case greeting asks for their vision before building`);
   }
 }
 console.log('PASS: the two-input start — the template view and the scratch screen both ask title + theme; the creator’s words become the project’s name and idea; blanks fall back to the template’s own.');

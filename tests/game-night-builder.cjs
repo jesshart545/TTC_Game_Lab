@@ -73,12 +73,12 @@ assert(page.includes('const gameNightCreateView = project.kind === "multiplayer"
 assert(page.includes('const gameNightSetView = project.kind === "multiplayer" && workflowStep === 1;'), 'the page computes the Game Night Set the Stage view');
 assert(page.includes('{!gameNightViews && <>\n      {!lightCreateFrame && !stageReviewView && <div className="workshop-flow-heading">'), 'the old flow content (heading, entry guide nav, game-plan form, publish machinery) stands down in the Game Night views');
 assert(page.includes('{!gameNightViews && <div data-workshop-section='), 'the whole workspace grid (livestream preview, Build Space, assets panel) stands down in the Game Night views');
-assert(page.includes('{!gameNightViews && workflowStep !== 2 && !stageReviewView && <details className="workshop-help">'), 'the workshop guide stands down in the Game Night views');
+assert(!page.includes('workshop-help'), 'the six-article Guide is gone entirely — Jewel carries the guidance in conversation (Jessica, 2026-12-12)');
 assert(page.includes('const gameNightJewelPanel = cloneElement(jewelPanelElement, { stageReview: true, gameNight: true });'), 'Jewel\'s panel in the Game Night views is her shared panel cloned strip-free with game-night words');
 assert(page.includes('<GameNightStage') && page.includes('<GameNightSetStage'), 'both Game Night stages render from the page');
 assert(page.includes('jewelPanel={gameNightJewelPanel}'), 'the Game Night stages receive the cloned panel');
 assert(page.includes('{workflowStep===1 && !stageReviewView && <BuildSpace'), 'Build Space still stands for the kinds that keep it (kind-unset projects)');
-assert(page.includes('{workflowStep === 0 && project.kind !== "talk" && project.kind !== "radio" && <details key="game-plan"'), 'the game-plan form still stands for the kinds that keep it');
+assert(!page.includes('key="game-plan"'), 'the game-plan form is retired for every kind (Jessica, 2026-12-12)');
 console.log('PASS: page wiring — Game Night views carved out, old workshop stands down inside them only.');
 
 // ---------------------------------------------------------------------------

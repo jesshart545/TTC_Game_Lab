@@ -39,7 +39,7 @@ console.log('PASS: radio stage 0 routes to RadioStage under the light frame, one
 // game-plan form, and the stage component itself carries none of
 // the old pieces — no workflow nav, no progress strip, no
 // gameshow shelves, no pieces picker, no gameshow form words.
-assert(page.includes('{workflowStep === 0 && project.kind !== "talk" && project.kind !== "radio" && <details key="game-plan"'), 'the game-plan form never renders for radio');
+assert(!page.includes('key="game-plan"'), 'the game-plan form is retired — it renders for no kind (Jessica, 2026-12-12)');
 // The furniture checks read the component's rendered code (its doc
 // comment legitimately names the furniture it replaces).
 const stageCode = stage.slice(stage.indexOf('export default function RadioStage'));
@@ -86,7 +86,7 @@ assert(page.includes('{workflowStep===1 && stageReviewView && <StageReview'), 't
 assert(page.includes('{workflowStep===1 && !stageReviewView && <BuildSpace'), 'Build Space renders only outside the review view — radio stage 1 never sees it');
 assert(page.includes('{!stageReviewView && <WorkshopAssetsPanel'), 'the workshop shelf (upload door + library) renders only outside the review view — radio stage 1 has neither');
 assert(page.includes('stageReview={stageReviewView}'), 'Jewel\u2019s panel receives the review flag in the radio review view');
-assert(page.includes('workflowStep !== 2 && !stageReviewView && <details className="workshop-help">'), 'the guide details leave the radio review page too');
+assert(!page.includes('workshop-help'), 'the six-article Guide is gone entirely — Jewel carries the guidance in conversation (Jessica, 2026-12-12)');
 console.log('PASS: radio stage 1 is the review composition — no Build Space, no upload door, no library.');
 
 // 5. Jewel's radio addendum: present only for radio projects, in
@@ -99,7 +99,7 @@ assert(route.includes('project.radioBranch === "karaoke"'), 'the addendum reads 
 assert(route.includes('project.radioBranch === "radio-dj"'), 'the addendum reads the radio/DJ branch');
 assert(route.includes('const radio = radioAddendum(body.project);'), 'the handler computes the radio framing once');
 assert(route.includes('+ (body.project?.kind === "multiplayer" ? JEWEL_GAMENIGHT_ADDENDUM : "") + radio + stageReview +'), 'the main composition appends the radio framing');
-assert(route.includes('+ (body.project?.kind === "multiplayer" ? JEWEL_GAMENIGHT_ADDENDUM : "") + radio },'), 'the fallback composition appends the radio framing too');
+assert(route.includes('+ (body.project?.kind === "multiplayer" ? JEWEL_GAMENIGHT_ADDENDUM : "") + radio + stageReview },'), 'the fallback composition appends the radio framing too');
 const addendum = route.slice(route.indexOf('const JEWEL_RADIO_ADDENDUM'), route.indexOf('const JEWEL_TALKSHOW_ADDENDUM'));
 assert(addendum.includes('PLAYLISTS ARE THE CORE WORK'), 'the addendum names playlists as the core work');
 assert(addendum.includes('Every radio show is a music show'), 'the addendum holds the music-show rule');

@@ -19,13 +19,13 @@ const CATEGORY_ORDER: TemplateCategory[] = [
   "Puzzle & Adventure",
 ];
 
-export default function TemplateBrowser({ project, onChoose }: Props) {
+export default function TemplateBrowser({ project, onChoose, ccssEntitled }: Props) {
   const [query, setQuery] = useState("");
   const [bulkAction, setBulkAction] = useState<FolderBulkAction>({ open: false, sequence: 0 });
   const search = query.trim().toLowerCase();
   const matches = (name: string, tagline: string) =>
     !search || name.toLowerCase().includes(search) || tagline.toLowerCase().includes(search);
-  const visible = GAME_TEMPLATES.filter((t) => !t.restricted && matches(t.name, t.tagline));
+  const visible = GAME_TEMPLATES.filter((t) => (!t.restricted || ccssEntitled) && matches(t.name, t.tagline));
   const addedIds = new Set(
     project.gameTools.map((t) => (t.config as Record<string, unknown>)?.templateId).filter((v): v is string => typeof v === "string")
   );
@@ -68,7 +68,7 @@ export default function TemplateBrowser({ project, onChoose }: Props) {
                   const added = addedIds.has(template.id);
                   return (
                     <article key={template.id}>
-                      <img src="/redesign/kind-gameshow.webp" alt="" style={{ width: "100%", aspectRatio: "16 / 10", objectFit: "cover", borderRadius: 8, display: "block" }} />
+                      <img src={template.image} alt="" style={{ width: "100%", aspectRatio: "16 / 10", objectFit: "cover", borderRadius: 8, display: "block" }} />
                       <strong>{template.name}</strong>
                       <button type="button" onClick={() => onChoose(template.id)}>
                         {added ? "Add again" : "Add to my game"}

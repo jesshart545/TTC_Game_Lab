@@ -89,6 +89,36 @@ function scenesComplete(project: Project): boolean {
   return (project.compositions || []).length > 0;
 }
 
+function nameThemeComplete(project: Project): boolean {
+  // Radio and Game Night have no "way to win": their plan step is just a
+  // real name and a theme (kind purity, Jessica, 2026-12-12).
+  return realName(project) && Boolean((project.gamePlan?.theme || "").trim());
+}
+
+function radioMusicComplete(project: Project): boolean {
+  // A radio show's music taking shape: a filed audio asset (an uploaded
+  // song, or one Jewel generated) or a playlist pool holding songs.
+  return (project.assets || []).some(asset => Boolean(asset.storageKey || asset.url) && ((asset.type || "").toLowerCase().includes("audio") || asset.role === "audio"))
+    || (project.assetPools || []).length > 0;
+}
+
+function radioMusicToolsComplete(project: Project): boolean {
+  return (project.gameTools || []).some(tool => tool.enabled && (tool.type === "sound-board" || tool.type === "dj-deck"));
+}
+
+function multiplayerGamesComplete(project: Project): boolean {
+  // A game night's games built: any enabled game tool — a card list, a
+  // trivia board or list, a question-card system, whatever this night plays.
+  return (project.gameTools || []).some(tool => tool.enabled);
+}
+
+function gameNightChecksComplete(project: Project): boolean {
+  // The Publish & Share final checks for a game night: a real title and a
+  // clean readiness read. No dashboard buttons exist to require — a game
+  // night has no host dashboard (kind purity, Jessica, 2026-12-12).
+  return realTitle(project) && buildReadiness(project).length === 0;
+}
+
 function backgroundComplete(project: Project): boolean {
   // Set the Stage's background step is about PLACEMENT: the backdrop
   // standing on the overlay. A filed backdrop on the shelf completes
@@ -208,7 +238,7 @@ function createStageSteps(project: Project): StepDef[] {
   const steps: StepDef[] = project.kind === "talk"
     ? [
       { id: "theme", label: "Show theme & subject", checkLine: "your show's theme & subject are set — I know what your show is all about. Step complete.", evaluate: talkThemeComplete },
-      { id: "background", label: "Decide on a background", checkLine: "your background is designed and saved — with your title sign lettered on it, just the way you chose. Step complete.", evaluate: talkBackgroundComplete },
+      { id: "background", label: "Decide on a background", checkLine: "your background is designed and saved. Step complete.", evaluate: talkBackgroundComplete },
       { id: "prompt", label: "Opening prompt", checkLine: "your opening prompt is on your background, in your font and your colors. Step complete.", evaluate: talkPromptComplete },
       { id: "research", label: "Research your talking point", checkLine: "we've researched your talking point together — the data points are shaping your show. Step complete.", evaluate: talkResearchComplete, skippable: true, skipLine: "you skipped research for now — it counts as complete, and you can come back to it anytime. Step complete." },
       { id: "quiz", label: "Quiz or follow-up questions", checkLine: "your questions are ready — a quiz, or follow-up cards your audience can play along with. Step complete.", evaluate: (project: Project) => talkQuizComplete(project) || talkFollowUpsComplete(project), skippable: true, skipLine: "you skipped questions for now — it counts as complete, and you can come back to it anytime. Step complete." },
@@ -223,6 +253,20 @@ function createStageSteps(project: Project): StepDef[] {
       { id: "board", label: "Make your game board", checkLine: "your game board is built and ready to play on. Step complete.", evaluate: boardComplete },
       { id: "tools", label: "Build your game tools", checkLine: "your game tools are built and in your toolbox. Step complete.", evaluate: gameToolsComplete },
       { id: "scenes", label: "Compose your scenes & effects", checkLine: "your scene is composed and saved as a package. Step complete.", evaluate: scenesComplete },
+      toolbox,
+    ]
+    : project.kind === "radio"
+    ? [
+      { id: "theme", label: "Show theme & music", checkLine: "your show has a name and a theme. Step complete.", evaluate: nameThemeComplete },
+      { id: "background", label: "Set your background", checkLine: "your show's background is designed and saved. Step complete.", evaluate: talkBackgroundComplete },
+      { id: "music", label: "Build your playlist", checkLine: "your songs are filed and your playlist is taking shape. Step complete.", evaluate: radioMusicComplete },
+      { id: "music-tools", label: "Build your sound board or DJ deck", checkLine: "your sound board or DJ deck is built and ready to play. Step complete.", evaluate: radioMusicToolsComplete },
+      toolbox,
+    ]
+    : project.kind === "multiplayer"
+    ? [
+      { id: "theme", label: "Game theme", checkLine: "your game night has a name and a theme. Step complete.", evaluate: nameThemeComplete },
+      { id: "games", label: "Build your games", checkLine: "your games are built and ready to play. Step complete.", evaluate: multiplayerGamesComplete },
       toolbox,
     ]
     : [
@@ -241,23 +285,33 @@ function createStageSteps(project: Project): StepDef[] {
   return steps;
 }
 
-const STAGE_STEPS: { id: WorkflowStageId; label: string; steps: (project: Project) => StepDef[] }[] = [
+const STAGE_STEPS: { id: WorkflowStageId; label: string; labelFor?: (project: Project) => string; steps: (project: Project) => StepDef[] }[] = [
   { id: "create", label: "Imagine and Create", steps: createStageSteps },
   {
     id: "stage", label: "Set the Stage", steps: () => [
       { id: "background", label: "Set your background", checkLine: "your opening scene is set — the backdrop is on the overlay.", evaluate: backgroundComplete },
-      { id: "placed", label: "Place your pieces", checkLine: "your pieces are placed on the stage, each one added by your own choice.", evaluate: placedComplete },
+      { id: "placed", label: "Place your pieces", checkLine: "your pieces are placed — on the overlay, or as buttons on your dashboard.", evaluate: placedComplete },
       { id: "buttons", label: "Decide what each button does", checkLine: "every tool in your game has its dashboard button, and every button has a decided job.", evaluate: buttonsComplete },
       { id: "rehearsed", label: "Rehearse your show", checkLine: "you rehearsed your show with the draft dashboard.", evaluate: (project: Project) => project.workflowProgress?.rehearsed === true },
       { id: "readiness", label: "Check you're ready to publish", checkLine: "no connection issues remain — you're ready to publish.", evaluate: readinessComplete },
     ],
   },
   {
-    id: "showtime", label: "Showtime!", steps: () => [
-      { id: "checks", label: "Run the final checks", checkLine: "your title is set, your buttons are ready, and every publish check passes.", evaluate: checksComplete },
-      { id: "published", label: "Publish your show", checkLine: "your show is published — the live version is saved.", evaluate: publishedComplete },
-      { id: "live", label: "Run your show live", checkLine: "your show is live — your overlay and private dashboard links are ready.", evaluate: publishedComplete },
-    ],
+    // A Game Night's third stage is not a showtime: it is Publish & Share
+    // (kind purity, Jessica, 2026-12-12) — no "go live", no overlay, no
+    // dashboard links. Every other kind keeps Showtime!.
+    id: "showtime", label: "Showtime!", labelFor: (project: Project) => project.kind === "multiplayer" ? "Publish & Share" : "Showtime!",
+    steps: (project: Project) => project.kind === "multiplayer"
+      ? [
+        { id: "checks", label: "Run the final checks", checkLine: "your title is set and every publish check passes.", evaluate: gameNightChecksComplete },
+        { id: "published", label: "Publish your game", checkLine: "your game is published — ready to share.", evaluate: publishedComplete },
+        { id: "shared", label: "Share the play link", checkLine: "your game is published and ready to share — the play link is one tap away.", evaluate: publishedComplete },
+      ]
+      : [
+        { id: "checks", label: "Run the final checks", checkLine: "your title is set, your buttons are ready, and every publish check passes.", evaluate: checksComplete },
+        { id: "published", label: "Publish your show", checkLine: "your show is published — the live version is saved.", evaluate: publishedComplete },
+        { id: "live", label: "Run your show live", checkLine: "your show is live — your overlay and private dashboard links are ready.", evaluate: publishedComplete },
+      ],
   },
 ];
 
@@ -267,7 +321,7 @@ export function evaluateWorkflow(project: Project): WorkflowEvaluation {
   const stages: WorkflowStageState[] = STAGE_STEPS.map((stage, index) => ({
     id: stage.id,
     index,
-    label: stage.label,
+    label: stage.labelFor ? stage.labelFor(project) : stage.label,
     steps: stage.steps(project).map(step => {
       const byFact = step.evaluate(project);
       // A skip counts as complete for the areas Jessica marked optional —

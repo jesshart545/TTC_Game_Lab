@@ -27,6 +27,8 @@ export type GameTemplate = {
   tagline: string;
   description: string;
   icon: string;
+  /** Distinct picture for this template — never the shared kind image. */
+  image: string;
   category: TemplateCategory | "Restricted";
   buildDraft: () => TemplateDraft;
   restricted?: boolean;
@@ -42,6 +44,7 @@ const cardSkin = (bg: string, accent: string) => ({
 // ---------------------------------------------------------------------------
 const triviaNight: GameTemplate = {
   id: "trivia-night",
+  image: "/redesign/template-trivia-night.webp",
   name: "Trivia Night",
   tagline: "Classic Q&A showdown with live team scoring",
   description:
@@ -140,6 +143,7 @@ const triviaNight: GameTemplate = {
 // ---------------------------------------------------------------------------
 const millionQuiz: GameTemplate = {
   id: "million-quiz",
+  image: "/redesign/template-million-quiz.webp",
   name: "Million Quiz",
   tagline: "Climb the money ladder to 1,000,000",
   description:
@@ -218,6 +222,7 @@ const millionQuiz: GameTemplate = {
 // ---------------------------------------------------------------------------
 const guessTheWord: GameTemplate = {
   id: "guess-the-word",
+  image: "/redesign/template-guess-the-word.webp",
   name: "Guess the Word",
   tagline: "Reveal letters until chat cracks the word",
   description:
@@ -284,6 +289,7 @@ const guessTheWord: GameTemplate = {
 // ---------------------------------------------------------------------------
 const wordAssociation: GameTemplate = {
   id: "word-association",
+  image: "/redesign/template-word-association.webp",
   name: "Word Association",
   tagline: "One prompt word, endless connections",
   description:
@@ -348,6 +354,7 @@ const wordAssociation: GameTemplate = {
 // ---------------------------------------------------------------------------
 const guessTheLogo: GameTemplate = {
   id: "guess-the-logo",
+  image: "/redesign/template-guess-the-logo.webp",
   name: "Guess the Logo",
   tagline: "Zoomed-in logos, big guesses",
   description:
@@ -445,6 +452,7 @@ const guessTheLogo: GameTemplate = {
 // ---------------------------------------------------------------------------
 const pictureReveal: GameTemplate = {
   id: "picture-reveal",
+  image: "/redesign/template-picture-reveal.webp",
   name: "Picture Reveal",
   tagline: "Tiles come off, the picture comes out",
   description:
@@ -509,142 +517,11 @@ const pictureReveal: GameTemplate = {
 };
 
 // ---------------------------------------------------------------------------
-// 7. Prize Draw Wheel — spinning prize wheel with winner tracking
-// ---------------------------------------------------------------------------
-const prizeDrawWheel: GameTemplate = {
-  id: "prize-draw-wheel",
-  name: "Prize Draw Wheel",
-  tagline: "Spin the wheel, crown a winner",
-  description:
-    "The giveaway machine. An 8-prize wheel, a draw-entries list, and a prize tracker that records who won what. Add your viewers as entries and spin live.",
-  icon: "🎡",
-  category: "Chance & Giveaways",
-  buildDraft: () => ({
-    name: "Prize Draw Wheel",
-    description: "Spinning prize wheel with 8 sample prizes, draw entries, and winner tracking.",
-    overlay: { title: "PRIZE DRAW", subtitle: "GOOD LUCK — SPIN TO WIN", showChat: true, showAlerts: true, showCharacter: false },
-    gameTools: [
-      {
-        id: "pd-wheel", type: "wheel", name: "Prize Wheel", enabled: true, inToolbox: true, inOverlayBuild: true,
-        config: { placement: {x:25,y:15,width:50,height:65},
-          title: "Prize Wheel",
-          segments: [
-            "25 Gift Card",
-            "Free Subscription",
-            "Mystery Box",
-            "Channel Shoutout",
-            "Bonus Entry",
-            "Merch Pack",
-            "Game Key",
-            "JACKPOT",
-          ],
-        },
-      },
-      {
-        id: "pd-entries", type: "card-list", name: "Draw Entries", enabled: true, inToolbox: true, inOverlayBuild: false,
-        config: {
-          cards: ["LuckyViewer42", "ChatChamp", "NightOwl", "PixelFan", "StreamSniper", "ModSquad"].map((name, i) => ({
-            id: `pd-entry-${i + 1}`,
-            text: name,
-            design: {},
-          })),
-        },
-      },
-    ],
-    controls: [
-      { id: "pd-spin", label: "Spin the Wheel", action: "tool.pd-wheel", detail: "Spin the prize wheel live", toolIds: ["pd-wheel"] },
-      { id: "pd-hide", label: "Hide Wheel", action: "tool.pd-wheel", detail: "Remove the wheel from the overlay", toolIds: ["pd-wheel"] },
-    ],
-  }),
-};
-// ---------------------------------------------------------------------------
-// 8. Playlist Bingo — music bingo with live song draws
-// ---------------------------------------------------------------------------
-const playlistBingo: GameTemplate = {
-  id: "playlist-bingo",
-  name: "Playlist Bingo",
-  tagline: "Music bingo — mark your card",
-  description:
-    "Music bingo for the stream. A 24-song pool, a random song draw with no repeats, and a called-songs card so chat can track along. Play the clips, call the songs, first bingo wins.",
-  icon: "🎵",
-  category: "Chance & Giveaways",
-  buildDraft: () => {
-    const songs = [
-      "Bohemian Rhapsody — Queen",
-      "Billie Jean — Michael Jackson",
-      "Shape of You — Ed Sheeran",
-      "Rolling in the Deep — Adele",
-      "Uptown Funk — Mark Ronson ft. Bruno Mars",
-      "Smells Like Teen Spirit — Nirvana",
-      "Hey Ya! — Outkast",
-      "Dancing Queen — ABBA",
-      "Sweet Child O' Mine — Guns N' Roses",
-      "Blinding Lights — The Weeknd",
-      "Hotel California — Eagles",
-      "Respect — Aretha Franklin",
-      "Imagine — John Lennon",
-      "Lose Yourself — Eminem",
-      "Wonderwall — Oasis",
-      "Halo — Beyoncé",
-      "Viva la Vida — Coldplay",
-      "Bad Guy — Billie Eilish",
-      "Take On Me — a-ha",
-      "Superstition — Stevie Wonder",
-      "All Star — Smash Mouth",
-      "Watermelon Sugar — Harry Styles",
-      "Don't Stop Believin' — Journey",
-      "Levitating — Dua Lipa",
-    ];
-    return {
-      name: "Playlist Bingo",
-      description: "Music bingo with a 24-song pool, random no-repeat draws, and called-song tracking.",
-      overlay: { title: "PLAYLIST BINGO", subtitle: "HEAR IT · MARK IT · SHOUT BINGO", showChat: true, showAlerts: true, showCharacter: false },
-      gameTools: [
-        {
-          id: "pb-songs", type: "card-list", name: "Song Pool", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: {
-            cards: songs.map((song, i) => ({ id: `pb-song-${i + 1}`, text: song, design: {} })),
-          },
-        },
-        {
-          id: "pb-picker", type: "random-picker", name: "Song Draw", enabled: true, inToolbox: true, inOverlayBuild: true,
-          config: { source: "cards", listId: "pb-songs", placement: { x: 15, y: 20, width: 70, height: 60 } },
-        },
-        {
-          id: "pb-called", type: "blank-card", name: "Called Songs", enabled: true, inToolbox: true, inOverlayBuild: true,
-          config: { placement: {x:20,y:20,width:60,height:55},
-            sampleText: "Called so far: —",
-            hint: "Type the called songs in the card panel (e.g. “Called: Billie Jean, Halo, …”) then press Show Called Songs.",
-          },
-        },
-        {
-          id: "pb-scores", type: "scoreboard", name: "Bingo Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
-          config: { placement: {x:72,y:12,width:24,height:55},
-            entries: [
-              { id: "player-1", name: "Player 1", score: 0 },
-              { id: "player-2", name: "Player 2", score: 0 },
-              { id: "player-3", name: "Player 3", score: 0 },
-              { id: "player-4", name: "Player 4", score: 0 },
-            ],
-          },
-        },
-      ],
-      controls: [
-        { id: "pb-draw", label: "Draw a Song", action: "cards.toggle.pb-picker", detail: "Draw a random unused song — no repeats this game", toolIds: ["pb-picker"] },
-        { id: "pb-called", label: "Show Called Songs", action: "cards.blank.pb-called", detail: "Display the called-songs list — type it in the card panel first", toolIds: ["pb-called"] },
-        { id: "pb-hide", label: "Hide Called Songs", action: "cards.clear.pb-called", detail: "Hide the called-songs card", toolIds: ["pb-called"] },
-        { id: "pb-scores", label: "Show Scores", action: "cards.toggle.pb-scores", detail: "Show or hide the scoreboard", toolIds: ["pb-scores"] },
-        { id: "pb-new", label: "New Bingo Game", action: "cards.new-game.pb-picker", detail: "Reset the draw history for a fresh game", toolIds: ["pb-picker"] },
-      ],
-    };
-  },
-};
-
-// ---------------------------------------------------------------------------
 // 9. Escape Room — puzzle-room framework with clues, locks, and a timer
 // ---------------------------------------------------------------------------
 const escapeRoom: GameTemplate = {
   id: "escape-room",
+  image: "/redesign/template-escape-room.webp",
   name: "Create Your Own Escape Room",
   tagline: "Clues, locks, and a ticking clock",
   description:
@@ -742,6 +619,7 @@ const escapeRoom: GameTemplate = {
 // ---------------------------------------------------------------------------
 const cityCrimeScene: GameTemplate = {
   id: "city-crime-scene",
+  image: "/redesign/template-city-crime-scene.webp",
   name: "City Crime Scene",
   tagline: "Improv whodunnit mystery game — Law & Order style",
   description:
@@ -881,37 +759,21 @@ export function instantiateTemplateTools(
   const idMap = new Map<string, string>();
   for (const tool of draft.gameTools) idMap.set(tool.id, crypto.randomUUID());
   const remapId = (id: string) => idMap.get(id) ?? id;
-  const remapAction = (action: string): string => {
-    if (action.startsWith("tool.")) return "tool." + remapId(action.slice(5));
-    if (action.startsWith("timer.")) return "timer." + remapId(action.slice(6));
-    if (action.startsWith("cards.")) {
-      const lastDot = action.lastIndexOf(".");
-      if (lastDot > 6) {
-        const toolId = action.slice(lastDot + 1);
-        const mapped = idMap.get(toolId);
-        if (mapped) return action.slice(0, lastDot + 1) + mapped;
-      }
-    }
-    return action;
-  };
   const gameTools: GameTool[] = draft.gameTools.map((tool) => {
     const config: Record<string, unknown> = { ...tool.config };
     for (const key of TEMPLATE_CONFIG_ID_KEYS) {
       if (typeof config[key] === "string") config[key] = remapId(config[key] as string);
     }
-    return { ...tool, id: idMap.get(tool.id)!, config: { ...config, templateId: template.id } };
+    // A picked template files its tools in the library only (Jessica,
+    // 2026-12-12): nothing it mints lands on the overlay or the
+    // dashboard until the creator puts it there from the Library.
+    return { ...tool, id: idMap.get(tool.id)!, inOverlayBuild: false, config: { ...config, templateId: template.id } };
   });
-  const controls: ProjectEvent[] = draft.controls.map((control) => ({
-    ...control,
-    id: crypto.randomUUID(),
-    toolIds: (control.toolIds || []).map(remapId),
-    action: remapAction(control.action),
-    chain: (control.chain || []).map((step) => ({
-      ...step,
-      id: crypto.randomUUID(),
-      refId: step.kind === "tool" ? remapId(step.refId) : step.refId,
-    })),
-  }));
+  // No pre-built dashboard controls either: the creator wires a tool
+  // in Set the Stage when they choose to, never as a side effect of
+  // picking a template. The question-card guard below still skips the
+  // template's card tool when the project already has one.
+  const controls: ProjectEvent[] = [];
   if (opts?.projectHasQuestionCardTool) return skipQuestionCardTools(gameTools, controls);
   return { gameTools, controls };
 }

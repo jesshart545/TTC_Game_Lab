@@ -13,6 +13,7 @@ import { safeYoutubePlacement } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
 import { stageFitWidth } from "../lib/build-controls";
+import { toolHasRealContent } from "../lib/tool-content";
 import { assetPlaced } from "../lib/asset-filing";
 import { mediaKind } from "../lib/board-design";
 import { normalizePlacement, movePlacement, resizePlacement, toolShapePlacement } from '../lib/overlay-placement';
@@ -198,6 +199,10 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   useEffect(() => { if (focusControl) setSelection({ kind: 'control', id: focusControl.id }); }, [focusControl]);
   const [resetConfirm, setResetConfirm] = useState(false);
   const [resetWipe, setResetWipe] = useState(true);
+  // Reset wording follows the kind (kind purity, Jessica, 2026-12-12):
+  // a talk show or radio show resets its "show" — never its "game" —
+  // and has no wheel categories to wipe. A gameshow keeps "game".
+  const resetIsShow = project.kind === "talk" || project.kind === "radio";
 
   // Measured stage fit, the same helper and contract Build Space uses:
   // the widest 16:9 frame that still fits inside the review canvas.
@@ -244,7 +249,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const hasToolPanels = (project.gameTools || []).some(t => t.enabled && (
     (t.inOverlayBuild && (infoTypes.includes(t.type) || t.type === "random-picker"))
     || t.type === "question-card" || t.type === "blank-card"
-    || (t.inToolbox && t.type === "wheel")
+    || (t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t))
   )) || Boolean(youtubeOpen && youtube);
 
   // The save paths are the existing ones (the same helpers the old
@@ -423,14 +428,14 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
           {onResetGame && (
             <div className="build-reset-row">
               {!resetConfirm ? (
-                <button type="button" onClick={() => setResetConfirm(true)}>Reset game</button>
+                <button type="button" onClick={() => setResetConfirm(true)}>{resetIsShow ? "Reset show" : "Reset game"}</button>
               ) : (
                 <div role="alert" className="build-reset-confirm">
-                  <p>Reset the whole game to its opening? Everything showing will clear, and every tool goes back to its starting state.</p>
-                  <label><input type="checkbox" checked={resetWipe} onChange={event => setResetWipe(event.target.checked)} /> Also put the wheel categories back to how the game was built</label>
+                  <p>{resetIsShow ? "Reset the whole show to its opening? Everything showing will clear, and every tool goes back to its starting state." : "Reset the whole game to its opening? Everything showing will clear, and every tool goes back to its starting state."}</p>
+                  {!resetIsShow && <label><input type="checkbox" checked={resetWipe} onChange={event => setResetWipe(event.target.checked)} /> Also put the wheel categories back to how the game was built</label>}
                   <div className="build-reset-actions">
-                    <button type="button" onClick={() => { setResetConfirm(false); onResetGame(resetWipe); }}>Yes, reset game</button>
-                    <button type="button" onClick={() => setResetConfirm(false)}>Keep playing</button>
+                    <button type="button" onClick={() => { setResetConfirm(false); onResetGame(resetWipe); }}>{resetIsShow ? "Yes, reset show" : "Yes, reset game"}</button>
+                    <button type="button" onClick={() => setResetConfirm(false)}>{resetIsShow ? "Keep going" : "Keep playing"}</button>
                   </div>
                 </div>
               )}
@@ -469,7 +474,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             </div>
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
             {dashboardExtras?.()}
-            {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel").map(t => (
+            {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t)).map(t => (
               <WheelHostPanel key={t.id} tool={t} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
             ))}
             {youtubeOpen && youtube && (

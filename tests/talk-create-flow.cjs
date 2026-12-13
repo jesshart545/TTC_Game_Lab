@@ -65,12 +65,16 @@ assert(choiceStep.includes('Your class, your subject — you teach it live, less
 assert(!choiceStep.includes('np-nameinput'), 'no title or topic fields stand on the choice step — nothing is asked until a choice is picked');
 assert(!choiceStep.includes('np-nextbtn'), 'no Next button stands on the choice step — picking a choice is the advance');
 assert(flow.includes('if (next === "talk")') && flow.includes('setScreen("talk-choice")'), 'choosing the talk kind opens the choice step, not the form');
+const talkChoiceStep = flow.slice(choiceAt, flow.indexOf('screen === "radio-choice"'));
+assert(talkChoiceStep.includes('/redesign/talk-backdrop-example.webp'), 'the talk show choice is pictured with its stage, not an emoji glyph');
+assert(talkChoiceStep.includes('/redesign/classroom-backdrop-example.webp'), 'the classroom choice is pictured with its classroom, not an emoji glyph');
+assert(!talkChoiceStep.includes('np-ic'), 'the choice step carries no emoji-glyph options');
 assert(flow.includes('function pickTalkBranch(branch: TalkBranch)'), 'picking a choice goes through the branch picker');
 assert(flow.includes('setTalkBranch(branch);'), 'the picker sets the picked branch');
 const pickerAt = flow.indexOf('function pickTalkBranch(branch: TalkBranch)');
 const picker = flow.slice(pickerAt, pickerAt + 500);
 assert(picker.includes('setScreen("scratch")'), 'the picker advances to the picked branch\'s start screen');
-assert(picker.includes('nameSuggestion'), 'the picker handles the name suggestion per branch — a talk show is suggested its title, a classroom is not handed a talk show\'s');
+assert(!picker.includes('setName('), 'the picker fills in no title for the creator — the title is theirs to give');
 // Each branch's start screen carries its own headings: the badge
 // and the heading switch for a classroom, and the talk show keeps
 // today's headings (the kind info's, which the classroom ternaries
@@ -81,7 +85,8 @@ assert(flow.includes('kind === "talk" && talkBranch === "classroom" ? "Build you
 const talkInfo = kinds.PROJECT_KINDS.find(k => k.id === 'talk');
 assert.equal(talkInfo.chipLabel, 'Talk show project', 'the talk-show start screen keeps today\'s badge');
 assert.equal(talkInfo.scratchHeading, 'Build your talk show', 'the talk-show start screen keeps today\'s heading');
-assert.equal(talkInfo.nameSuggestion, 'My Talk Show', 'the talk-show title keeps today\'s prefill');
+assert.equal(talkInfo.nameSuggestion, 'My Talk Show', 'the popup suggests "My Talk Show" as a starting title the creator can change (Jessica, 2026-12-12)');
+assert(!flow.includes('nameSuggestion'), 'no title is pre-filled anywhere in the flow — the title box is labelled with placeholder text (Jessica, 2026-12-12)');
 // The branch start screens themselves: branch-aware fields, the
 // question no longer on the same screen, back to the choice step.
 const talkBranchStart = flow.indexOf('{kind === "talk" ? (');
@@ -91,7 +96,7 @@ const titleAt = talkScreen.indexOf('"Class title"');
 assert(titleAt >= 0, 'the branch start screen asks for the title');
 assert(!talkScreen.includes('are we building a talk show or a classroom?'), 'the branch question does not stand on the start screen — it had its own step');
 assert(talkScreen.includes('talkBranch === "classroom" ? "Class title" : "Show title"'), 'the title field is branch-aware: class title vs show title');
-assert(talkScreen.includes('talkBranch === "classroom" ? "Subject content" : "Topic"'), 'the second field is branch-aware: subject content vs topic');
+assert(talkScreen.includes('talkBranch === "classroom" ? "Tell Jewel what you envision for your class" : "Tell Jewel what you envision for your talk show"'), 'the second field is branch-aware: envision your class vs envision your talk show');
 assert(flow.includes('if (kind === "talk") { setScreen("talk-choice"); }'), 'the scratch screen\'s back returns to the choice step for talk');
 assert(flow.includes('if (kind === "talk" && !talkBranch) return;'), 'creation cannot start until a branch is picked');
 assert(flow.includes('(kind === "talk" && !talkBranch)'), 'the Next button stays disabled until a branch is picked');
@@ -100,8 +105,13 @@ console.log('PASS: the branch question stands alone as its own step; picking a b
 // 3. No pieces step for talk — the scratch screen renders no pieces
 // grid for talk and a talk scratch start carries no pieces. The two
 // talk pieces themselves are NOT deleted: the kind still offers them
-// (they stay reachable through Jewel and the Library).
-assert(flow.includes('{kind !== "radio" && kind !== "talk" && ('), 'the pieces grid is not rendered for talk');
+// (they stay reachable through Jewel and the Library). The tiles row
+// itself stands for gameshow and game night (Jessica, 2026-12-12:
+// she has not ruled on the row, so it stays) — gated to kinds other
+// than radio and talk.
+assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
+assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen offers pieces tiles for gameshow and game night');
+assert(flow.includes('kind !== "radio" && kind !== "talk"'), 'the tiles row is gated away from radio and talk');
 const talkStartAt = flow.indexOf('if (kind === "talk") {\n      scratch.pieces = [];');
 assert(talkStartAt >= 0, 'a talk scratch start carries no pieces');
 assert(flow.includes('scratch.talkBranch = talkBranch ?? undefined;'), 'the scratch start carries the picked branch');
@@ -217,8 +227,8 @@ console.log('PASS: talk projects with no stored branch behave as talk shows — 
 // straight to Jewel. Nothing Jewel makes is buried: the gold
 // library door stands in the talk create area ahead of the topics.
 assert(stage.includes('const TALK_TOPICS = ["background", "prompt", "research", "quiz", "media", "missed"] as const;'), 'the talk stage topic order starts with the background in both branches');
-const promptLineAt = talkScreen.indexOf('Okay, now let’s talk to Jewel and get started on your ideas — let’s start with the background.');
-assert(promptLineAt > titleAt, 'one prompt line stands below the title/topic area, handing the creator to Jewel — not a form field, not a step');
+const promptLineAt = flow.indexOf('Okay, now let’s start building your idea with Jewel.');
+assert(promptLineAt > talkBranchStart, 'one prompt line stands below the title/topic area, handing the creator to Jewel — not a form field, not a step');
 assert(stage.includes('gsw-library-door') && stage.includes('Your library & uploads'), 'the gold library door stands in the talk create area');
 assert(stage.indexOf('Your library & uploads') < stage.indexOf('topic === "background"'), 'the library door stands ahead of the topic areas, not buried below them');
 console.log('PASS: background first in both branches; one prompt line hands the creator to Jewel; the library door stands prominent.');
@@ -271,13 +281,13 @@ console.log('PASS: the background examples match the branch — classroom artwor
 // project exists yet on this screen. The choice step carries no
 // examples: they belong below the title and subject, which live on
 // the branch screens.
-const fieldsAt = flow.indexOf('aria-label={talkBranch === "classroom" ? "Subject content" : "Topic"}');
-assert(fieldsAt >= 0, 'the branch start screens carry the subject/topic field');
+const fieldsAt = flow.indexOf('aria-label={talkBranch === "classroom" ? "Tell Jewel what you envision for your class" : "Tell Jewel what you envision for your talk show"}');
+assert(fieldsAt >= 0, 'the branch start screens carry the envision field');
 const stillAt = flow.indexOf('talkBranch === "classroom" ? "/redesign/classroom-backdrop-example.webp" : "/redesign/talk-backdrop-example.webp"');
 assert(stillAt > fieldsAt, 'the still background example stands below the title and subject fields');
 const animAt = flow.indexOf('talkBranch === "classroom" ? "/redesign/classroom-animated-backdrop.mp4" : "/redesign/talk-backdrop-example-animated.mp4"');
 assert(animAt > stillAt, 'the animated background example stands with the still one, below the fields');
-const promptLineFlowAt = flow.indexOf('Okay, now let’s talk to Jewel and get started on your ideas — let’s start with the background.');
+const promptLineFlowAt = flow.indexOf('Okay, now let’s start building your idea with Jewel.');
 assert(promptLineFlowAt > animAt, 'the prompt line stands under the examples — the examples and the line together prompt the creator into Jewel');
 assert(flow.includes('Flat — a still, artistic backdrop'), 'the still example carries the flat tag, as in the project');
 assert(flow.includes('Animated — it moves and loops'), 'the animated example carries the animated tag, as in the project');
@@ -285,7 +295,8 @@ assert(flow.includes('Example · a pictured classroom backdrop'), 'the classroom
 assert(flow.includes('Example · a pictured talk-show stage'), 'the talk-show still example is captioned as a talk-show stage');
 assert(flow.includes('Example · an animated classroom backdrop, playing'), 'the classroom animated example is captioned as a classroom backdrop');
 assert(flow.includes('Example · an animated talk-show backdrop, playing'), 'the talk-show animated example is captioned as a talk-show backdrop');
-assert(!choiceStep.includes('/redesign/kind-'), 'no background examples stand on the choice step — they belong below the title and subject');
+assert(choiceStep.includes('/redesign/talk-backdrop-example.webp'), 'the choice step pictures the talk show with its stage');
+assert(choiceStep.includes('/redesign/classroom-backdrop-example.webp'), 'the choice step pictures the classroom with its classroom');
 console.log('PASS: both branch start screens carry the still and animated background examples below the title and subject, branch-correct, above the prompt line.');
 
 // 14. Jewel keeps the backdrop rule (Jessica, 2026-11-24): a

@@ -200,12 +200,6 @@ function PlanArea(props: StageProps) {
           <div className="gsw-lwand" aria-hidden="true">🪄</div>
         </div>
       )}
-      <div className="gsw-card" style={{ marginTop: 14 }}>
-        <div className="gsw-chipsrow" style={{ marginTop: 0, justifyContent: "space-between" }}>
-          <span>Prefer to type it yourself?</span>
-          <button type="button" className="gsw-jchip" onClick={doors.showPlanForm}>Open the plan form</button>
-        </div>
-      </div>
     </div>
   );
 }

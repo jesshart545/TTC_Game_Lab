@@ -5,6 +5,7 @@ import { ensureProtectionSchema } from "../../../lib/project-protection";
 import { createHash, randomBytes } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, canUseCityCrimeScene, stripCityCrimeSceneTools } from "../../../lib/city-crime-scene";
 import { scrubQuizQuestionsForPublish, scrubTriviaBoardForPublish } from "../../../lib/quiz";
+import { canUseRadioKind } from "../../../lib/project-kinds";
 import { creatorEmailForViewer } from "../../../lib/creator-identity";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 
@@ -96,6 +97,23 @@ async function postProjects(request: Request) {
       const ownerUsers = await (getAuthDb() ?? db)`SELECT email FROM neon_auth.user WHERE id = ${storedOwnerId} LIMIT 1`;
       keepCcss = canUseCityCrimeScene(ownerUsers[0]?.email ? String(ownerUsers[0].email) : null);
     } catch { /* owner lookup unavailable: keep the saver's own verdict */ }
+  }
+  // Radio is a pilot kind (Jessica, 2026-11-25): only the two pilot
+  // accounts may hold a radio project. The create flow gates it
+  // client-side; this is the server backstop — a non-pilot account
+  // cannot smuggle a radio project in with a crafted save. The verdict
+  // follows the PROJECT OWNER, mirroring the CCS verdict above, so an
+  // admin saving a pilot's radio project is not refused for repairing it.
+  const incomingKind = (body.data ?? body)?.kind;
+  if (incomingKind === "radio") {
+    let keepRadio = canUseRadioKind(user?.email);
+    if (storedOwnerId && storedOwnerId !== user.id) {
+      try {
+        const ownerUsers = await (getAuthDb() ?? db)`SELECT email FROM neon_auth.user WHERE id = ${storedOwnerId} LIMIT 1`;
+        keepRadio = canUseRadioKind(ownerUsers[0]?.email ? String(ownerUsers[0].email) : null);
+      } catch { /* owner lookup unavailable: keep the saver's own verdict */ }
+    }
+    if (!keepRadio) return NextResponse.json({ error: "Radio shows are limited to pilot accounts." }, { status: 403 });
   }
   const data = (() => {
     // City Crime Scene is restricted to projects owned by select accounts: strip it on save otherwise.

@@ -73,13 +73,12 @@ eq(byType.countdown.config, toolDefaults('countdown'));
 eq(byType.scoreboard.config, toolDefaults('scoreboard'));
 eq(byType.youtube.config, toolDefaults('youtube'));
 assert.equal(byType['question-card'].name, 'Question Cards');
-// Only the card system brings its own control — the single Question Card
-// cycle button (exactly what the Workshop's card creator does); the minted
-// tools add no dashboard wiring of their own — connecting stays the user's
-// Library choice.
-assert.equal(full.controls.length, 1);
-assert.equal(full.controls[0].action, 'cards.toggle.' + byType['question-card'].id);
-assert(full.controls.every(c => (c.toolIds || []).includes(byType['question-card'].id)));
+// No piece brings a dashboard control — not even the card system:
+// the Question Cards tool is filed unplaced with no cycle button
+// (Jessica, 2026-12-12), and wiring stays the user's Library choice
+// in Set the Stage.
+assert.equal(full.controls.length, 0);
+assert.equal(byType['question-card'].inOverlayBuild, false, 'the card tool is filed, never placed');
 console.log('PASS: pieces mint real tools with default configs and no extra wiring.');
 
 // 5. A subset adds only that subset.
@@ -109,7 +108,7 @@ console.log('PASS: landing rebuilt without the chat block, footer and references
 const flow = fs.readFileSync(path.join(root, 'app/project/new/flow.tsx'), 'utf8');
 const newPage = fs.readFileSync(path.join(root, 'app/project/new/page.tsx'), 'utf8');
 assert(newPage.includes('canUseCityCrimeScene'), 'CCS option decided by the server-side entitlement check');
-assert(/ccssEntitled && \([\s\S]{0,400}City Crime Scene/.test(flow), 'CCS popup option renders only when entitled');
+assert(/ccssEntitled && \([\s\S]{0,800}City Crime Scene/.test(flow), 'CCS popup option renders only when entitled');
 assert(flow.includes('!template.restricted'), 'template gallery still excludes restricted templates (CCS stays out)');
 assert(flow.includes('applySetupPieces'), 'scratch creation adds pieces through the shared factory');
 assert(flow.includes('project.kind = "gameshow"'), 'template starts are stamped gameshow');

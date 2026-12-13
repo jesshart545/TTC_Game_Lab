@@ -119,10 +119,15 @@ const step = (evaluation, stageIndex, stepId) => evaluation.stages[stageIndex].s
 
 // --- Kind gating: each kind gets its own honest step set ---
 {
-  for (const kind of ['radio', 'multiplayer', undefined]) {
-    const evaluation = evaluateWorkflow(baseProject({ kind }));
-    eq(evaluation.stages[0].steps.map(s => s.id), ['plan', 'media', 'tools', 'scenes', 'toolbox'], `kind ${kind} gets the generic Imagine and Create set`);
-  }
+  // Radio and Game Night have their own designed sets now — no "way to
+  // win", no scenes & effects (kind purity, Jessica, 2026-12-12). Only
+  // an unset kind keeps the generic set.
+  const radio = evaluateWorkflow(baseProject({ kind: 'radio' }));
+  eq(radio.stages[0].steps.map(s => s.id), ['theme', 'background', 'music', 'music-tools', 'toolbox'], 'kind radio gets its own radio set');
+  const night = evaluateWorkflow(baseProject({ kind: 'multiplayer' }));
+  eq(night.stages[0].steps.map(s => s.id), ['theme', 'games', 'toolbox'], 'kind multiplayer gets its own game-night set');
+  const unset = evaluateWorkflow(baseProject({ kind: undefined }));
+  eq(unset.stages[0].steps.map(s => s.id), ['plan', 'media', 'tools', 'scenes', 'toolbox'], 'an unset kind keeps the generic Imagine and Create set');
   // Talk Show or Classroom has its own topic model — Jessica's design
   // (2026-11-04): the sequence lives in Jewel's conversation; theme is a
   // creation-seeded fact, and there is NO sign step — the sign and the
@@ -135,7 +140,7 @@ const step = (evaluation, stageIndex, stepId) => evaluation.stages[stageIndex].s
   assert.equal(step(talk, 0, 'theme').complete, true, 'the creation-seeded theme fact is answered — the topic model starts from it');
   assert.equal(step(talk, 0, 'background').complete, false, 'an audio theme is not a background');
   assert.equal(step(talk, 0, 'media').complete, true, 'a filed theme song is media beyond the background');
-  console.log('PASS: kind gating — radio, multiplayer and unset kinds get the generic set; talk gets its own designed set, honestly evaluated.');
+  console.log('PASS: kind gating — radio and multiplayer get their own designed sets; unset kinds keep the generic set; talk gets its own designed set, honestly evaluated.');
 }
 
 // --- Set the Stage and Showtime derive from Build Space / publish reality ---

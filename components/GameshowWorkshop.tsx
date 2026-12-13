@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Project, ProjectAsset } from "../lib/project";
 import type { WorkflowEvaluation, WorkflowStepState } from "../lib/workflow-progress";
 import {
-  CREATIVE_LIBERTY_TEXT, GAMESHOW_STEP_META, STEP_ASKS, PLAN_CHANGES, MEDIA_CHANGES, MEDIA_SHARED_CHANGES,
+  CREATIVE_LIBERTY_TEXT, GAMESHOW_STEP_META, STEP_ASKS,
   backdropAsset, latestAssetOfKind, type ChangeItem,
 } from "../lib/gameshow-path";
 import { GENERATORS } from "../lib/workshop-libraries";
@@ -45,7 +45,6 @@ export type GameshowDoors = {
   openCityCrimeScene: () => void;
   downloadTriviaPdf: (questions: any[]) => void;
   showSavedWork: () => void;
-  showPlanForm: () => void;
 };
 
 export type GameshowWorkshopProps = {
@@ -187,40 +186,29 @@ export function DrawDemo({ title, entries, drawnLabel }: { title: string; entrie
  * Gameshow artwork, so an area demonstrates with a real picture —
  * never a flat gradient void or text placeholders. Labelled as an
  * example wherever it stands in (the Talk stage's own pattern). */
-export function GameshowExampleStage() {
-  return <img className="gsw-bg" src="/redesign/kind-gameshow.webp" alt="" />;
+/** The creative-liberty banner, kept exactly as it stood in the legacy
+ * workshop: it never stands on a Game Night page. The workshop default
+ * that rendered it was removed as unrendered; the banner itself is
+ * untouched, pending Jessica's ruling on its authorization. */
+export function LibertyBanner({ project }: { project: Project }) {
+  return (
+    <>
+      {project.kind !== "multiplayer" && (
+        <div className="gsw-liberty">
+          <div className="gsw-lmedal" aria-hidden="true">✦</div>
+          <div>
+            <div className="gsw-lkick gsw-display">✦ Your creative liberty</div>
+            <div className="gsw-ltext">{CREATIVE_LIBERTY_TEXT}</div>
+          </div>
+          <div className="gsw-lwand" aria-hidden="true">🪄</div>
+        </div>
+      )}
+    </>
+  );
 }
 
-/** The plan at a glance, over the show's own backdrop — or, while the
- * project is still empty, over the pictured example stage. */
-export function PlanVisual({ project }: { project: Project }) {
-  const plan = project.gamePlan || {};
-  const backdrop = backdropAsset(project);
-  const chips: [string, string][] = [
-    ["Theme", plan.theme], ["Rounds", plan.rounds], ["Turns", plan.turns], ["Scoring", plan.scoring], ["Winning", plan.winning],
-  ].filter((entry): entry is [string, string] => Boolean(entry[1]?.trim())) as [string, string][];
-  return (
-    <div>
-      <div className="gsw-seclabel">Your game plan — as it stands</div>
-      <div className="gsw-stage-visual" style={{ minHeight: 280 }}>
-        {backdrop?.url ? <img className="gsw-bg" src={backdrop.url} alt="" /> : <GameshowExampleStage />}
-        <div className="gsw-shade" />
-        <div className="gsw-inner">
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 2.4, color: "#e9c979" }}>YOUR GAME PLAN</div>
-          <div className="gsw-display gsw-plan-title">{project.name}</div>
-          {plan.purpose
-            ? <p style={{ color: "#d9d3ec", fontSize: 14.5, marginTop: 6, lineHeight: 1.55 }}>{plan.purpose}</p>
-            : <p style={{ color: "#d9d3ec", fontSize: 14, marginTop: 6, lineHeight: 1.55 }}>No plan yet — tell Jewel your theme and she drafts the rest: rounds, scoring, how it ends.</p>}
-          {chips.length > 0 && (
-            <div className="gsw-chipsrow">
-              {chips.map(([label, value], i) => <span key={label} className={"gsw-vchip" + (i === 0 ? " gold" : "")}>{label} · {value}</span>)}
-            </div>
-          )}
-          <p style={{ color: "#948bb3", fontSize: 12.5, marginTop: 12 }}>Purpose, rules and play-through live on the plan itself — this card is the whole plan at a glance.</p>
-        </div>
-      </div>
-    </div>
-  );
+export function GameshowExampleStage() {
+  return <img className="gsw-bg" src="/redesign/kind-gameshow.webp" alt="" />;
 }
 
 /** The ready-made shows shelf: each tile is its picture and name —
@@ -250,26 +238,6 @@ export function PlanTemplates({ project, doors, ccssEntitled }: { project: Proje
       </div>
       {showAllTemplates && <TemplateBrowser project={project} onChoose={doors.applyTemplate} ccssEntitled={ccssEntitled} />}
     </div>
-  );
-}
-
-function PlanStep(props: GameshowWorkshopProps & { step?: WorkflowStepState }) {
-  const { project, doors, onAskJewel: onAsk } = props;
-  return (
-    <StepShell stepId="plan" step={props.step}>
-      <div className="gsw-cols">
-        <div>
-          <PlanVisual project={project} />
-          <ChangeList title="What you can change — the game plan" items={PLAN_CHANGES} onAsk={onAsk} />
-          <PlanTemplates project={project} doors={doors} ccssEntitled={props.ccssEntitled} />
-        </div>
-        <AskStrip
-          {...props}
-          stepId="plan"
-          extra={<>Prefer typing the plan yourself? The plan form (title, theme, purpose, rules, rounds, turns, scoring, winning) is right below — same fields as today. <button type="button" className="gsw-jchip" style={{ marginTop: 6 }} onClick={() => props.onNavigateStep(0, "plan")}>Open the plan form</button></>}
-        />
-      </div>
-    </StepShell>
   );
 }
 
@@ -438,106 +406,5 @@ export function MediaShelf({ project, doors }: { project: Project; doors: Gamesh
       </div>
       <p className="upload-caption">{UPLOAD_CAPTION}</p>
     </div>
-  );
-}
-
-function MediaStep(props: GameshowWorkshopProps & { step?: WorkflowStepState }) {
-  const { project, doors, onAskJewel: onAsk } = props;
-  const [kind, setKind] = useState<string>("image");
-  return (
-    <StepShell stepId="media" step={props.step}>
-      <MediaDemos {...props} kind={kind} onKindChange={setKind} />
-      <div className="gsw-cols">
-        <div>
-          <ChangeList
-            title="What you can change"
-            items={[...(MEDIA_CHANGES[kind] || []), ...MEDIA_SHARED_CHANGES]}
-            onAsk={onAsk}
-            spring="Springboards, not a menu — every line here is something Jewel can do, and anything you can describe goes on the list too."
-          />
-          <MediaShelf project={project} doors={doors} />
-        </div>
-        <AskStrip
-          {...props}
-          stepId="media"
-          extra="Adjust opens the same media editor as today — trim, resize, save an edited copy; AI edits go through Jewel now, like all generation. Uploads work exactly as before, from the library shelf."
-        />
-      </div>
-    </StepShell>
-  );
-}
-
-/* ---------------- Shell ---------------- */
-
-const SHORT_LABELS: Record<string, string> = {
-  plan: "plan", media: "media", "trivia-cards": "trivia cards", board: "game board",
-  tools: "game tools", scenes: "scenes & effects", toolbox: "your toolbox",
-};
-
-export default function GameshowWorkshop(props: GameshowWorkshopProps) {
-  const { project, workflow, activeStep, onNavigateStep } = props;
-  const steps = workflow.stages[0]?.steps || [];
-  const active = steps.find(step => step.id === activeStep) || steps.find(step => !step.complete) || steps[0];
-  if (!active) return null;
-  const index = steps.findIndex(step => step.id === active.id);
-  const previous = index > 0 ? steps[index - 1] : null;
-  const next = index >= 0 && index < steps.length - 1 ? steps[index + 1] : null;
-  const screenProps = { ...props, step: active };
-  return (
-    <section className="gsw" aria-label="Imagine and Create — the guided path">
-      <div className="gsw-path" role="navigation" aria-label="Your path through Imagine and Create">
-        {steps.map((step, i) => (
-          <button
-            key={step.id} type="button"
-            className={"gsw-pstep" + (step.id === active.id ? " on" : "") + (step.complete ? " done" : "")}
-            onClick={() => onNavigateStep(0, step.id)}
-            aria-current={step.id === active.id ? "step" : undefined}
-          >
-            <span className="gsw-n">{step.complete ? "✓" : i + 1}</span>{step.label}
-          </button>
-        ))}
-      </div>
-      <p className="gsw-pathnote">
-        These buttons are the path — each one names a task, and tapping it takes you straight to that task’s screen, nowhere else first.
-        Work top to bottom and every part of your show gets made. You can revisit any step any time, and the creative steps can be re-run
-        as often as you like — nothing here locks you in. A step earns its green ✓ only when Jewel has checked it against what’s actually
-        in your project — you never tick a step off yourself. Each step opens with a working demonstration: try the thing itself, watch
-        how it can change, then tell Jewel to make yours.
-      </p>
-      {/* The liberty banner never stands on a Game Night page (Jessica,
-          2026-11-15): there, creative freedom is shown, never written. */}
-      {project.kind !== "multiplayer" && (
-        <div className="gsw-liberty">
-          <div className="gsw-lmedal" aria-hidden="true">✦</div>
-          <div>
-            <div className="gsw-lkick gsw-display">✦ Your creative liberty</div>
-            <div className="gsw-ltext">{CREATIVE_LIBERTY_TEXT}</div>
-          </div>
-          <div className="gsw-lwand" aria-hidden="true">🪄</div>
-        </div>
-      )}
-
-      {active.id === "plan" && <PlanStep {...screenProps} />}
-      {active.id === "media" && <MediaStep {...screenProps} />}
-      {active.id === "trivia-cards" && <TriviaStep {...screenProps} />}
-      {active.id === "board" && <BoardStep {...screenProps} />}
-      {active.id === "tools" && <ToolsStep {...screenProps} />}
-      {active.id === "scenes" && <ScenesStep {...screenProps} />}
-      {active.id === "toolbox" && <ToolboxStep {...screenProps} />}
-
-      <div className="gsw-nextrow">
-        <button type="button" className="gsw-backbtn" disabled={!previous} onClick={() => previous && onNavigateStep(0, previous.id)}>
-          ← Back{previous ? ` — ${SHORT_LABELS[previous.id] || previous.label}` : ""}
-        </button>
-        {next ? (
-          <button type="button" className="gsw-nextbtn" onClick={() => onNavigateStep(0, next.id)}>
-            Next — {SHORT_LABELS[next.id] || next.label} →
-          </button>
-        ) : (
-          <button type="button" className="gsw-nextbtn" onClick={() => onNavigateStep(1)}>Continue — Set the Stage →</button>
-        )}
-        <span className="gsw-hint">Step {index + 1} of {steps.length} · {active.label}</span>
-      </div>
-    </section>
   );
 }
