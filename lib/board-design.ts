@@ -53,8 +53,12 @@ export function boardTiles(tool:GameTool):{rows:BoardTile[][];cols:number}{
  const tileRows=rows.map((row,r)=>row.map((ch,c)=>{
   if(ch===" ")return{id:`gap-${r}-${c}`,letter:"",revealed:false,isGap:true,row:r,col:c} as BoardTile;
   const area=useAreas?areas[letterIdx]:undefined;
-  const revealed=!!area&&area.label!=="_";
-  const tile={id:`tile-${r}-${c}`,letter:revealed?String(area!.label):ch,revealed,isGap:false,row:r,col:c} as BoardTile;
+  // A tile is revealed only when its area carries a real letter.
+  // Hidden areas are "_" in the template, but placement writes ""
+  // for them — both mean hidden, and only a letter counts as shown,
+  // so an empty label never flips a tile white with no letter on it.
+  const revealed=!!area&&/^[A-Z]$/.test(String(area.label||"").toUpperCase());
+  const tile={id:`tile-${r}-${c}`,letter:revealed?String(area!.label).toUpperCase():ch,revealed,isGap:false,row:r,col:c} as BoardTile;
   letterIdx++;
   return tile;
  }));
