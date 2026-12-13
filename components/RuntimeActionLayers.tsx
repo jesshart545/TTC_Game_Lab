@@ -285,7 +285,15 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   const displayRuns=runtime.runs.map(shown);
   const toolRuns=displayRuns.filter(run=>run.tool);
   return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
-    {project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==='blank-board'&&!t.config.triggerOnly).map(tool=><section key={tool.id} aria-label={tool.name} style={{position:'absolute',inset:0,zIndex:5}}><BoardSurface tool={tool} project={project}/></section>)}
+    {/* A placed letter board ALWAYS stands on the overlay with its
+    tiles (Jessica, 2026-12-13 — the real game's board is always
+    visible; it is the game). Wiring it to a Show button marks it
+    triggerOnly (lib/build-controls.ts), which used to hide it here
+    entirely — so a placed board showed nothing at all, in any state.
+    triggerOnly is for pop-up tools; a board that is placed stands,
+    and the fired board adds nothing (ToolRun returns null for it),
+    so there is no double render. */}
+    {project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==='blank-board').map(tool=><section key={tool.id} aria-label={tool.name} style={{position:'absolute',inset:0,zIndex:5}}><BoardSurface tool={tool} project={project}/></section>)}
     {displayRuns.map(run => run.tool ? null : run.compositionId ? (() => {
       const composition = project.compositions?.find(c => c.id === run.compositionId);
       return composition ? <CompositionPlayer key={run.id} composition={composition} assets={project.assets} placement={run.control.overlayResult || defaultOverlayResult} startedAt={run.at} onEnd={() => runtime.remove(run.id)}/> : null;

@@ -273,4 +273,36 @@ console.log('PASS: every template sweeps clean — every tool has real content, 
 }
 console.log('PASS: a fired board shows the board itself — tiles and category, no empty panel on top.');
 
+// ---------------------------------------------------------------------------
+// 6. A placed board stands even when it is wired to a Show button
+// ---------------------------------------------------------------------------
+// The live board showed nothing at all — not even a tile — because
+// wiring it to a "Show Letter Board" button marks it triggerOnly
+// (lib/build-controls.ts), and the standing-board render skipped
+// triggerOnly boards outright (Jessica, 2026-12-13). A placed board
+// is the game itself: it always stands with its tiles, triggerOnly
+// or not. And placement writes empty ("") area labels for hidden
+// tiles, which must read as hidden — never as a white flipped tile
+// with no letter on it.
+{
+  const { default: RuntimeActionLayers } = loadComponent('components/RuntimeActionLayers.tsx');
+  const gw = instantiateTemplateTools('guess-the-word');
+  // Wiring to a Show button: placed AND triggerOnly, as build-controls does.
+  const board = { ...gw.gameTools.find(t => t.type === 'blank-board'), inOverlayBuild: true, config: { ...gw.gameTools.find(t => t.type === 'blank-board').config, triggerOnly: true } };
+  const project = { assets: [], controls: [], gameTools: gw.gameTools.map(t => t.type === 'blank-board' ? board : t) };
+  const runtime = { runs: [], cardStates: {}, bankStates: {}, deckStates: {}, soundStates: {}, flash: false, remove: () => {} };
+  const html = renderToStaticMarkup(React.createElement(RuntimeActionLayers, { runtime, project, live: false }));
+  assert.ok(html.includes('board-grid-surface'), 'a placed triggerOnly board still renders the tile grid surface');
+  assert.ok(html.includes('MYSTERY WORD'), 'a placed triggerOnly board still renders its category');
+  const tiles = (html.match(/class="board-tile"/g) || []).length + (html.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(tiles, 8, 'a placed triggerOnly board still renders all 8 letter tiles');
+  // Placement writes "" for hidden area labels: all 8 stay hidden.
+  const blanked = { ...board, config: { ...board.config, areas: board.config.areas.map(a => ({ ...a, label: '' })) } };
+  const blankedProject = { assets: [], controls: [], gameTools: gw.gameTools.map(t => t.type === 'blank-board' ? blanked : t) };
+  const blankedHtml = renderToStaticMarkup(React.createElement(RuntimeActionLayers, { runtime, project: blankedProject, live: false }));
+  assert.ok(!blankedHtml.includes('data-revealed="true"'), 'empty area labels read as hidden, never revealed');
+  assert.equal((blankedHtml.match(/class="board-tile"/g) || []).length, 8, 'empty labels still render 8 hidden green tiles');
+}
+console.log('PASS: a placed board stands with its tiles even when wired to a Show button, and empty labels read as hidden.');
+
 console.log('systemic-board-wheel-placement: all assertions passed');
