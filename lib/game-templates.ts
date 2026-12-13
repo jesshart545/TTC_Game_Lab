@@ -256,7 +256,7 @@ const guessTheWord: GameTemplate = {
   name: "Guess the Word",
   tagline: "Reveal letters until chat cracks the word",
   description:
-    "A Wheel-of-Fortune-style letter board pre-loaded with the sample word STREAMER, a 20-wedge word wheel (money values, 2 Bankrupt, 3 Wild, Bonus, Lose a Turn, Free Play), and a 30-word pool across 6 categories. Spin the wheel, call a consonant, reveal the letters — solve the word to take the round's bank.",
+    "A Wheel-of-Fortune-style letter board pre-loaded with the sample word STREAMER, a 20-wedge word wheel (money values, 2 Bankrupt, 3 Wild, Bonus, Lose a Turn, Free Play), and a 30-puzzle pool across 6 categories — mostly three-word phrases. Spin the wheel, call a consonant, reveal the letters — solve the puzzle to take the round's bank.",
   icon: "🔤",
   category: "Word Games",
   buildDraft: () => {
@@ -275,23 +275,26 @@ const guessTheWord: GameTemplate = {
     // money values, 2 Bankrupt (wipes the round's winnings, ends the
     // turn), 3 Wild (usable later to call an extra consonant), Bonus,
     // Lose a Turn, and Free Play. Spin it, call a consonant, earn the
-    // wedge value for every place the letter appears. Vowels cost 250
+    // wedge value for every place the letter appears. Vowels cost 200
     // and earn nothing; solving the word takes the round's bank.
     const wheelSegments = [
       "100", "Bankrupt", "200", "Wild", "300", "Bonus", "400", "500",
       "Wild", "600", "Bankrupt", "700", "Bonus", "800", "Wild", "900",
       "1000", "Lose a Turn", "500", "Free Play",
     ];
-    // The word pool the host draws the next word from: 6 categories,
-    // 5 words each. The board is rebuilt for the picked word — one
-    // area per letter — and the wheel stays the same.
+    // The word pool the host draws the next puzzle from: 6 categories,
+    // 5 puzzles each — 95% phrases, not single words (Jessica,
+    // 2026-12-13: three-word phrases are harder and more fun). The
+    // board is rebuilt for the picked puzzle — one area per letter —
+    // and the wheel stays the same. The sample word STREAMER is the
+    // one single-word puzzle; every pool puzzle is a phrase.
     const wordPool: { category: string; words: string[] }[] = [
-      { category: "Animals", words: ["ELEPHANT", "GIRAFFE", "DOLPHIN", "PENGUIN", "BUTTERFLY"] },
-      { category: "Food", words: ["POPCORN", "PANCAKE", "SPAGHETTI", "CUPCAKE", "SANDWICH"] },
-      { category: "Places", words: ["CASTLE", "BEACH", "JUNGLE", "DESERT", "ISLAND"] },
-      { category: "Movies", words: ["TITANIC", "AVATAR", "FROZEN", "MOANA", "JAWS"] },
-      { category: "Things", words: ["GUITAR", "ROCKET", "LANTERN", "PUZZLE", "CAMERA"] },
-      { category: "Sports", words: ["SOCCER", "TENNIS", "HOCKEY", "BOXING", "BOWLING"] },
+      { category: "Animals", words: ["GIANT PANDA BEAR", "GREAT WHITE SHARK", "MONARCH BUTTERFLY WINGS", "EMPEROR PENGUIN CHICK", "AFRICAN ELEPHANT HERD"] },
+      { category: "Food", words: ["CHOCOLATE CHIP COOKIE", "PEANUT BUTTER SANDWICH", "MAC AND CHEESE", "BANANA CREAM PIE", "SWEET POTATO FRIES"] },
+      { category: "Places", words: ["NEW YORK CITY", "GRAND CANYON PARK", "GOLDEN GATE BRIDGE", "YELLOWSTONE NATIONAL PARK", "EIFFEL TOWER PARIS"] },
+      { category: "Movies", words: ["THE LION KING", "THE DARK KNIGHT", "BEAUTY AND BEAST", "THE JUNGLE BOOK", "PIRATES OF CARIBBEAN"] },
+      { category: "Things", words: ["HOT AIR BALLOON", "MAGIC LANTERN SHOW", "ROCKET SHIP LAUNCH", "VINTAGE CAMERA LENS", "WOODEN PUZZLE PIECES"] },
+      { category: "Sports", words: ["SUPER BOWL SUNDAY", "WORLD CUP FINAL", "HOME RUN DERBY", "PENALTY KICK GOAL", "GRAND SLAM TENNIS"] },
     ];
     return {
       name: "Guess the Word",
@@ -305,7 +308,12 @@ const guessTheWord: GameTemplate = {
             category: "MYSTERY WORD",
             areas,
             sampleWord,
-            hint: "Spin the word wheel, call a consonant, and reveal every place that letter appears: set those board areas to the letter and update the word card to match. Bankrupt wipes the round's winnings, vowels cost 250, solving takes the bank.",
+            // The puzzle pool lives on the board too, so the board can
+            // advance to the next puzzle on its own (Next Puzzle).
+            // poolIndex -1 = the sample word; 0 and up = pool puzzles.
+            wordPool,
+            poolIndex: -1,
+            hint: "Spin the word wheel, call a consonant, and reveal every place that letter appears: set those board areas to the letter and update the word card to match. Bankrupt wipes the round's winnings, vowels cost 200, solving takes the bank.",
           },
         },
         {
@@ -347,6 +355,7 @@ const guessTheWord: GameTemplate = {
       ],
       controls: [
         { id: "gw-board-show", label: "Show Letter Board", action: "tool.gw-board", detail: "Display the letter grid", toolIds: ["gw-board"] },
+        { id: "gw-next", label: "Next Puzzle", action: "board.next.gw-board", detail: "Start the next puzzle from the pool — new category, new phrase", toolIds: ["gw-board"] },
         { id: "gw-spin", label: "Spin Word Wheel", action: "tool.gw-wheel", detail: "Spin the wheel, then call a consonant", toolIds: ["gw-wheel"] },
         { id: "gw-reveal", label: "Reveal Letters", action: "cards.blank.gw-word", detail: "Show the current letter state — update it first (e.g. S _ R E A _ E R)", toolIds: ["gw-word"] },
         { id: "gw-hide", label: "Hide Word Card", action: "cards.clear.gw-word", detail: "Hide the word card", toolIds: ["gw-word"] },

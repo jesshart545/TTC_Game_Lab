@@ -7,6 +7,8 @@ import { isImage, isVideo } from "../lib/workshop-libraries";
 import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
 import AssetFolders from "./AssetFolders";
 import AssetThumbnail from "./AssetThumbnail";
+import { BoardSurface } from "./BoardDesigner";
+import BuildOverlayPreview from "./BuildOverlayPreview";
 
 /**
  * The project's full Library as a drawer over any area — Imagine and
@@ -140,7 +142,19 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
           {hiddenToolCount > 0 && <p className="library-drawer-note">{hiddenToolCount} {hiddenToolCount === 1 ? "tool" : "tools"} with nothing in {hiddenToolCount === 1 ? "it" : "them"} yet {hiddenToolCount === 1 ? "is" : "are"} not listed here.</p>}
           {tools.length === 0
             ? <p>No tools made for this game yet.</p>
-            : <ul>{tools.map(tool => <li key={tool.id}>{tool.name || tool.type} · {tool.type}{tool.enabled ? "" : " · off"}</li>)}</ul>}
+            : <ul>{tools.map(tool => <li key={tool.id}>{tool.name || tool.type} · {tool.type}{tool.enabled ? "" : " · off"}
+              {/* A letter board shows how it will look before staging
+              (Jessica, 2026-12-13): the board is the game's background,
+              so the Library shows its tiles, category, colours and
+              shape here — a still picture of how it will appear — so
+              the creator can see it and say yes or no to how it looks
+              well before it ever goes on the screen. */}
+              {tool.type === "blank-board" && <div className="library-board-preview" style={{position:"relative",width:"100%",aspectRatio:"16/9",overflow:"hidden",borderRadius:8,marginTop:8,background:"#0d1b2e"}}>
+                <BuildOverlayPreview>
+                  <section style={{position:"absolute",inset:0,zIndex:5}}><BoardSurface tool={tool} project={project} /></section>
+                </BuildOverlayPreview>
+              </div>}
+            </li>)}</ul>}
           <button type="button" className="build-btn" onClick={() => onOpenWorkshopSection(1)}>Open tools in Imagine and Create</button>
         </section>
         <section aria-label="Scenes">

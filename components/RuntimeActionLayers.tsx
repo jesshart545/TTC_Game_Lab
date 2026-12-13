@@ -68,6 +68,11 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       void runSequence(p,control,async target=>{fire(target);},controller.signal,sequenceProgress.current).catch(e=>setSequenceError(e instanceof Error?e.message:'Sequence stopped.')).finally(()=>{if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return;
     }
     if(p.gameTools.some(t=>t.type==='youtube'&&t.enabled&&control.action===`tool.${t.id}`)){dashboardCallback.current?.(control);return;}
+    // Next Puzzle (Jessica, 2026-12-13): the board advances to the
+    // next puzzle from its pool — a new category and a new phrase.
+    // This changes the saved board, so the page handles it through
+    // the dashboard callback (like YouTube), not as a temporary run.
+    if(control.action.startsWith("board.next.")){dashboardCallback.current?.(control);return;}
     if(control.action.startsWith("result.hide.")){
       const target=control.action.slice(12);
       setRuns(items=>items.map(item=>item.control.id===target?{...item,exitingAt:Date.now()}:item));

@@ -127,6 +127,14 @@ function addVisibleCreationControl(project:Project,kind:'asset'|'tool'|'composit
  next={...project,assets:project.assets.map(a=>a===asset?{...a,inOverlayBuild:false,edits:{...a.edits,loop:a.edits?.loop??false,sound:a.edits?.sound??['audio','video'].includes(mediaKind(a)),volume:a.edits?.volume??80}}:a),gameTools:project.gameTools.map(t=>t===tool?{...t,inToolbox:true,inOverlayBuild:true,config:chanceToolTypes.includes(t.type)?{...t.config}:{...t.config,triggerOnly:true}}:t),compositions:project.compositions?.map(c=>c===composition?{...c,inProject:true}:c),controls:project.controls.some(c=>c.id===control!.id)?project.controls:[...project.controls,control]};
  const hideAction=tool?.type==='blank-card'?`cards.clear.${id}`:`result.hide.${control.id}`;
  if(!next.controls.some(c=>c.action===hideAction))next={...next,controls:[...next.controls,{id:crypto.randomUUID(),label:(playsMedia?'Stop ':'Hide ')+name,action:hideAction,detail:playsMedia?'Stop playing '+name:'Remove '+name+' from the overlay',...(tool?.type==='blank-card'?{toolIds:[id]}:{})}]};
+ // A letter board with a puzzle pool gets a Next Puzzle button too
+ // (Jessica, 2026-12-13): the board moves to the next puzzle from
+ // its pool — a new category and a new phrase — when the host presses
+ // it. The button is added when the board is wired, alongside Show.
+ if(tool?.type==='blank-board'&&Array.isArray(tool.config.wordPool)&&tool.config.wordPool.length>0){
+  const nextAction=`board.next.${id}`;
+  if(!next.controls.some(c=>c.action===nextAction))next={...next,controls:[...next.controls,{id:crypto.randomUUID(),label:'Next Puzzle',action:nextAction,detail:'Start the next puzzle from the pool — new category, new phrase',toolIds:[id]}]};
+ }
  return {project:next,controlId:control.id};
 }
 export type ButtonFacts={does:string;clicks:string;effect:boolean};
