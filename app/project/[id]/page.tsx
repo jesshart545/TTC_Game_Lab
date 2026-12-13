@@ -12,7 +12,7 @@ import { backgroundContext, wantsBackgroundMatch } from "../../../lib/ai-backgro
 
 import CompactConversation from "../../../components/CompactConversation";
 import BoardDesigner, { BoardArtwork } from "../../../components/BoardDesigner";
-import {mediaKind} from "../../../lib/board-design";
+import {mediaKind, nextBoardPuzzle} from "../../../lib/board-design";
 import OverlayAsset from "../../../components/OverlayAsset";
 import QuestionCardEditor from "../../../components/QuestionCardEditor";
 import QuestionHostPanel from "../../../components/QuestionHostPanel";
@@ -124,7 +124,30 @@ export default function ProjectWorkspace() {
   const [project, setProject] = useState<Project | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [buildAiOpen,setBuildAiOpen]=useState(false);
-  const runtime = useRuntimeActions(project,states=>{if(project)persist({...project,cardPreviewStates:states});},()=>{setYoutubeToolOpen(true);setSideBySideTesting(true);});
+  const runtime = useRuntimeActions(project,states=>{if(project)persist({...project,cardPreviewStates:states});},(control)=>{
+    // Next Puzzle (Jessica, 2026-12-13): the board advances to the
+    // next puzzle from its pool — a new category and a new phrase —
+    // and the word card resets to blanks for that puzzle.
+    if(control.action.startsWith("board.next.")){
+      const boardId=control.action.slice("board.next.".length);
+      const current=projectRef.current;
+      if(!current)return;
+      const board=current.gameTools.find(t=>t.id===boardId&&t.type==="blank-board");
+      if(!board)return;
+      const next=nextBoardPuzzle(board);
+      if(!next)return;
+      const blanks=next.sampleWord.split(" ").map(w=>w.split("").map(() => "_").join(" ")).join("   ");
+      const revealCardId=boardId.replace(/-board$/, "-word");
+      const nextTools=current.gameTools.map(t=>{
+        if(t.id===boardId)return{...t,config:{...t.config,sampleWord:next.sampleWord,word:next.word,category:next.category,title:next.title,areas:next.areas,poolIndex:next.poolIndex}};
+        if(t.id===revealCardId)return{...t,config:{...t.config,text:blanks,sampleText:blanks}};
+        return t;
+      });
+      persist({...current,gameTools:nextTools});
+      return;
+    }
+    setYoutubeToolOpen(true);setSideBySideTesting(true);
+  });
   const projectRef = useRef<Project | null>(null);
   projectRef.current = project;
   const [draft, setDraft] = useState("");

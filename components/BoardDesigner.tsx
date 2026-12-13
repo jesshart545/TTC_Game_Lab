@@ -3,6 +3,7 @@ import FontPicker from './FontPicker';
 import {resolveFont} from '../lib/fonts';
 import {useEditableTool} from "./useEditableTool";
 import {useState} from 'react';
+import type {CSSProperties} from 'react';
 import type {GameTool,Project} from '../lib/project';
 import {mediaKind, boardAreas, boardTiles, boardCategory} from '../lib/board-design';
 import './board-designer.css';
@@ -26,9 +27,30 @@ export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project
  // tiles come from the WORD, so they always render — the empty-box
  // failure came from depending on saved areas that could go missing.
  // A custom board with no word keeps the old area-tile render.
+ //
+ // The board's LOOK is the creator's own (Jessica, 2026-12-13): the
+ // game plays and functions the same no matter how it looks. The
+ // appearance carries the background, the tile shape and colours, the
+ // letter font and colours, sparkle, and how a letter appears —
+ // flip, flash, or puff of smoke. Defaults keep the real-show look.
  if(hasWord){
   const{rows,cols}=boardTiles(tool);
-  return <div className="board-surface board-grid-surface" style={{position:"absolute",left:px+'%',top:py+'%',width:pw+'%',height:ph+'%',color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/><div className="board-category">{boardCategory(tool)}</div><div className="board-grid" style={{gridTemplateColumns:`repeat(${cols}, 1fr)`}}>{rows.flatMap(row=>row.map(tile=>tile.isGap?<div key={tile.id} className="board-gap"/>:<div key={tile.id} className={"board-tile"+(tile.revealed?" is-revealed":"")} data-revealed={tile.revealed?"true":"false"}><span className="board-tile-face board-tile-front" aria-hidden="true"/><span className="board-tile-face board-tile-back" aria-hidden="true">{tile.letter}</span></div>))}</div>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}</div>;
+  const revealStyle=['flip','flash','puff'].includes(String(appearance.revealStyle))?String(appearance.revealStyle):'flip';
+  const tileShape=String(appearance.tileShape||'square')==='circle'?'circle':'square';
+  const pattern=String(appearance.backgroundPattern||'none');
+  const sparkle=appearance.sparkle===true;
+  const surfaceStyle={
+    position:"absolute",left:px+'%',top:py+'%',width:pw+'%',height:ph+'%',
+    color:String(appearance.textColor||'#fff'),
+    fontFamily:resolveFont(appearance.fontFamily),
+    ...(appearance.backgroundColor?{background:String(appearance.backgroundColor)}:{}),
+    ...(appearance.tileColor?{'--tile-bg':String(appearance.tileColor)}:{}),
+    ...(appearance.tileBorderColor?{'--tile-border':String(appearance.tileBorderColor)}:{}),
+    ...(appearance.tileRevealedColor?{'--tile-revealed-bg':String(appearance.tileRevealedColor)}:{}),
+    ...(appearance.tileLetterColor?{'--tile-letter-color':String(appearance.tileLetterColor)}:{}),
+    ...(appearance.letterFontFamily?{'--tile-letter-font':resolveFont(appearance.letterFontFamily)}:{}),
+  } as CSSProperties;
+  return <div className={`board-surface board-grid-surface reveal-${revealStyle} tile-shape-${tileShape}${pattern==='hearts'?' pattern-hearts':''}${sparkle?' has-sparkle':''}`} style={surfaceStyle}><BoardArtwork tool={tool} project={project} playing={playing}/><div className="board-category">{boardCategory(tool)}</div><div className="board-grid" style={{gridTemplateColumns:`repeat(${cols}, 1fr)`}}>{rows.flatMap(row=>row.map(tile=>tile.isGap?<div key={tile.id} className="board-gap"/>:<div key={tile.id} className={"board-tile"+(tile.revealed?" is-revealed":"")} data-revealed={tile.revealed?"true":"false"}><span className="board-tile-face board-tile-front" aria-hidden="true"/><span className="board-tile-face board-tile-back" aria-hidden="true">{tile.letter}</span></div>))}</div>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}</div>;
  }
  const areas=boardAreas(tool);
  return <div className="board-surface" style={{color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}{areas.map(area=>{const revealed=/^[A-Z]$/.test(String(area.label||"").toUpperCase());return <div key={area.id} className={"board-space"+(revealed?" is-revealed":"")} data-area-id={area.id} data-revealed={revealed?"true":"false"} style={{left:area.x+"%",top:area.y+"%",width:area.width+"%",height:area.height+"%"}}>{revealed?String(area.label).toUpperCase():""}</div>;})}</div>;

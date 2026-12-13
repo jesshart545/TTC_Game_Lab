@@ -24,6 +24,40 @@ export function boardCategory(tool:GameTool):string{
  return String(tool.config.category||"MYSTERY WORD").toUpperCase();
 }
 export type BoardTile={id:string;letter:string;revealed:boolean;isGap:boolean;row:number;col:number};
+export type BoardPuzzle={category:string;word:string};
+// The board's puzzle pool, flattened in order: the 6 categories in
+// order, each puzzle in order. The board carries the pool on its own
+// config (wordPool) so the next puzzle can be found without the pool
+// tool. The sample word is poolIndex -1; pool puzzles are 0 and up.
+export function boardPuzzles(tool:GameTool):BoardPuzzle[]{
+ const pool=(tool.config.wordPool as {category:string;words:string[]}[]|undefined)||[];
+ const out:BoardPuzzle[]=[];
+ for(const group of pool){
+  if(!group||!Array.isArray(group.words))continue;
+  for(const word of group.words){
+   const clean=String(word||"").toUpperCase().replace(/[^A-Z ]+/g," ").replace(/\s+/g," ").trim();
+   if(clean)out.push({category:String(group.category||"MYSTERY WORD"),word:clean});
+  }
+ }
+ return out;
+}
+// The next puzzle for a board (Jessica, 2026-12-13: the category
+// changes with each puzzle, and the board is rebuilt for the picked
+// puzzle — one area per letter — so the tiles match the new phrase).
+// Returns the board config updates, or null when the board has no
+// pool to draw from. Wraps to the start after the last puzzle so a
+// game can keep going.
+export function nextBoardPuzzle(tool:GameTool):{sampleWord:string;word:string;category:string;title:string;areas:BoardArea[];poolIndex:number}|null{
+ const puzzles=boardPuzzles(tool);
+ if(!puzzles.length)return null;
+ const current=typeof tool.config.poolIndex==='number'?tool.config.poolIndex:-1;
+ const next=(current+1)%puzzles.length;
+ const puzzle=puzzles[next];
+ const word=puzzle.word;
+ const letters=word.replace(/ /g,"");
+ const areas:BoardArea[]=letters.split("").map((_,i)=>({id:`gw-letter-${i+1}`,label:"_",x:8+i*10.5,y:35,width:9,height:22,controlId:""}));
+ return{sampleWord:word,word,category:puzzle.category,title:`Mystery Word — ${letters.length} letters`,areas,poolIndex:next};
+}
 // The board as the real show lays it out: the phrase packed into rows
 // (at most 14 cells wide, the real board's width), words kept whole
 // on a row, word gaps as blank cells. Tiles are generated from the

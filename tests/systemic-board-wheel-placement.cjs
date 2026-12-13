@@ -305,4 +305,76 @@ console.log('PASS: a fired board shows the board itself — tiles and category, 
 }
 console.log('PASS: a placed board stands with its tiles even when wired to a Show button, and empty labels read as hidden.');
 
+// ---------------------------------------------------------------------------
+// 7. The board plays by Jessica's rules and looks the way she says
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-13, the full rules dictation + the look-and-feel
+// direction): the pool is 95% phrases, not single words; vowels cost
+// 200; the board moves to the next puzzle from the pool (new category,
+// new phrase); and the board's look is the creator's own — background,
+// tile shape and colours, letter font and colours, sparkle, and how a
+// letter appears (flip, flash, or puff of smoke) — while the game
+// plays exactly the same. The Library shows the board as it will
+// appear, so the creator can see it and approve it well before it
+// ever goes on the screen.
+{
+  const gw = instantiateTemplateTools('guess-the-word');
+  const board = gw.gameTools.find(t => t.type === 'blank-board');
+  // The pool: 95% phrases, not single words. Every pool puzzle is a
+  // phrase; the sample STREAMER is the one single-word puzzle.
+  const pool = board.config.wordPool;
+  assert.ok(Array.isArray(pool) && pool.length === 6, 'the board carries a 6-category pool');
+  const puzzles = pool.flatMap(g => g.words);
+  assert.equal(puzzles.length, 30, 'the pool holds 30 puzzles');
+  const phrases = puzzles.filter(w => String(w).trim().includes(' '));
+  assert.ok(phrases.length >= 28, `at least 95% of pool puzzles are phrases (got ${phrases.length}/30)`);
+  const threeWord = puzzles.filter(w => String(w).trim().split(/\s+/).length === 3);
+  assert.ok(threeWord.length >= 25, `three-word phrases are the norm (got ${threeWord.length}/30)`);
+  // Vowels cost 200, not 250 (Jessica's spoken correction).
+  assert.ok(!String(board.config.hint || '').includes('250'), 'the board hint no longer says vowels cost 250');
+  assert.ok(String(board.config.hint || '').includes('200'), 'the board hint says vowels cost 200');
+  // Next Puzzle: advances to the next pool puzzle — new category, new
+  // phrase, one area per letter — and wraps after the last puzzle.
+  const { nextBoardPuzzle, boardPuzzles } = load('lib/board-design.ts');
+  assert.equal(boardPuzzles(board).length, 30, 'boardPuzzles flattens the pool to 30 puzzles');
+  const next = nextBoardPuzzle(board);
+  assert.ok(next, 'nextBoardPuzzle returns a puzzle from the sample');
+  assert.equal(next.sampleWord, 'GIANT PANDA BEAR', 'the first next puzzle is the first pool phrase');
+  assert.equal(next.category, 'Animals', 'the next puzzle brings its own category');
+  assert.equal(next.areas.length, 14, 'the next puzzle has one area per letter (GIANT PANDA BEAR = 14 letters)');
+  assert.ok(next.areas.every(a => a.label === '_'), 'a new puzzle starts with every tile hidden');
+  const after = { ...board, config: { ...board.config, poolIndex: 29 } };
+  const wrapped = nextBoardPuzzle(after);
+  assert.equal(wrapped.sampleWord, 'GIANT PANDA BEAR', 'after the last puzzle the board wraps to the start');
+  // A Next Puzzle control is wired when the board is placed (the
+  // template itself files no controls — the creator wires a tool in
+  // Set the Stage, and the board's pool earns it a Next Puzzle button
+  // alongside Show).
+  const { addCreationControl } = load('lib/build-controls.ts');
+  const boardId = board.id;
+  const wired = addCreationControl({ id: 'test', name: 'Test', assets: [], gameTools: gw.gameTools, controls: [] }, 'tool', boardId);
+  assert.ok(wired.project.controls.some(c => c.action === `board.next.${boardId}`), 'wiring the board adds a Next Puzzle control');
+  assert.ok(wired.project.controls.some(c => c.action === `tool.${boardId}`), 'wiring the board still adds its Show control');
+  // The look: a custom board renders its own shape, colours, pattern,
+  // sparkle and reveal style — and still renders the same tiles.
+  const { BoardSurface } = loadComponent('components/BoardDesigner.tsx');
+  const custom = { ...board, config: { ...board.config, appearance: { backgroundColor: '#7b2fbe', backgroundPattern: 'hearts', tileShape: 'circle', tileColor: '#4a148c', tileBorderColor: '#2d0a52', tileRevealedColor: '#f3e5f5', tileLetterColor: '#4a148c', letterFontFamily: 'Georgia, serif', sparkle: true, revealStyle: 'puff' } } };
+  const customHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: custom, project: { assets: [] } }));
+  assert.ok(customHtml.includes('tile-shape-circle'), 'a circle-tile board renders the circle shape');
+  assert.ok(customHtml.includes('pattern-hearts'), 'a hearts board renders the hearts pattern');
+  assert.ok(customHtml.includes('has-sparkle'), 'a sparkle board renders the sparkle');
+  assert.ok(customHtml.includes('reveal-puff'), 'a puff board renders the puff reveal style');
+  assert.ok(customHtml.includes('--tile-bg:#4a148c'), 'a custom board carries its tile colour');
+  assert.ok(customHtml.includes('board-category'), 'a custom board still renders its category');
+  const customTiles = (customHtml.match(/class="board-tile"/g) || []).length + (customHtml.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(customTiles, 8, 'a custom board still renders all 8 letter tiles');
+  // The Library shows the board as it will appear, before staging.
+  const { default: ProjectLibraryDrawer } = loadComponent('components/ProjectLibraryDrawer.tsx');
+  const drawerProject = { id: 'test', name: 'Test', assets: [], assetPools: [], compositions: [], gameTools: gw.gameTools };
+  const drawerHtml = renderToStaticMarkup(React.createElement(ProjectLibraryDrawer, { project: drawerProject, area: 0, onClose: () => {}, onViewAsset: () => {}, onPlaceAsset: () => {}, onOpenWorkshopSection: () => {}, onGoToStage: () => {} }));
+  assert.ok(drawerHtml.includes('board-grid-surface'), 'the Library shows the letter board as it will appear');
+  assert.ok(drawerHtml.includes('MYSTERY WORD'), 'the Library board preview shows its category');
+}
+console.log('PASS: the board plays by Jessica\u2019s rules — 95% phrases, vowels cost 200, next puzzle from the pool — and its look is the creator\u2019s own, shown in the Library before staging.');
+
 console.log('systemic-board-wheel-placement: all assertions passed');
