@@ -1,0 +1,214 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const load = require('./load.cjs');
+
+// Systemic board / wheel / placement fixes (Jessica, 2026-12-13 — the
+// live check: the letter board showed no tiles, the dashboard wheel
+// was a list, and placed tools stacked on one spot). These are shared
+// failures, not one-template bugs: the board surface never drew its
+// areas, the host wheel panel never drew the wheel, and every
+// connection stamped the same default position. Each fix below is
+// pinned where the shared code does it, so a regression fails this
+// test instead of shipping quietly.
+
+// ---- A loader for .tsx components (load.cjs only handles .ts) --------
+// Transpiles with React JSX and stubs .css imports, recursing into
+// relative .ts/.tsx imports the same way.
+const componentCache = {};
+function loadComponent(file) {
+  const abs = path.resolve(file);
+  if (componentCache[abs]) return componentCache[abs];
+  const exportsObject = {};
+  componentCache[abs] = exportsObject;
+  const code = ts.transpileModule(fs.readFileSync(abs, 'utf8'), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const localRequire = (id) => {
+    if (id.endsWith('.css')) return {};
+    if (id === 'react') return React;
+    if (id.startsWith('.')) {
+      const resolved = path.join(path.dirname(abs), id);
+      if (fs.existsSync(resolved + '.tsx')) return loadComponent(resolved + '.tsx');
+      if (fs.existsSync(resolved + '.ts')) return load(resolved + '.ts');
+      if (fs.existsSync(resolved)) return loadComponent(resolved);
+      return require(id);
+    }
+    return require(id);
+  };
+  vm.runInNewContext(code, {
+    exports: exportsObject, require: localRequire, module: { exports: exportsObject },
+    console, Math, Date, Set, Map, JSON, Object, Array, String, Number, Boolean,
+    setTimeout, clearTimeout, crypto: require('node:crypto').webcrypto,
+  });
+  return exportsObject;
+}
+
+const { GAME_TEMPLATES, instantiateTemplateTools } = load('lib/game-templates.ts');
+const { GAME_NIGHT_TEMPLATES, applyGameNightTemplate } = load('lib/game-night-templates.ts');
+const { createProject } = load('lib/project.ts');
+const { toolHasRealContent } = load('lib/tool-content.ts');
+const { boardAreas } = load('lib/board-design.ts');
+const { addCreationControl, controlEffectResult, isDefaultOverlayResult, placementForNewControl, initialResult } = load('lib/build-controls.ts');
+
+// ---------------------------------------------------------------------------
+// 1. A blank-board's areas render on the overlay — tiles, not just a heading
+// ---------------------------------------------------------------------------
+{
+  const { BoardSurface } = loadComponent('components/BoardDesigner.tsx');
+  const project = { assets: [] };
+  const gw = instantiateTemplateTools('guess-the-word');
+  const board = gw.gameTools.find(t => t.type === 'blank-board');
+  assert.ok(board, 'the Guess the Word template has a letter board');
+  assert.equal(boardAreas(board).length, 8, 'the board carries 8 areas for STREAMER');
+  const blank = renderToStaticMarkup(React.createElement(BoardSurface, { tool: board, project }));
+  const tiles = (blank.match(/class="board-space"/g) || []).length + (blank.match(/class="board-space is-revealed"/g) || []).length;
+  assert.equal(tiles, 8, 'the board renders 8 tiles on the overlay, not just its heading');
+  assert.ok(blank.includes('board-surface'), 'the board surface renders (the heading is drawn by the overlay wrapper, not the board)');
+  assert.ok(!blank.includes('data-revealed="true"'), 'no tile claims revealed before a letter is called');
+  // A revealed letter shows on its tile.
+  const revealed = { ...board, config: { ...board.config, areas: board.config.areas.map((a, i) => i === 0 ? { ...a, label: 'S' } : a) } };
+  const shown = renderToStaticMarkup(React.createElement(BoardSurface, { tool: revealed, project }));
+  assert.ok(shown.includes('data-revealed="true"'), 'a revealed tile is marked revealed');
+  assert.ok(shown.includes('>S</div>'), 'the revealed letter S shows on its tile');
+  // A board with no areas renders its heading and artwork, never a crash.
+  const empty = renderToStaticMarkup(React.createElement(BoardSurface, { tool: { ...board, config: { ...board.config, areas: [] } }, project }));
+  assert.ok(empty.includes('board-surface'), 'an area-less board still renders its surface, never a crash');
+}
+console.log('PASS: a blank-board renders its areas as tiles on the overlay, and a revealed letter shows.');
+
+// ---------------------------------------------------------------------------
+// 2. The dashboard wheel is a wheel — a round graphic, not just a list
+// ---------------------------------------------------------------------------
+{
+  const { default: WheelHostPanel } = loadComponent('components/WheelHostPanel.tsx');
+  const gw = instantiateTemplateTools('guess-the-word');
+  const wheel = gw.gameTools.find(t => t.type === 'wheel');
+  const html = renderToStaticMarkup(React.createElement(WheelHostPanel, { tool: wheel }));
+  assert.ok(html.includes('chance-wheel'), 'the host panel shows the round wheel graphic');
+  assert.ok(html.includes('<svg'), 'the wheel is drawn as a wheel, not text');
+  assert.ok(html.includes('Bankrupt'), 'the wheel carries its wedge labels');
+  assert.ok(html.includes('<textarea'), 'the slots editor is still there for editing');
+  assert.ok(html.includes('Save wheel slots'), 'saving slots still works from the panel');
+  // The shared wheel display itself is a wheel on every surface.
+  const hostSource = fs.readFileSync('components/WheelHostPanel.tsx', 'utf8');
+  assert.ok(hostSource.includes('WheelDisplay'), 'the host panel uses the shared wheel display');
+  const editorSource = fs.readFileSync('components/GameToolEditor.tsx', 'utf8');
+  assert.ok(editorSource.includes('WheelDisplay'), 'the workshop editor still previews the wheel');
+}
+console.log('PASS: the dashboard wheel is a round wheel graphic with its wedges; slot editing still works.');
+
+// ---------------------------------------------------------------------------
+// 3. Placed tools do not share one overlay position
+// ---------------------------------------------------------------------------
+{
+  // The bare default is recognized as "never positioned", not a spot.
+  assert.ok(isDefaultOverlayResult({ ...initialResult }), 'the default result is recognized as the default');
+  assert.ok(!isDefaultOverlayResult({ ...initialResult, x: 10 }), 'a moved result is not the default');
+  assert.ok(!isDefaultOverlayResult(undefined), 'no result is not the default');
+  assert.ok(!isDefaultOverlayResult({ ...initialResult, entranceSeconds: 0.8 }), 'a default position with a deliberate effect (a duration a creator set) is a real choice, not the bare stamp');
+  // A new connection keeps the tool's own saved placement.
+  const project = createProject('Test');
+  const gw = instantiateTemplateTools('guess-the-word');
+  project.gameTools = gw.gameTools;
+  const board = gw.gameTools.find(t => t.type === 'blank-board');
+  const wheel = gw.gameTools.find(t => t.type === 'wheel');
+  const scores = gw.gameTools.find(t => t.type === 'scoreboard');
+  const boardControl = addCreationControl(project, 'tool', board.id);
+  const wheelControl = addCreationControl(boardControl.project, 'tool', wheel.id);
+  const scoresControl = addCreationControl(wheelControl.project, 'tool', scores.id);
+  const finalProject = scoresControl.project;
+  const boardCtl = finalProject.controls.find(c => c.id === boardControl.controlId);
+  const wheelCtl = finalProject.controls.find(c => c.id === wheelControl.controlId);
+  assert.deepEqual(
+    { x: boardCtl.overlayResult.x, y: boardCtl.overlayResult.y, width: boardCtl.overlayResult.width, height: boardCtl.overlayResult.height },
+    { x: 10, y: 10, width: 80, height: 75 },
+    'the board keeps its designed placement instead of the default'
+  );
+  assert.deepEqual(
+    { x: wheelCtl.overlayResult.x, y: wheelCtl.overlayResult.y, width: wheelCtl.overlayResult.width, height: wheelCtl.overlayResult.height },
+    { x: 65, y: 15, width: 30, height: 60 },
+    'the wheel keeps its designed placement instead of the default'
+  );
+  // The scoreboard's effective position (via the shared resolver) is
+  // its own placement, not the default the three used to share.
+  const scoresCtl = finalProject.controls.find(c => c.id === scoresControl.controlId);
+  const boardEff = controlEffectResult(boardCtl, finalProject, 'none');
+  const wheelEff = controlEffectResult(wheelCtl, finalProject, 'none');
+  const scoresEff = controlEffectResult(scoresCtl, finalProject, 'none');
+  const spots = [[boardEff.x, boardEff.y], [wheelEff.x, wheelEff.y], [scoresEff.x, scoresEff.y]];
+  assert.equal(new Set(spots.map(s => s.join(','))).size, 3, 'the three placed tools land at three distinct positions, never one shared spot');
+  assert.ok(!spots.some(s => s[0] === initialResult.x && s[1] === initialResult.y), 'none of them sits on the old shared default spot');
+  // A control with a deliberate position keeps it.
+  const dragged = { ...boardCtl, overlayResult: { ...initialResult, x: 5, y: 5, width: 40, height: 40 } };
+  const draggedEff = controlEffectResult(dragged, finalProject, 'none');
+  assert.equal(draggedEff.x, 5, 'a dragged position still wins over the tool placement');
+  // A tool with no saved placement gets a shifted spot, not the default.
+  const bare = createProject('Bare');
+  const first = placementForNewControl(bare, undefined);
+  const second = placementForNewControl({ ...bare, controls: [{ id: 'c1', overlayResult: first }] }, undefined);
+  assert.ok(first.x !== second.x || first.y !== second.y, 'two unplaced tools do not share one spot');
+  // The fired-tool renderer ignores the bare default (source pin).
+  const ral = fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8');
+  assert.ok(ral.includes('isDefaultOverlayResult(run.control.overlayResult)'), 'the fired-tool renderer ignores a bare-default position');
+}
+console.log('PASS: placed tools land at distinct positions — a tool keeps its designed spot, and the bare default never counts as a position.');
+
+// ---------------------------------------------------------------------------
+// 4. Sweep: every template's tools render and function
+// ---------------------------------------------------------------------------
+{
+  const ral = fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8');
+  const overlayPage = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
+  const questionCards = fs.readFileSync('components/QuestionCards.tsx', 'utf8');
+  const gameToolEditor = fs.readFileSync('components/GameToolEditor.tsx', 'utf8');
+  // A tool renders if an overlay surface references its type (either
+  // quote style). Card tools render through the card system
+  // (QuestionCards draws blank-card / question-card / random-picker);
+  // a card list is a data pool — it renders when the picker draws from
+  // it, which the editor offers as a draw source.
+  const hasType = (src, type) => src.includes(`'${type}'`) || src.includes(`"${type}"`);
+  const renders = (type) => {
+    if (type === 'card-list') return hasType(gameToolEditor, 'card-list');
+    return hasType(ral, type) || hasType(overlayPage, type) || hasType(questionCards, type);
+  };
+  // The published overlay shows a wheel, not a list of segments.
+  assert.ok(!overlayPage.includes('style={{display:"block"}}'), 'the published overlay never renders a tool as a plain list of segments');
+  assert.ok(overlayPage.includes('<WheelDisplay'), 'the published overlay draws the wheel with the shared wheel display');
+  assert.ok(overlayPage.includes('activeTool.config?.entries'), 'the published overlay scoreboard reads entries, not only teams/players');
+  assert.ok(!overlayPage.includes('Math.floor(Math.random()'), 'the published overlay never rolls a fresh random number on render');
+  // The stage trivia grid renders for any category count, not only 5.
+  const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
+  assert.ok(!page.includes('config.categories.length !== 5'), 'the stage trivia grid no longer requires exactly 5 categories');
+
+  const visualTypes = new Set(['blank-board', 'trivia-board', 'wheel', 'scoreboard', 'countdown', 'dice', 'coin-toss', 'poll', 'plinko', 'higher-lower', 'cliffhanger', 'bank', 'sound-board', 'dj-deck', 'game-tool-list', 'random-picker']);
+  const checkTemplate = (id, tools) => {
+    for (const tool of tools) {
+      assert.ok(toolHasRealContent({ gameTools: tools, assets: [] }, tool), `${id}: ${tool.name} has real content`);
+      if (tool.type === 'blank-board') assert.ok(boardAreas(tool).length > 0, `${id}: ${tool.name} has areas to draw as tiles`);
+      if (tool.type === 'wheel') assert.ok((tool.config.segments || []).length >= 2, `${id}: ${tool.name} has wedges to draw`);
+      assert.ok(renders(tool.type), `${id}: ${tool.name} (${tool.type}) renders on an overlay surface`);
+    }
+    // Visual tools (the ones positioned on the overlay) never share one exact placement.
+    const placed = tools.filter(t => visualTypes.has(t.type) && t.config.placement);
+    const spots = placed.map(t => [t.config.placement.x, t.config.placement.y, t.config.placement.width, t.config.placement.height].join(','));
+    assert.equal(new Set(spots).size, spots.length, `${id}: no two visual tools share one exact placement`);
+  };
+  for (const t of GAME_TEMPLATES) {
+    const inst = instantiateTemplateTools(t.id);
+    if (!inst) continue;
+    checkTemplate(t.id, inst.gameTools);
+  }
+  for (const t of GAME_NIGHT_TEMPLATES) {
+    const p = createProject('x');
+    applyGameNightTemplate(p, t);
+    checkTemplate(t.id, p.gameTools || []);
+  }
+}
+console.log('PASS: every template sweeps clean — every tool has real content, every board has tiles, every wheel has wedges, no two visual tools share one spot.');
+
+console.log('systemic-board-wheel-placement: all assertions passed');
