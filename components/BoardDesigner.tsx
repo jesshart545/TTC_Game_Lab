@@ -4,7 +4,7 @@ import {resolveFont} from '../lib/fonts';
 import {useEditableTool} from "./useEditableTool";
 import {useState} from 'react';
 import type {GameTool,Project} from '../lib/project';
-import {mediaKind, boardAreas} from '../lib/board-design';
+import {mediaKind, boardAreas, boardTiles, boardCategory} from '../lib/board-design';
 import './board-designer.css';
 
 export function BoardArtwork({tool,project,playing=false}:{tool:GameTool;project:Pick<Project,'assets'>;playing?:boolean}){
@@ -15,12 +15,21 @@ export function BoardArtwork({tool,project,playing=false}:{tool:GameTool;project
 }
 export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project:Pick<Project,'assets'>;playing?:boolean}){
  const appearance=(tool.config.appearance||{}) as Record<string,unknown>;
- // A board's areas ARE the game: the letter tiles of a word board, the
- // spaces of a custom board. They were defined and normalized
- // (lib/board-design) but never drawn here, so a board on the overlay
- // showed only its heading over an empty box — the reveal had nowhere
- // to appear. Every area renders as a tile at its saved position; a
- // "_" label is a blank tile, any other label is the revealed letter.
+ const placement=(tool.config.placement||{}) as Record<string,unknown>;
+ const px=typeof placement.x==='number'?placement.x:10, py=typeof placement.y==='number'?placement.y:10;
+ const pw=typeof placement.width==='number'?placement.width:80, ph=typeof placement.height==='number'?placement.height:75;
+ const hasWord=typeof tool.config.sampleWord==='string'||typeof tool.config.word==='string';
+ // A word board renders as the real show's board (Jessica, 2026-12-13,
+ // from the Wheel of Fortune board she showed): a grid of square
+ // tiles for the whole phrase, green while hidden, white with the dark
+ // letter once revealed, the category on a bar across the top. The
+ // tiles come from the WORD, so they always render — the empty-box
+ // failure came from depending on saved areas that could go missing.
+ // A custom board with no word keeps the old area-tile render.
+ if(hasWord){
+  const{rows,cols}=boardTiles(tool);
+  return <div className="board-surface board-grid-surface" style={{left:px+'%',top:py+'%',width:pw+'%',height:ph+'%',color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/><div className="board-category">{boardCategory(tool)}</div><div className="board-grid" style={{gridTemplateColumns:`repeat(${cols}, 1fr)`}}>{rows.flatMap(row=>row.map(tile=>tile.isGap?<div key={tile.id} className="board-gap"/>:<div key={tile.id} className={"board-tile"+(tile.revealed?" is-revealed":"")} data-revealed={tile.revealed?"true":"false"}>{tile.revealed?tile.letter:""}</div>))}</div>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}</div>;
+ }
  const areas=boardAreas(tool);
  return <div className="board-surface" style={{color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}{areas.map(area=>{const revealed=area.label!=="_";return <div key={area.id} className={"board-space"+(revealed?" is-revealed":"")} data-area-id={area.id} data-revealed={revealed?"true":"false"} style={{left:area.x+"%",top:area.y+"%",width:area.width+"%",height:area.height+"%"}}>{revealed?area.label:""}</div>;})}</div>;
 }
