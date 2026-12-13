@@ -13,6 +13,19 @@ const PLINKO_HOUSE_BOARD = "/game-art/plinko-board-default.webp";
 
 // The animation presents an already-selected result; it never draws another winner.
 export function wheelRotation(winner:number,count:number,progress:number){return (2160-(winner+.5)*360/Math.max(1,count))*(1-Math.pow(1-Math.min(1,Math.max(0,progress)),4));}
+// The real Wheel of Fortune wheel (Jessica, 2026-12-13, from the wheel
+// video she showed): bright wedges — red, orange, yellow, green, blue,
+// purple, pink, teal — with big dark numbers, a green centre, a gold
+// rim. The old teal/purple pair with tiny white text looked nothing
+// like it. A wheel with no custom colours of its own uses this palette;
+// a creator's own slot colours still win when they set them.
+export const WHEEL_COLORS=["#e63946","#f4842c","#ffd166","#2a9d5c","#2b6cb0","#7b2fbe","#ef476f","#06a77d"];
+export function wheelColors(config:Record<string,unknown>):string[]{
+ const slot=typeof config.slotColor==="string"&&config.slotColor?config.slotColor:"";
+ const alt=typeof config.alternateSlotColor==="string"&&config.alternateSlotColor?config.alternateSlotColor:"";
+ if(!slot&&!alt)return WHEEL_COLORS;
+ return[slot||alt,alt||slot];
+}
 // A wheel's OWN artwork (artSrc: the stage backboard Jewel generated
 // from the creator's style words at creation time, saved on the tool's
 // config as artKey — lib/chance-art) fills the panel BEHIND the wheel:
@@ -20,7 +33,7 @@ export function wheelRotation(winner:number,count:number,progress:number){return
 // the labels — is still drawn by the code above it, unchanged, because
 // the artwork never carries labels. Without artSrc the wheel renders
 // exactly as it always has.
-export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=["#154c69","#512b75"],textColor="#ffffff",artSrc}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string}) {
+export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string}) {
  const winner=Math.max(0,entries.indexOf(result));
  const slice=360/Math.max(1,entries.length);
  const progress=preview?0:Math.min(1,Math.max(0,elapsed/duration));
@@ -32,12 +45,12 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  <defs>
   <radialGradient id="wheel-rim" cx="50%" cy="42%" r="68%"><stop offset="0%" stopColor="#ffe9a8"/><stop offset="55%" stopColor="#e8a93d"/><stop offset="100%" stopColor="#9a6414"/></radialGradient>
   <radialGradient id="wheel-shade" cx="50%" cy="50%" r="50%"><stop offset="60%" stopColor="#000000" stopOpacity="0"/><stop offset="88%" stopColor="#000000" stopOpacity=".10"/><stop offset="100%" stopColor="#000000" stopOpacity=".30"/></radialGradient>
-  <radialGradient id="wheel-hub" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#fff3c4"/><stop offset="55%" stopColor="#f0b93f"/><stop offset="100%" stopColor="#a86e12"/></radialGradient>
+  <radialGradient id="wheel-hub" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#7ddba3"/><stop offset="55%" stopColor="#2a9d5c"/><stop offset="100%" stopColor="#1e7a3c"/></radialGradient>
   <linearGradient id="wheel-flapper" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff7a6b"/><stop offset="100%" stopColor="#c21430"/></linearGradient>
  </defs>
  <circle cx="100" cy="100" r="99" fill="url(#wheel-rim)"/>
  <circle cx="100" cy="100" r="98.4" fill="none" stroke="#7a520d" strokeWidth=".8"/>
- <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={colors[i%colors.length]} stroke="white" strokeWidth=".7"/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={textColor} fontSize={entries.length>16?5:8} fontWeight="700">{label.length>22?label.slice(0,21)+'…':label}</text></g>;})}</g>
+ <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={colors[i%colors.length]} stroke="white" strokeWidth=".7"/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text></g>;})}</g>
  <circle cx="100" cy="100" r="92" fill="url(#wheel-shade)" pointerEvents="none"/>
  {bulbs.map((b,i)=><circle key={i} className={b.alt?"chance-bulb a":"chance-bulb b"} cx={b.x} cy={b.y} r="2.1" fill={b.alt?"#ffd166":"#fff6da"} stroke="#8a5f0e" strokeWidth=".4"/>)}
  <circle cx="100" cy="100" r="15" fill="url(#wheel-hub)" stroke="#7a520d"/>

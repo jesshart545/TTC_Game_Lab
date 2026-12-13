@@ -65,21 +65,34 @@ const { addCreationControl, controlEffectResult, isDefaultOverlayResult, placeme
   const board = gw.gameTools.find(t => t.type === 'blank-board');
   assert.ok(board, 'the Guess the Word template has a letter board');
   assert.equal(boardAreas(board).length, 8, 'the board carries 8 areas for STREAMER');
+  // The real Wheel of Fortune board (Jessica, 2026-12-13): a grid of
+  // square tiles for the whole phrase, green while hidden, white once
+  // revealed, the category on a bar across the top.
   const blank = renderToStaticMarkup(React.createElement(BoardSurface, { tool: board, project }));
-  const tiles = (blank.match(/class="board-space"/g) || []).length + (blank.match(/class="board-space is-revealed"/g) || []).length;
-  assert.equal(tiles, 8, 'the board renders 8 tiles on the overlay, not just its heading');
-  assert.ok(blank.includes('board-surface'), 'the board surface renders (the heading is drawn by the overlay wrapper, not the board)');
+  const tiles = (blank.match(/class="board-tile"/g) || []).length + (blank.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(tiles, 8, 'the board renders 8 grid tiles on the overlay, not just its heading');
+  assert.ok(blank.includes('board-grid-surface'), 'the board renders as the framed grid surface');
+  assert.ok(blank.includes('board-category'), 'the category bar shows across the top');
+  assert.ok(blank.includes('MYSTERY WORD'), 'the category reads MYSTERY WORD for the sample word');
   assert.ok(!blank.includes('data-revealed="true"'), 'no tile claims revealed before a letter is called');
-  // A revealed letter shows on its tile.
+  // A revealed letter shows on its tile, white with the dark letter.
   const revealed = { ...board, config: { ...board.config, areas: board.config.areas.map((a, i) => i === 0 ? { ...a, label: 'S' } : a) } };
   const shown = renderToStaticMarkup(React.createElement(BoardSurface, { tool: revealed, project }));
   assert.ok(shown.includes('data-revealed="true"'), 'a revealed tile is marked revealed');
   assert.ok(shown.includes('>S</div>'), 'the revealed letter S shows on its tile');
-  // A board with no areas renders its heading and artwork, never a crash.
-  const empty = renderToStaticMarkup(React.createElement(BoardSurface, { tool: { ...board, config: { ...board.config, areas: [] } }, project }));
-  assert.ok(empty.includes('board-surface'), 'an area-less board still renders its surface, never a crash');
+  // The robustness fix: a board whose saved areas went missing still
+  // renders its tiles from the word — never an empty box again.
+  const stripped = renderToStaticMarkup(React.createElement(BoardSurface, { tool: { ...board, config: { ...board.config, areas: [] } }, project }));
+  const strippedTiles = (stripped.match(/class="board-tile"/g) || []).length;
+  assert.equal(strippedTiles, 8, 'a board with its areas stripped still renders 8 tiles from the word');
+  assert.ok(stripped.includes('board-surface'), 'an area-less board still renders its surface, never a crash');
+  // A multi-word phrase lays out as a grid with word gaps.
+  const phrase = { ...board, config: { ...board.config, sampleWord: 'GOLD RING', areas: [] } };
+  const phraseHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: phrase, project }));
+  assert.equal((phraseHtml.match(/class="board-tile"/g) || []).length, 8, 'GOLD RING renders 8 letter tiles');
+  assert.ok(phraseHtml.includes('board-gap'), 'the word gap renders as a blank cell, not a tile');
 }
-console.log('PASS: a blank-board renders its areas as tiles on the overlay, and a revealed letter shows.');
+console.log('PASS: the letter board renders as the real show grid — green tiles, category on top, revealed letters white — even when its saved areas are gone.');
 
 // ---------------------------------------------------------------------------
 // 2. The dashboard wheel is a wheel — a round graphic, not just a list
@@ -94,6 +107,14 @@ console.log('PASS: a blank-board renders its areas as tiles on the overlay, and 
   assert.ok(html.includes('Bankrupt'), 'the wheel carries its wedge labels');
   assert.ok(html.includes('<textarea'), 'the slots editor is still there for editing');
   assert.ok(html.includes('Save wheel slots'), 'saving slots still works from the panel');
+  // The real Wheel of Fortune wheel (Jessica, 2026-12-13, from the wheel
+  // video she showed): bright wedges, big dark numbers, a green centre —
+  // not the old teal/purple pair with tiny white text.
+  assert.ok(html.includes('#e63946') && html.includes('#2a9d5c') && html.includes('#ffd166'), 'the wedges use the bright real-show palette');
+  assert.ok(!html.includes('#154c69') && !html.includes('#512b75'), 'the old teal/purple pair is gone from the wheel');
+  assert.ok(html.includes('font-size="9"'), 'twenty wedges still get a readable label size, not the old size 5');
+  assert.ok(html.includes('fill="#14213a"'), 'the wedge labels are dark on the bright wedges, like the real wheel');
+  assert.ok(html.includes('#1e7a3c'), 'the centre hub is green, like the real wheel');
   // The shared wheel display itself is a wheel on every surface.
   const hostSource = fs.readFileSync('components/WheelHostPanel.tsx', 'utf8');
   assert.ok(hostSource.includes('WheelDisplay'), 'the host panel uses the shared wheel display');
@@ -126,12 +147,12 @@ console.log('PASS: the dashboard wheel is a round wheel graphic with its wedges;
   const wheelCtl = finalProject.controls.find(c => c.id === wheelControl.controlId);
   assert.deepEqual(
     { x: boardCtl.overlayResult.x, y: boardCtl.overlayResult.y, width: boardCtl.overlayResult.width, height: boardCtl.overlayResult.height },
-    { x: 10, y: 10, width: 80, height: 75 },
+    { x: 2, y: 8, width: 58, height: 78 },
     'the board keeps its designed placement instead of the default'
   );
   assert.deepEqual(
     { x: wheelCtl.overlayResult.x, y: wheelCtl.overlayResult.y, width: wheelCtl.overlayResult.width, height: wheelCtl.overlayResult.height },
-    { x: 65, y: 15, width: 30, height: 60 },
+    { x: 63, y: 8, width: 35, height: 52 },
     'the wheel keeps its designed placement instead of the default'
   );
   // The scoreboard's effective position (via the shared resolver) is
@@ -193,10 +214,18 @@ console.log('PASS: placed tools land at distinct positions — a tool keeps its 
       if (tool.type === 'wheel') assert.ok((tool.config.segments || []).length >= 2, `${id}: ${tool.name} has wedges to draw`);
       assert.ok(renders(tool.type), `${id}: ${tool.name} (${tool.type}) renders on an overlay surface`);
     }
-    // Visual tools (the ones positioned on the overlay) never share one exact placement.
+    // Visual tools (the ones positioned on the overlay) never share one exact placement,
+    // and their boxes never overlap at all — the Guess the Word wheel used to sit
+    // on top of the scores and both sat on top of the board (Jessica, 2026-12-13).
     const placed = tools.filter(t => visualTypes.has(t.type) && t.config.placement);
     const spots = placed.map(t => [t.config.placement.x, t.config.placement.y, t.config.placement.width, t.config.placement.height].join(','));
     assert.equal(new Set(spots).size, spots.length, `${id}: no two visual tools share one exact placement`);
+    const rect = (t) => { const p = t.config.placement; return { x1: p.x, y1: p.y, x2: p.x + p.width, y2: p.y + p.height }; };
+    for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+      const a = rect(placed[i]), b = rect(placed[j]);
+      const overlap = a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+      assert.ok(!overlap, `${id}: ${placed[i].name} and ${placed[j].name} do not overlap on the overlay`);
+    }
   };
   for (const t of GAME_TEMPLATES) {
     const inst = instantiateTemplateTools(t.id);
@@ -209,6 +238,6 @@ console.log('PASS: placed tools land at distinct positions — a tool keeps its 
     checkTemplate(t.id, p.gameTools || []);
   }
 }
-console.log('PASS: every template sweeps clean — every tool has real content, every board has tiles, every wheel has wedges, no two visual tools share one spot.');
+console.log('PASS: every template sweeps clean — every tool has real content, every board has tiles, every wheel has wedges, no two visual tools share one spot or overlap.');
 
 console.log('systemic-board-wheel-placement: all assertions passed');

@@ -58,7 +58,7 @@ const triviaNight: GameTemplate = {
     gameTools: [
       {
         id: "tn-board", type: "trivia-board", name: "Trivia Board", enabled: true, inToolbox: true, inOverlayBuild: false,
-        config: { placement: {x:10,y:10,width:80,height:75},
+        config: { placement: {x:2,y:8,width:58,height:78},
           title: "Trivia Night Board",
           categories: [
             {
@@ -133,11 +133,11 @@ const triviaNight: GameTemplate = {
       },
       {
         id: "tn-card", type: "question-card", name: "Question Card", enabled: true, inToolbox: true, inOverlayBuild: false,
-        config: { placement: {x:20,y:20,width:60,height:55}, poolId: "tn-pool", ...cardSkin("#101827", "#20e8ff") },
+        config: { placement: {x:63,y:42,width:35,height:40}, poolId: "tn-pool", ...cardSkin("#101827", "#20e8ff") },
       },
       {
         id: "tn-scores", type: "scoreboard", name: "Team Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
-        config: { placement: {x:72,y:12,width:24,height:55},
+        config: { placement: {x:63,y:8,width:35,height:30},
           entries: [
             { id: "team-alpha", name: "Team Alpha", score: 0 },
             { id: "team-bravo", name: "Team Bravo", score: 0 },
@@ -209,7 +209,7 @@ const millionQuiz: GameTemplate = {
       gameTools: [
         {
           id: "mq-board", type: "trivia-board", name: "Money Ladder", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:10,y:10,width:80,height:75},
+          config: { placement: {x:2,y:8,width:58,height:78},
             title: "Money Ladder",
             categories: [
               {
@@ -225,15 +225,15 @@ const millionQuiz: GameTemplate = {
         },
         {
           id: "mq-card", type: "question-card", name: "Million Question Card", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55}, poolId: "mq-pool", ...cardSkin("#0d1b2a", "#ffd166") },
+          config: { placement: {x:63,y:59,width:35,height:30}, poolId: "mq-pool", ...cardSkin("#0d1b2a", "#ffd166") },
         },
         {
           id: "mq-winnings", type: "scoreboard", name: "Winnings", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55}, entries: [{ id: "contestant", name: "Contestant", score: 0 }] },
+          config: { placement: {x:63,y:8,width:35,height:20}, entries: [{ id: "contestant", name: "Contestant", score: 0 }] },
         },
         {
           id: "mq-lifelines", type: "game-tool-list", name: "Lifelines", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:65,y:15,width:30,height:60},
+          config: { placement: {x:63,y:31,width:35,height:25},
             entries: [
               { id: "fifty", name: "50:50", meaning: "Remove two wrong answers — once per game" },
               { id: "phone", name: "Phone a Friend", meaning: "Call someone for 30 seconds of help — once per game" },
@@ -300,8 +300,9 @@ const guessTheWord: GameTemplate = {
       gameTools: [
         {
           id: "gw-board", type: "blank-board", name: "Letter Board", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:10,y:10,width:80,height:75},
+          config: { placement: {x:2,y:8,width:58,height:78},
             title: "Mystery Word — 8 letters",
+            category: "MYSTERY WORD",
             areas,
             sampleWord,
             hint: "Spin the word wheel, call a consonant, and reveal every place that letter appears: set those board areas to the letter and update the word card to match. Bankrupt wipes the round's winnings, vowels cost 250, solving takes the bank.",
@@ -309,7 +310,7 @@ const guessTheWord: GameTemplate = {
         },
         {
           id: "gw-wheel", type: "wheel", name: "Word Wheel", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:65,y:15,width:30,height:60},
+          config: { placement: {x:63,y:8,width:35,height:52},
             title: "Word Wheel",
             segments: wheelSegments,
           },
@@ -326,7 +327,7 @@ const guessTheWord: GameTemplate = {
         },
         {
           id: "gw-word", type: "blank-card", name: "Word Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55},
+          config: { placement: {x:63,y:81,width:35,height:13},
             text: "_ _ _ _ _ _ _ _",
             sampleText: "_ _ _ _ _ _ _ _",
             hint: "Shows the current reveal state (e.g. S _ R E A _ E R). Update it every time a letter is revealed on the board, so the card and the board always show the same letters.",
@@ -334,7 +335,7 @@ const guessTheWord: GameTemplate = {
         },
         {
           id: "gw-scores", type: "scoreboard", name: "Word Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55},
+          config: { placement: {x:63,y:63,width:35,height:16},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
               { id: "player-2", name: "Player 2", score: 0 },
@@ -381,7 +382,7 @@ const wordAssociation: GameTemplate = {
       gameTools: [
         {
           id: "wa-card", type: "blank-card", name: "Prompt Word Card", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55},
+          config: { placement: {x:2,y:8,width:58,height:78},
             text: "OCEAN",
             sampleText: "OCEAN",
             sampleAssociations: rounds[0].associations,
@@ -400,7 +401,7 @@ const wordAssociation: GameTemplate = {
         },
         {
           id: "wa-scores", type: "scoreboard", name: "Association Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55},
+          config: { placement: {x:63,y:8,width:35,height:30},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
               { id: "player-2", name: "Player 2", score: 0 },
@@ -481,7 +482,7 @@ const guessTheLogo: GameTemplate = {
       gameTools: [
         {
           id: "gl-card", type: "blank-card", name: "Logo Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55},
+          config: { placement: {x:2,y:8,width:58,height:78},
             text: rounds[0].stages[0],
             sampleText: rounds[0].stages[0],
             hint: "Paste the current stage description (or upload your logo image as an overlay asset) then press Show Stage.",
@@ -499,7 +500,7 @@ const guessTheLogo: GameTemplate = {
         },
         {
           id: "gl-scores", type: "scoreboard", name: "Logo Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55},
+          config: { placement: {x:63,y:8,width:35,height:30},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
               { id: "player-2", name: "Player 2", score: 0 },
@@ -550,7 +551,7 @@ const pictureReveal: GameTemplate = {
       gameTools: [
         {
           id: "pr-board", type: "blank-board", name: "Reveal Grid", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:10,y:10,width:80,height:75},
+          config: { placement: {x:2,y:8,width:58,height:78},
             title: "Mystery Picture — 12 tiles",
             areas: tiles,
             hint: "Place your image behind this grid (overlay asset or board background). Remove or relabel tiles as you reveal them.",
@@ -558,7 +559,7 @@ const pictureReveal: GameTemplate = {
         },
         {
           id: "pr-tiles", type: "blank-card", name: "Tiles Removed", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55},
+          config: { placement: {x:63,y:42,width:35,height:25},
             text: "Tiles removed: —",
             sampleText: "Tiles removed: —",
             hint: "Type the removed tile numbers (e.g. “Tiles removed: 3, 7, 11”) in the card panel, then press Update Tiles.",
@@ -566,7 +567,7 @@ const pictureReveal: GameTemplate = {
         },
         {
           id: "pr-scores", type: "scoreboard", name: "Reveal Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55},
+          config: { placement: {x:63,y:8,width:35,height:30},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
               { id: "player-2", name: "Player 2", score: 0 },
@@ -649,15 +650,15 @@ const escapeRoom: GameTemplate = {
         },
         {
           id: "er-active", type: "question-card", name: "Active Puzzle", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55}, poolId: "er-pool", ...cardSkin("#141021", "#b388ff") },
+          config: { placement: {x:2,y:8,width:58,height:78}, poolId: "er-pool", ...cardSkin("#141021", "#b388ff") },
         },
         {
           id: "er-timer", type: "countdown", name: "Escape Timer", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:40,y:10,width:20,height:15}, seconds: 3600 },
+          config: { placement: {x:63,y:8,width:35,height:14}, seconds: 3600 },
         },
         {
           id: "er-lock", type: "blank-card", name: "Combination Lock", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:20,y:20,width:60,height:55},
+          config: { placement: {x:63,y:25,width:35,height:30},
             text: "LOCK 1: _ _ _",
             sampleText: "LOCK 1: _ _ _",
             hint: "Type the lock state (e.g. “LOCK 1: 7 _ 9”) in the card panel, then press Show Lock.",
@@ -665,7 +666,7 @@ const escapeRoom: GameTemplate = {
         },
         {
           id: "er-progress", type: "scoreboard", name: "Puzzles Solved", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:72,y:12,width:24,height:55}, entries: [{ id: "escape-team", name: "Escape Team", score: 0 }] },
+          config: { placement: {x:63,y:58,width:35,height:20}, entries: [{ id: "escape-team", name: "Escape Team", score: 0 }] },
         },
       ],
       controls: [
