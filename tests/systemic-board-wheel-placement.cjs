@@ -75,11 +75,20 @@ const { addCreationControl, controlEffectResult, isDefaultOverlayResult, placeme
   assert.ok(blank.includes('board-category'), 'the category bar shows across the top');
   assert.ok(blank.includes('MYSTERY WORD'), 'the category reads MYSTERY WORD for the sample word');
   assert.ok(!blank.includes('data-revealed="true"'), 'no tile claims revealed before a letter is called');
-  // A revealed letter shows on its tile, white with the dark letter.
+  // A revealed letter shows on its tile, white with the dark letter —
+  // and the tile FLIPS to it (Jessica, 2026-12-13): the real board's
+  // tiles turn over when a letter is called, they don't just appear.
   const revealed = { ...board, config: { ...board.config, areas: board.config.areas.map((a, i) => i === 0 ? { ...a, label: 'S' } : a) } };
   const shown = renderToStaticMarkup(React.createElement(BoardSurface, { tool: revealed, project }));
   assert.ok(shown.includes('data-revealed="true"'), 'a revealed tile is marked revealed');
-  assert.ok(shown.includes('>S</div>'), 'the revealed letter S shows on its tile');
+  assert.ok(shown.includes('board-tile-front'), 'each tile has a green front face');
+  assert.ok(shown.includes('board-tile-back'), 'each tile has a white back face carrying the letter');
+  assert.ok(shown.includes('>S</span>'), 'the revealed letter S shows on the back face of its tile');
+  const boardCss = fs.readFileSync(path.join(__dirname, '..', 'components', 'board-designer.css'), 'utf8');
+  assert.ok(boardCss.includes('rotateY(180deg)'), 'the revealed tile rotates 180deg to its back face');
+  assert.ok(boardCss.includes('backface-visibility:hidden'), 'tile faces hide their backs so only one face shows at a time');
+  assert.ok(boardCss.includes('transform-style:preserve-3d'), 'the tile keeps its 3D flip');
+  assert.ok(boardCss.includes('transition:transform'), 'the flip animates instead of snapping');
   // The robustness fix: a board whose saved areas went missing still
   // renders its tiles from the word — never an empty box again.
   const stripped = renderToStaticMarkup(React.createElement(BoardSurface, { tool: { ...board, config: { ...board.config, areas: [] } }, project }));
@@ -92,7 +101,7 @@ const { addCreationControl, controlEffectResult, isDefaultOverlayResult, placeme
   assert.equal((phraseHtml.match(/class="board-tile"/g) || []).length, 8, 'GOLD RING renders 8 letter tiles');
   assert.ok(phraseHtml.includes('board-gap'), 'the word gap renders as a blank cell, not a tile');
 }
-console.log('PASS: the letter board renders as the real show grid — green tiles, category on top, revealed letters white — even when its saved areas are gone.');
+console.log('PASS: the letter board renders as the real show grid — green tiles, category on top, revealed letters flip over white — even when its saved areas are gone.');
 
 // ---------------------------------------------------------------------------
 // 2. The dashboard wheel is a wheel — a round graphic, not just a list
@@ -239,5 +248,29 @@ console.log('PASS: placed tools land at distinct positions — a tool keeps its 
   }
 }
 console.log('PASS: every template sweeps clean — every tool has real content, every board has tiles, every wheel has wedges, no two visual tools share one spot or overlap.');
+
+// ---------------------------------------------------------------------------
+// 5. A fired board shows the board, not an empty panel
+// ---------------------------------------------------------------------------
+// The live board showed no tiles because a "Show" click (or selecting
+// the board) renders a ToolRun, and ToolRun drew the generic opaque
+// panel — dark slab, heading, no tiles — at the board's own spot,
+// on top of the tile grid underneath (Jessica, 2026-12-13). A fired
+// board must draw the board itself.
+{
+  const { default: RuntimeActionLayers } = loadComponent('components/RuntimeActionLayers.tsx');
+  const gw = instantiateTemplateTools('guess-the-word');
+  const board = { ...gw.gameTools.find(t => t.type === 'blank-board'), inOverlayBuild: true };
+  const project = { assets: [], controls: [], gameTools: gw.gameTools.map(t => t.type === 'blank-board' ? board : t) };
+  const showControl = { id: 'show-board', action: 'tool.gw-board', label: 'Show Letter Board', toolIds: ['gw-board'], overlayResult: { x: 2, y: 8, width: 58, height: 78 } };
+  const runtime = { runs: [{ id: 1, at: Date.now(), control: showControl, tool: board }], cardStates: {}, bankStates: {}, deckStates: {}, soundStates: {}, flash: false, remove: () => {} };
+  const html = renderToStaticMarkup(React.createElement(RuntimeActionLayers, { runtime, project, live: false }));
+  assert.ok(html.includes('board-grid-surface'), 'a fired board renders the tile grid surface');
+  assert.ok(html.includes('board-category'), 'a fired board renders the category bar');
+  const firedTiles = (html.match(/class="board-tile"/g) || []).length + (html.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(firedTiles, 8, 'a fired board renders all 8 letter tiles');
+  assert.ok(!html.includes('Mystery Word — 8 letters'), 'a fired board does not render the empty panel heading');
+}
+console.log('PASS: a fired board shows the board itself — tiles and category, no empty panel on top.');
 
 console.log('systemic-board-wheel-placement: all assertions passed');

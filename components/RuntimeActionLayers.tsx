@@ -202,6 +202,13 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run:
   // scroll: the board scales to fit its box instead (PlinkoDisplay
   // fill). Every other tool keeps the panel treatment unchanged.
   const isPlinko = tool.type === "plinko";
+  // A letter board is a stage piece, not a panel (Jessica, 2026-12-13):
+  // the generic run panel is an opaque dark slab at the board's own
+  // spot, so it sat on top of the board's tile grid and hid it — the
+  // live board showed only the panel and its heading, never a tile.
+  // The board is already drawn by the board section below whenever it
+  // is placed, so a fired board adds nothing here.
+  if(tool.type==='blank-board')return null;
   return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(isPlinko?{backgroundColor:"transparent",border:"none",padding:0}:{}), maxHeight:`${76 / Math.max(1,count) - 3}%`, overflow:isPlinko?"hidden":"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
     {!isPlinko && <ToolArtwork tool={tool} assets={assets}/>}{!isPlinko && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
     {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}
