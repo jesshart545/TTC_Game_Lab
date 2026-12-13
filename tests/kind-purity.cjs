@@ -32,41 +32,63 @@ const draftSystemOf = (source) => source.slice(source.indexOf('const DRAFT_SYSTE
   console.log('PASS: G1/N3 — the Question cards tile carries no talk-show picture.');
 }
 
-// --- T1: talk quiz heading speaks to the audience, not a class -------------
+// --- T1: the talk stage carries no quiz heading at all ----------------------
+// (The topics are gone from the page, 2026-12-12/13 — no quiz
+// heading stands on the talk stage in either branch, so there is
+// no heading left to get the audience/class wording wrong. The
+// distinction still lives where Jewel offers it: her example asks
+// in the panel — the classroom asks offer a quiz, the talk-show
+// asks carry none.)
 {
   const stage = read('components/TalkshowStage.tsx');
-  assert(stage.includes('Quiz your audience or create follow up questions for your prompt'), 'the talk-show quiz heading quizzes the audience');
-  assert(!stage.includes('"Quiz your class or create follow up questions for your prompt"'), 'no classroom heading in the talk-show branch');
-  assert(stage.includes('Quiz your class — quizzes, tasks and tests from your curriculum'), 'the classroom branch keeps its own heading');
-  console.log('PASS: T1 — the talk-show quiz heading says audience, the classroom heading stays.');
+  assert(!stage.includes('Quiz your audience or create follow up questions for your prompt'), 'no talk-show quiz heading stands on the stage');
+  assert(!stage.includes('"Quiz your class or create follow up questions for your prompt"'), 'no classroom heading stands on the stage either');
+  assert(!stage.includes('Quiz your class — quizzes, tasks and tests from your curriculum'), 'no classroom quiz heading stands on the stage');
+  const panel = read('components/WorkshopAiPanel.tsx');
+  assert(panel.includes('["Make a quiz","Make a quiz from my curriculum for my class."]'), 'the classroom asks still offer a quiz');
+  const talkAsks = panel.slice(panel.indexOf('[["Design my background"'), panel.indexOf(']]', panel.indexOf('[["Design my background"')));
+  assert(!/quiz/i.test(talkAsks), 'the talk-show asks carry no quiz ask');
+  console.log('PASS: T1 — no quiz heading stands on the talk stage; the classroom asks still offer a quiz, the talk-show asks carry none.');
 }
 
 // --- T2: the talk cutscene example is a talk picture, not radio ------------
+// (The example lives in the step library underneath now — the stage
+// itself, 2026-12-12/13, shows no examples.)
 {
+  const steps = read('components/TalkshowSteps.tsx');
+  assert(!steps.includes('/redesign/kind-radio.webp'), 'no radio picture in the talk step library');
+  assert(steps.includes('/redesign/talk-backdrop-example.webp'), 'the cutscene example is a talk-show picture');
   const stage = read('components/TalkshowStage.tsx');
-  assert(!stage.includes('src="/redesign/kind-radio.webp"'), 'no radio picture in the talk Media topic');
-  assert(stage.includes('src="/redesign/talk-backdrop-example.webp"'), 'the cutscene example is a talk-show picture');
+  assert(!stage.includes('/redesign/kind-radio.webp') && !stage.includes('/redesign/talk-backdrop-example.webp'), 'the stage shows no example picture at all');
   console.log('PASS: T2 — the talk cutscene example shows a talk picture.');
 }
 
-// --- T3: talk uploads speak quiz, not trivia -------------------------------
+// --- T3: the talk stage carries no upload card ------------------------------
+// (The upload box is gone from the page with the topics,
+// 2026-12-12/13 — there is no talk upload card left to carry
+// trivia wording. The upload copy lives in the assets panel's
+// box, outside Imagine and Create.)
 {
   const stage = read('components/TalkshowStage.tsx');
-  assert(stage.includes('A .txt file of your own quiz questions becomes a question list.'), 'talk uploads speak quiz questions');
-  assert(!stage.includes('your own trivia questions becomes a question list'), 'no trivia wording in the talk upload card');
-  console.log('PASS: T3 — the talk upload card says quiz questions.');
+  assert(!stage.includes('Upload your media'), 'no upload card stands on the talk stage');
+  assert(!stage.includes('A .txt file of your own quiz questions becomes a question list.'), 'no quiz-upload copy stands on the stage');
+  assert(!stage.includes('your own trivia questions becomes a question list'), 'no trivia wording in the talk stage');
+  console.log('PASS: T3 — the talk stage carries no upload card.');
 }
 
 // --- T4: the research sample follows the branch ----------------------------
+// (The samples still live in the path library; the stage,
+// 2026-12-12/13, picks no sample and labels none — Jewel carries
+// the research in conversation.)
 {
   const path = read('lib/talkshow-path.ts');
   const stage = read('components/TalkshowStage.tsx');
   assert(path.includes('SAMPLE_RESEARCH_TALK'), 'a talk-show research sample exists');
   assert(path.includes('What makes a talk show opening land with its audience?'), 'the talk sample asks a talk-show question');
-  assert(stage.includes('SAMPLE_RESEARCH_TALK'), 'the stage picks the talk sample');
-  assert(stage.includes('"Sample question · a talk show"'), 'the talk branch labels its sample a talk show');
-  assert(stage.includes('project.talkBranch === "classroom" ? SAMPLE_RESEARCH : SAMPLE_RESEARCH_TALK'), 'the sample is branch-aware');
-  console.log('PASS: T4 — the research sample is a talk-show sample for a talk show, the classroom sample only for a classroom.');
+  assert(!stage.includes('SAMPLE_RESEARCH_TALK'), 'the stage picks no research sample');
+  assert(!stage.includes('"Sample question · a talk show"'), 'the stage labels no sample a talk show');
+  assert(!stage.includes('project.talkBranch === "classroom" ? SAMPLE_RESEARCH : SAMPLE_RESEARCH_TALK'), 'the stage carries no branch-aware sample switch');
+  console.log('PASS: T4 — the talk-show sample stands in the path library; the stage picks none.');
 }
 
 // --- T5: the classroom hint says class, not show ---------------------------
@@ -79,11 +101,18 @@ const draftSystemOf = (source) => source.slice(source.indexOf('const DRAFT_SYSTE
 }
 
 // --- N1: the Game Night ask speaks game night, not show --------------------
+// The tiles row came off the scratch screen (Jessica, 2026-12-12), so
+// the ask carries no pieces-tap sentence at all — but the ask itself
+// still speaks its own kind's words: game night for Game Night, show
+// for gameshow.
 {
   const flow = read('app/project/new/flow.tsx');
-  assert(flow.includes('Then tap the pieces your game night needs.'), 'the Game Night ask speaks game night');
-  assert(flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask still speaks show');
-  console.log('PASS: N1 — the Game Night creation screen asks for the pieces its game night needs.');
+  assert(flow.includes('the title of your game'), 'the Game Night ask speaks game night');
+  assert(flow.includes('what you envision for your game night'), 'the Game Night ask speaks game night');
+  assert(flow.includes('the title of your show'), 'the gameshow ask still speaks show');
+  assert(flow.includes('what you envision for your show'), 'the gameshow ask still speaks show');
+  assert(!flow.includes('Then tap the pieces'), 'no pieces-tap sentence on any scratch screen');
+  console.log('PASS: N1 — the Game Night creation screen asks in game-night words, with no pieces tap.');
 }
 
 // --- T6/R1/N2: the shared concept walkthrough is kind-neutral -------------

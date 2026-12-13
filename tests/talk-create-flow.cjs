@@ -106,12 +106,10 @@ console.log('PASS: the branch question stands alone as its own step; picking a b
 // grid for talk and a talk scratch start carries no pieces. The two
 // talk pieces themselves are NOT deleted: the kind still offers them
 // (they stay reachable through Jewel and the Library). The tiles row
-// itself stands for gameshow and game night (Jessica, 2026-12-12:
-// she has not ruled on the row, so it stays) — gated to kinds other
-// than radio and talk.
-assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
-assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen offers pieces tiles for gameshow and game night');
-assert(flow.includes('kind !== "radio" && kind !== "talk"'), 'the tiles row is gated away from radio and talk');
+// came off the scratch screen for every kind (Jessica, 2026-12-12) —
+// after title and idea the creator goes straight to Jewel.
+assert(!flow.includes('np-pieces'), 'no pieces tiles row on the scratch screen');
+assert(!flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen renders no pieces tiles for any kind');
 const talkStartAt = flow.indexOf('if (kind === "talk") {\n      scratch.pieces = [];');
 assert(talkStartAt >= 0, 'a talk scratch start carries no pieces');
 assert(flow.includes('scratch.talkBranch = talkBranch ?? undefined;'), 'the scratch start carries the picked branch');
@@ -143,17 +141,20 @@ assert(flow.includes('theme: kind === "talk" || kind === "gameshow" ? theme.trim
 assert(flow.includes('if ((start.kind === "talk" || start.kind === "gameshow") && start.theme)'), 'creation seeds the talk theme into gamePlan.theme as before');
 console.log('PASS: topic (talk show) and subject content (classroom) both seed gamePlan.theme the existing talk way.');
 
-// 6. The canned greeting is talk-worded and branch-aware — no
-// gameshow furniture (no trivia generator, no board templates) in a
-// talk project. The shared gameshow seed stays for the kinds that
-// already had it.
+// 6. The greeting is branch-aware in the creator's own words —
+// "your class" for a classroom, "your talk show" for a talk show —
+// and it is the verbatim opening script, not a canned rundown: the
+// detailed branch framing (curriculum vs background/music/cutscene)
+// lives in Jewel's talk addendum in the route (section 7 below).
+// No gameshow furniture (no trivia generator, no board templates)
+// in a talk project. The old generic seed is gone from every kind.
 const greetAt = flow.indexOf('if (start.kind === "talk") {');
 const greet = flow.slice(greetAt, greetAt + 1400);
-assert(greet.includes('build your curriculum, make quizzes, tasks and tests from it'), 'the classroom greeting speaks classroom');
-assert(greet.includes('design your background artwork, make music or a cutscene video'), 'the talk-show greeting speaks talk show');
+assert(greet.includes('jewelOpeningMessage('), 'the talk greeting is the verbatim opening script');
+assert(greet.includes('talkBranch === "classroom" ? "class" : "talk show"'), 'the classroom greeting speaks classroom — "your class", never "your show"');
 assert(!/trivia|board template/i.test(greet), 'no gameshow words in a talk project\'s greeting');
-assert(flow.includes('start with the trivia generator, board and tool templates, uploads, or Asset Composer'), 'the shared seed is unchanged for the kinds that already had it');
-console.log('PASS: talk greetings are branch-aware talk wording; every other kind\'s greeting is byte-identical.');
+assert(!flow.includes('start with the trivia generator'), 'the old generic seed is gone from every kind — all greetings are the verbatim opening script');
+console.log('PASS: talk greetings name the branch in the creator’s own words; every kind opens with the same verbatim script.');
 
 // 7. Jewel's talk addendum is branch-framed: classroom framing
 // (curriculum first, quizzes/tasks/tests from the curriculum, a
@@ -187,16 +188,16 @@ assert.equal(route.split('GENERATION_ADDENDUM + talk').length - 1, 2, 'both prom
 assert(!route.includes('(talkShow ? JEWEL_TALKSHOW_ADDENDUM : "")'), 'the unframed addendum is no longer composed directly');
 console.log('PASS: Jewel\'s talk addendum is branch-framed, and YouTube is taught as an ask in both branches.');
 
-// 8. The stage and the composer speak the branch: TalkshowStage
-// headings are branch-aware with the talk-show wording as the
-// standing default, and the panel's example requests and placeholder
-// are talk-worded per branch — while the gameshow defaults and the
-// radio wording stay byte-identical for their kinds.
-assert(stage.includes('project.talkBranch === "classroom"'), 'the talk stage reads the stored branch');
-assert(stage.includes('First let’s decide on a background (flat/animated)'), 'the talk-show background heading stands as the default');
-assert(stage.includes('First let’s decide on a backdrop for this lesson (flat/animated)'), 'the classroom background heading names a per-lesson backdrop');
-assert(stage.includes('Quiz your class — quizzes, tasks and tests from your curriculum'), 'the classroom quiz heading speaks curriculum');
-assert(stage.includes('Your class is about: '), 'the classroom research heading speaks class');
+// 8. The stage speaks no branch at all — it holds ONLY the title,
+// the idea, and Jewel's conversation (Jessica, 2026-12-12/13).
+// The branch framing lives in Jewel's conversation (her addendum,
+// section 7) and in the panel's example requests and placeholders
+// below — never as headings or topics on the page.
+assert(!stage.includes('project.talkBranch'), 'the talk stage reads no branch — the page holds only the two inputs and Jewel');
+assert(!stage.includes('First let’s decide on a background (flat/animated)'), 'no background heading stands on the talk stage');
+assert(!stage.includes('First let’s decide on a backdrop for this lesson (flat/animated)'), 'no per-lesson backdrop heading stands on the talk stage');
+assert(!stage.includes('Quiz your class — quizzes, tasks and tests from your curriculum'), 'no classroom quiz heading stands on the talk stage');
+assert(!stage.includes('Your class is about: '), 'no classroom research heading stands on the talk stage');
 assert(panel.includes('project.talkBranch==="classroom"'), 'the panel reads the stored branch');
 assert(panel.includes('Build my curriculum'), 'classroom example requests lead with the curriculum');
 assert(panel.includes('Design my background'), 'talk-show example requests lead with the background');
@@ -205,7 +206,7 @@ assert(panel.includes('Example: Make a background for my talk show and a short i
 assert(panel.includes('Example: Help me create a music quiz with easy host controls.'), 'the gameshow composer placeholder is unchanged');
 assert(panel.includes('Help me plan my game. Ask me what you need to know.'), 'the gameshow example requests are unchanged');
 assert(panel.includes('Example: Build my playlist and set up a sound board with my intro and effects.'), 'the radio composer placeholder is unchanged');
-console.log('PASS: stage headings, example requests and placeholders are branch-aware for talk; other kinds unchanged.');
+console.log('PASS: the composer speaks the branch for talk; other kinds unchanged — and the talk stage itself carries no branch headings.');
 
 // 9. Existing talk projects with no talkBranch behave as talk shows:
 // every branch check in the talk surfaces keys on the classroom
@@ -219,19 +220,19 @@ assert.equal(legacy.talkBranch, undefined, 'a talk project without the field is 
 console.log('PASS: talk projects with no stored branch behave as talk shows — nothing already built changes.');
 
 // 10. Background first, the prompt-line handoff, and the library
-// door (Jessica, 2026-11-24): in BOTH branches Jewel's flow starts
-// with background imagery — the stage's topic order opens with the
-// background, the classroom addendum opens with background imagery
-// ahead of the curriculum — and the scratch screen carries exactly
-// one prompt line under the title/topic area, handing the creator
-// straight to Jewel. Nothing Jewel makes is buried: the gold
-// library door stands in the talk create area ahead of the topics.
-assert(stage.includes('const TALK_TOPICS = ["background", "prompt", "research", "quiz", "media", "missed"] as const;'), 'the talk stage topic order starts with the background in both branches');
+// (Jessica, 2026-11-24 + 2026-12-12/13): in BOTH branches Jewel's
+// flow starts with background imagery — the classroom addendum
+// opens with background imagery ahead of the curriculum — and the
+// scratch screen carries exactly one prompt line under the
+// title/topic area, handing the creator straight to Jewel. Nothing
+// Jewel makes is buried: the Library opens from the top bar on the
+// Create page (the stage itself carries no door and no topics).
+assert(!stage.includes('const TALK_TOPICS'), 'the talk stage carries no topic order on the page — the order lives in Jewel\'s conversation and the workflow model');
 const promptLineAt = flow.indexOf('Okay, now let’s start building your idea with Jewel.');
 assert(promptLineAt > talkBranchStart, 'one prompt line stands below the title/topic area, handing the creator to Jewel — not a form field, not a step');
-assert(stage.includes('gsw-library-door') && stage.includes('Your library & uploads'), 'the gold library door stands in the talk create area');
-assert(stage.indexOf('Your library & uploads') < stage.indexOf('topic === "background"'), 'the library door stands ahead of the topic areas, not buried below them');
-console.log('PASS: background first in both branches; one prompt line hands the creator to Jewel; the library door stands prominent.');
+assert(page.includes('aria-label="Open your project library"'), 'the Library opens from the top bar on the Create page');
+assert(!stage.includes('gsw-library-door') && !stage.includes('Your library & uploads'), 'no library door stands on the talk stage itself');
+console.log('PASS: background first in both branches; one prompt line hands the creator to Jewel; the library opens from the top bar.');
 
 // 11. Free movement between the areas (Jessica, 2026-11-24): the
 // talk stage lock is removed — stage navigation is NOT gated on
@@ -261,7 +262,7 @@ assert(steps.includes('export function ExampleStageMedia({ classroom }: { classr
 assert(steps.includes('classroom ? "/redesign/classroom-backdrop-example.webp" : "/redesign/talk-backdrop-example.webp"'), 'the flat example shows the classroom artwork for a classroom, the talk-show backdrop otherwise — the furniture-free example art, not the kind artwork');
 assert(steps.includes('project.talkBranch === "classroom" ? "/redesign/classroom-animated-backdrop.mp4" : "/redesign/talk-backdrop-example-animated.mp4"'), 'the animated example falls back to the classroom loop for a classroom project, the talk-show backdrop loop otherwise');
 assert(steps.includes('if (!asset.url) return <ExampleStageMedia classroom={classroom} />;'), 'the url-less backdrop fallback forwards the branch to the example media');
-assert(stage.includes('<ExampleStageMedia classroom={classroom} />'), 'the talk stage background area passes its branch to the flat example');
+assert(!stage.includes('<ExampleStageMedia'), 'the talk stage carries no example media at all — examples live in Jewel\'s conversation now');
 assert(steps.includes('<ExampleStageMedia classroom={project.talkBranch === "classroom"} />'), 'the talk steps pass the project branch to the flat example');
 assert(fs.existsSync(path.join(root, 'public/redesign/classroom-backdrop-example.webp')), 'the classroom example artwork is filed under public/redesign/');
 assert(fs.existsSync(path.join(root, 'public/redesign/classroom-animated-backdrop.mp4')), 'the classroom animated example is filed under public/redesign/');

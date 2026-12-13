@@ -191,19 +191,22 @@ assert.equal(creatorProject.name, 'Haunted Manor Night', 'the creator’s title 
 assert.equal(creatorProject.description, 'spooky Halloween sleepover', 'the creator’s theme is the project idea, not the template’s stock description');
 assert.equal(creatorProject.gamePlan && creatorProject.gamePlan.theme, 'spooky Halloween sleepover', 'the creator’s theme seeds gamePlan.theme, the slot Jewel works from');
 const greeting = creatorProject.messages[0].text;
-assert(greeting.includes('"Haunted Manor Night"'), 'Jewel’s greeting speaks to the creator’s title');
+assert(greeting.startsWith("Hi, I'm Jewel. I will be your partner in your game build."), 'Jewel’s greeting opens with the verbatim opening script (Jessica, 2026-12-13)');
 assert(greeting.includes('spooky Halloween sleepover'), 'Jewel’s greeting speaks to the creator’s theme');
 // A template starts exactly like scratch (Jessica, 2026-12-12, Guess
 // the Logo walkthrough): Jewel's understanding base is the synopsis at
 // the top AND the creator's idea together — the greeting gives the
-// rundown from both and waits for their yes or correction. The synopsis
-// is framed as the template they picked, never as the creator's idea,
-// and the stock draft description is never recited at all.
+// rundown from both and asks the script's question ("Is this correct?
+// Or is there something I should change?"), then proceeds unless they
+// say no (Jessica, 2026-12-13: not saying no IS the move-forward for
+// a brand new user). The synopsis is framed as the template they
+// picked, never as the creator's idea, and the stock draft description
+// is never recited at all.
 assert(greeting.includes(matchTemplate.description), 'the greeting carries the template’s synopsis as half of Jewel’s understanding base');
 assert(greeting.includes('you picked the "Perfect Match" game night:'), 'the synopsis is framed as the template they picked, not as the creator’s own idea');
 assert(!greeting.includes(matchDraft.description), 'the greeting does not recite the template’s stock draft description as the idea');
-assert(greeting.includes("Tell me if that's right"), 'the greeting asks confirm-or-deny before building anything');
-assert(greeting.includes("Let's start with your background once you say yes"), 'the greeting leads to the background once they say yes');
+assert(greeting.includes('Is this correct? Or is there something I should change?'), 'the greeting asks confirm-or-deny in the script’s own question');
+assert(!greeting.includes('say yes'), 'the greeting never stalls waiting for the literal word "yes" (Jessica, 2026-12-13)');
 assert(!greeting.includes('is ready!'), 'the greeting never claims the game is ready');
 assert(!creatorProject.description.includes(matchDraft.description), 'the project idea is not the template’s stock description');
 same(creatorProject.gameTools, matchDraft.gameTools, 'the template’s game content is unchanged by the two inputs');
@@ -223,8 +226,9 @@ for (const template of GAME_NIGHT_TEMPLATES) {
     assert.equal(blankProject.name, draft.name, `${template.id}: a blank title keeps the template’s name`);
     assert.equal(blankProject.description, draft.description, `${template.id}: a blank theme keeps the template’s description as the idea`);
     assert(!(blankProject.gamePlan && blankProject.gamePlan.theme), `${template.id}: a blank theme stamps no gamePlan.theme`);
-    assert(blankProject.messages[0].text.startsWith(`Here's what I understand — you picked the "${template.name}" game night: ${template.description} `), `${template.id}: the blank-case greeting is the rundown from the synopsis alone`);
-    assert(blankProject.messages[0].text.includes('Tell me what you envision for it'), `${template.id}: the blank-case greeting asks for their vision before building`);
+    assert(blankProject.messages[0].text.startsWith("Hi, I'm Jewel. I will be your partner in your game build."), `${template.id}: the blank-case greeting opens with the verbatim script`);
+    assert(blankProject.messages[0].text.includes(`you picked the "${template.name}" game night: ${template.description}`), `${template.id}: the blank-case greeting is the rundown from the synopsis alone`);
+    assert(blankProject.messages[0].text.includes('Is this correct? Or is there something I should change?'), `${template.id}: the blank-case greeting asks the script’s question`);
   }
 }
 console.log('PASS: the two-input start — the template view and the scratch screen both ask title + theme; the creator’s words become the project’s name and idea; blanks fall back to the template’s own.');

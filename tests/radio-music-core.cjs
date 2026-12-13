@@ -231,37 +231,47 @@ const T0 = 1_000_000;
   console.log('PASS: the radio addendum offers the sound board, the DJ deck, backgrounds and cutscenes — and still promises none of the four later pieces.');
 }
 
-// ---------- RadioStage asks: playlist, background, cutscene for the DJ branch ----------
+// ---------- Radio asks: playlist, sound board, cutscene for the DJ branch ----------
+// (The asks moved off the stage with the strip, 2026-12-12/13 —
+// they now stand as Jewel's example asks in her panel, in the
+// same order the stage chips kept: playlist first, then the sound
+// board, then a video cutscene. The background ask is no longer a
+// chip: the radio addendum tells Jewel the look comes first, then
+// the music — and keeps the background and cutscene guidance
+// together.)
 {
-  const stage = read('components/RadioStage.tsx');
-  const djAsks = stage.slice(stage.indexOf('const DJ_ASKS'), stage.indexOf('const KARAOKE_ASKS'));
+  const panel = read('components/WorkshopAiPanel.tsx');
+  const djAsks = panel.slice(panel.indexOf('[["Build my playlist"'), panel.indexOf(']]', panel.indexOf('[["Build my playlist"')));
   const playlistAt = djAsks.indexOf('Build my playlist');
-  const backgroundAt = djAsks.indexOf('background');
-  const cutsceneAt = djAsks.indexOf('video cutscene');
-  assert(playlistAt >= 0 && backgroundAt > playlistAt, 'the DJ asks keep the playlist first, then a background ask');
-  assert(cutsceneAt > backgroundAt, 'the DJ asks offer a video cutscene after the background');
-  console.log('PASS: the radio/DJ stage asks run playlist first, then background, then video cutscene.');
+  const soundBoardAt = djAsks.indexOf('Set up my sound board');
+  const cutsceneAt = djAsks.indexOf('Make a cutscene');
+  assert(playlistAt >= 0 && soundBoardAt > playlistAt, 'the DJ asks keep the playlist first, then the sound board');
+  assert(cutsceneAt > soundBoardAt, 'the DJ asks offer a video cutscene after the sound board');
+  const route = read('app/api/jewel/route.ts');
+  const addendum = route.slice(route.indexOf('const JEWEL_RADIO_ADDENDUM'), route.indexOf('`;', route.indexOf('const JEWEL_RADIO_ADDENDUM')));
+  assert(addendum.includes('start with the background. Then build the music'), 'the addendum still puts the background first, then the music');
+  assert(addendum.includes('BACKGROUNDS AND VIDEO CUTSCENES'), 'the addendum keeps the background and cutscene guidance together');
+  console.log('PASS: the radio/DJ example asks run playlist first, then sound board, then video cutscene; the addendum still puts the background first.');
 }
 
 // ---------- the radio greeting and placeholder (Jessica's directed fix) ----------
+// The radio greeting is the verbatim opening script (Jessica,
+// 2026-12-13), with the branch in the creator's own words — "your
+// karaoke night" or "your radio show" — as the understanding. The
+// DJ-deck / sound-board / cutscene guidance lives in Jewel's radio
+// addendum in the route (pinned above), not in the greeting.
 {
   const flow = read('app/project/new/flow.tsx');
-  assert(flow.includes('start with the trivia generator, board and tool templates, uploads, or Asset Composer'), 'the shared greeting seed is untouched for the other kinds');
-  const radioGreeting = flow.slice(flow.indexOf('The canned Jewel greeting is radio-worded'));
-  assert(radioGreeting.includes('set up a DJ deck to play and merge your songs'), 'the radio/DJ greeting names the deck and merging');
-  assert(radioGreeting.includes('sound board'), 'the radio greeting names the sound board');
-  assert(radioGreeting.includes('video cutscene'), 'the radio greeting names video cutscenes');
-  const greetings = [...flow.matchAll(/"Tell me about your (?:karaoke night|show) — [^"]+"/g)].map(m => m[0]);
-  assert.equal(greetings.length, 3, 'three radio greetings are seeded (karaoke, radio/DJ, branch unset)');
-  for (const greeting of greetings) {
-    assert(!greeting.includes('trivia'), 'the radio greetings carry no trivia wording');
-    assert(!greeting.includes('Asset Composer'), 'the radio greetings carry no Asset Composer wording');
-    assert(!greeting.includes('templates'), 'the radio greetings carry no template wording');
-  }
+  assert(!flow.includes('start with the trivia generator'), 'the old generic seed is gone — every kind opens with the verbatim script');
+  const radioAt = flow.indexOf('if (start.kind === "radio") {');
+  const radioGreeting = flow.slice(radioAt, radioAt + 800);
+  assert(radioGreeting.includes('jewelOpeningMessage('), 'the radio greeting is the verbatim opening script');
+  assert(radioGreeting.includes('start.branch === "karaoke" ? "karaoke night" : "radio show"'), 'the radio greeting names the branch in the creator’s own words — karaoke night or radio show');
+  assert(!/trivia|Asset Composer|templates/i.test(radioGreeting), 'the radio greeting carries no trivia, Asset Composer, or template wording');
   const panel = read('components/WorkshopAiPanel.tsx');
   assert(panel.includes('Example: Build my playlist and set up a sound board with my intro and effects.'), 'the radio composer placeholder is radio-worded');
   assert(panel.includes('Example: Help me create a music quiz with easy host controls.'), 'the other kinds\' placeholder is unchanged');
-  console.log('PASS: a radio project greets and prompts in radio words; every other kind\'s greeting and placeholder are byte-identical.');
+  console.log('PASS: a radio project greets in radio words through the verbatim opening script; the placeholders are unchanged.');
 }
 
 console.log('RADIO MUSIC CORE: ALL PASS');

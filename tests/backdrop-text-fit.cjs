@@ -128,9 +128,9 @@ const LINE_CAP_1080 = Math.floor(1080 * PROMPT_LINE_MAX_RATIO);
   assert(component.includes('lower: placement === "lower"'), 'the caps key off the prompt placement, and only it');
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-  assert.equal(page.split('assetPromptText(bg)!} placement="lower"').length - 1, 2, 'both draft renders letter the prompt as the lower layer');
+  assert.equal(page.split('assetPromptText(bg)!} placement="lower"').length - 1, 1, 'the draft render letters the prompt as the lower layer — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
   assert(published.includes('assetPromptText(backgroundAsset)!} placement="lower"'), 'the published overlay letters the prompt as the lower layer — same capped fit');
-  console.log('PASS: wiring — draft (both copies), stage review (via the draft overlay), and published all share the capped fit.');
+  console.log('PASS: wiring — draft (one copy), stage review (via the draft overlay), and published all share the capped fit.');
 }
 
 console.log('backdrop-text-fit: all assertions passed');

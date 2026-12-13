@@ -139,6 +139,13 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   // yet are counted, not listed, in one quiet line below.
   const visibleTools = realProjectTools(project).filter(tool => tool.type !== "youtube" && (!isTalk || TALK_TOOL_TYPES.includes(tool.type)));
   const hiddenToolCount = (project.gameTools || []).filter(tool => tool.type !== "youtube" && (!isTalk || TALK_TOOL_TYPES.includes(tool.type)) && !toolHasRealContent(project, tool)).length;
+  // Library rule (Jessica, 2026-12-12, hard rule): the Library holds
+  // ONLY what actually exists in the game. A scene with no clips is a
+  // blank potential card, never a row — the drawer already filters
+  // the same way (clips > 0) and the panel must agree. The
+  // composition itself stays in the project data and in the Asset
+  // Composer; only its empty row is hidden here.
+  const realScenes = (project.compositions || []).filter(scene => (scene.clips || []).length > 0);
 
   const [toolSearch, setToolSearch] = useState("");
   // Tool groups (2026-12-12): the tools list was one long wall of
@@ -215,7 +222,7 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     {project.assets.length === 0 ? <button type="button" className="workshop-upload-box" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>
       <span aria-hidden="true">⬆</span>
       <strong>Upload from your device</strong>
-      <small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list. After uploading, select a file to place it on the overlay or use it as the background.</small>
+      <small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list. After uploading, your file appears in your library below — select it to edit it or add it to a game pool.</small>
     </button> : <div className="workshop-upload-compact"><button type="button" className="build-btn" onClick={() => {setBackgroundIntent(false);fileInputRef.current?.click();}}>⬆ Upload</button><small>Add images, video, or audio — or a .zip, and choose whether everything inside becomes one pool or individual files. A .txt file of your own trivia questions becomes a question list.</small></div>}
     <p className="upload-caption">{UPLOAD_CAPTION}</p>
     <CollapsibleFolder title="Asset pools" count={(project.assetPools || []).filter(pool => (project.assets || []).some(asset => pool.assetKeys.includes(asset.storageKey || asset.name))).length} description="Named groups used by your game controls" storageKey={`${project.id}:pools`} keepMounted><AssetPoolManager pools={project.assetPools || []} assets={project.assets} onChange={saveAssetPools} saveStatus={saveStatus} /></CollapsibleFolder>
@@ -271,11 +278,11 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     <button className="outline-btn" onClick={copyDashboardLink}>Copy Dashboard Link for Phone</button>
     {dashboardLinkStatus && <small role="status">{dashboardLinkStatus}</small>}
   </div></CollapsibleFolder>
-  <div id="workshop-scenes" hidden={workflowStep === 0 && workshopStep !== 2}><CollapsibleFolder title="Scenes & effects" count={(project.compositions || []).length} description="Open Asset Composer or edit a saved scene" storageKey={`${project.id}:scenes`} expandKey={workshopStep === 2 ? "scenes-section" : ""} keepMounted><div className="detail-block asset-composer-launch">
+  <div id="workshop-scenes" hidden={workflowStep === 0 && workshopStep !== 2}><CollapsibleFolder title="Scenes & effects" count={realScenes.length} description="Open Asset Composer or edit a saved scene" storageKey={`${project.id}:scenes`} expandKey={workshopStep === 2 ? "scenes-section" : ""} keepMounted><div className="detail-block asset-composer-launch">
     <span>ASSET COMPOSER</span>
     <p className="empty-note">Combine video, voice, music, SFX, text and effects on a synchronized multi-track timeline.</p>
     <button type="button" className="build-btn" onClick={() => {setEditingComposition(undefined);setShowAssetComposer(true);}}>Open Asset Composer</button>
-    {(project.compositions || []).map(comp => <div className="saved-composition" key={comp.id}><div><b>{comp.name}</b><small>{comp.clips.length} clips · {comp.duration.toFixed(1)}s</small></div><button className="outline-btn build-only" onClick={()=>toggleComposition(comp.id)}>{comp.inProject?"✓ In Preview":"+ Add to Preview"}</button><button className="outline-btn" onClick={()=>{setEditingComposition(comp);setShowAssetComposer(true)}}>Edit</button><button className="build-btn build-only" disabled={!comp.inProject} onClick={()=>addCompositionControl(comp)}>Assign button</button><button className="danger-btn" onClick={() => deleteComposition(comp.id)}>Delete</button></div>)}
+    {realScenes.length === 0 ? <p className="empty-note">No scenes yet.</p> : realScenes.map(comp => <div className="saved-composition" key={comp.id}><div><b>{comp.name}</b><small>{comp.clips.length} clips · {comp.duration.toFixed(1)}s</small></div><button className="outline-btn build-only" onClick={()=>toggleComposition(comp.id)}>{comp.inProject?"✓ In Preview":"+ Add to Preview"}</button><button className="outline-btn" onClick={()=>{setEditingComposition(comp);setShowAssetComposer(true)}}>Edit</button><button className="build-btn build-only" disabled={!comp.inProject} onClick={()=>addCompositionControl(comp)}>Assign button</button><button className="danger-btn" onClick={() => deleteComposition(comp.id)}>Delete</button></div>)}
   </div></CollapsibleFolder></div>
   <div id="workshop-tools" hidden={workflowStep === 0 && workshopStep !== 1}><CollapsibleFolder title={isTalk ? "Show tools & cards" : "Game tools & cards"} count={visibleTools.length} description={isTalk ? "Cards, questions and your show’s tools" : "Cards, boards, questions and customized tools"} storageKey={`${project.id}:tools`} keepMounted><div className="detail-block">
     <span>WORKSPACE CREATIONS</span>

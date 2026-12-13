@@ -5,11 +5,17 @@ const load = require('./load.cjs');
 // Gameshow "Imagine and Create" (components/GameshowStage.tsx over the
 // demonstration library in GameshowWorkshop.tsx, GameshowSteps.tsx,
 // GameshowToolDemos.tsx, over lib/gameshow-path.ts).
-// The light stage is a presentation layer over Piece 1's evaluator: the
-// area shown comes from evaluateWorkflow only, the checklist is Jewel's
-// (held in her conversation — no path, step list or progress machinery
-// stands on the page), demonstrations run the tools' real renderers on
-// real configs/defaults, and every ask routes to Jewel's input.
+// The light stage is a presentation layer over Piece 1's evaluator —
+// but the page itself (Jessica, 2026-12-12/13) holds ONLY the two
+// inputs and Jewel's conversation: the shared YourShow block (title
+// + theme) first, then her panel. No plan area, no media area, no
+// trivia/board/tool/scenes/toolbox areas, no ready-made shows, no
+// liberty banner, no library door. The checklist is Jewel's (held
+// in her conversation — no path, step list or progress machinery
+// stands on the page), and every ask routes to Jewel's input. The
+// demonstration library underneath (GameshowWorkshop /
+// GameshowSteps / GameshowToolDemos) still stands for the other
+// surfaces that use it — only the stage's rendering of it is gone.
 
 const { evaluateWorkflow } = load('lib/workflow-progress.ts');
 const { toolDefaults } = load('lib/game-tools.ts');
@@ -44,23 +50,24 @@ function baseProject(overrides = {}) {
   console.log('PASS: the guided path mirrors evaluateWorkflow stage-0 steps exactly — no parallel step list.');
 }
 
-// --- The creative-freedom banner: Jessica's exact wording, stored once -----
+// --- The creative-freedom banner: gone from the stage ----------------------
+// Jessica's exact wording still lives once, in lib/gameshow-path.ts
+// (the legacy workshop still renders it on its own surface) — but
+// the Imagine and Create page holds ONLY the title, the idea, and
+// Jewel's conversation (2026-12-12/13). The ruling settles the
+// banner's authorization question: the banner goes. The stage
+// carries no banner text, no ready-made shows, and no plan area.
 {
   assert.equal(CREATIVE_LIBERTY_TEXT, 'The ready-made shows are starting points, not limits. If you can describe it, Jewel will try to make it happen — this site exists to accommodate your creativity.');
   const files = ['components/GameshowWorkshop.tsx', 'components/GameshowSteps.tsx', 'components/GameshowToolDemos.tsx', 'components/GameshowStage.tsx', 'lib/gameshow-path.ts'];
   const occurrences = files.reduce((count, file) => count + (fs.readFileSync(file, 'utf8').match(/accommodate your creativity/g) || []).length, 0);
   assert.equal(occurrences, 1, 'the banner wording lives in exactly one place');
   const stage = fs.readFileSync('components/GameshowStage.tsx', 'utf8');
-  assert(stage.includes('{CREATIVE_LIBERTY_TEXT}'), 'the light stage renders the banner text once');
-  // Placement (Jessica, 2026-11-26): the banner no longer stands
-  // directly below Jewel, where it read as if the creator's own work
-  // with her were "only examples" — it stands below the ready-made
-  // shows it speaks about, inside the plan area, under the shelf.
-  const planArea = stage.slice(stage.indexOf('function PlanArea'), stage.indexOf('/* ---------------- Media'));
-  assert(planArea.indexOf('<PlanTemplates') > -1 && planArea.indexOf('<PlanTemplates') < planArea.indexOf('gsw-liberty'), 'the banner stands below the ready-made shows shelf in the plan area');
-  const frameRender = stage.slice(stage.indexOf('return (\n    <section'));
-  assert(!frameRender.includes('gsw-liberty'), 'the banner no longer stands in the frame directly below Jewel');
-  console.log('PASS: creative-freedom banner wording is exact and rendered exactly once, below the ready-made shows.');
+  assert(!stage.includes('{CREATIVE_LIBERTY_TEXT}'), 'the light stage renders no banner text');
+  assert(!stage.includes('gsw-liberty'), 'no liberty banner block stands on the stage');
+  assert(!stage.includes('function PlanArea'), 'no plan area stands on the stage');
+  assert(!stage.includes('<PlanTemplates'), 'no ready-made shows stand on the stage');
+  console.log('PASS: creative-freedom banner wording is exact in its one home; the stage itself carries no banner, no plan area, no ready-made shows.');
 }
 
 // --- The three Jewel-only tools are tiles, in the demo's order ---------------
@@ -117,14 +124,14 @@ function baseProject(overrides = {}) {
   console.log('PASS: page wiring gates on kind=gameshow, feeds the evaluator in, and routes asks to Jewel’s input.');
 }
 
-// --- The light stage: Jewel's checklist, pictured examples, no machinery ---
-// Jessica's live review (2026-11-04): the old gameshow page carried a
-// guided path, a duplicate progress list in the sidebar, change piles
-// and Jewel buried at the bottom — and its empty-project demos were
-// empty frames and dark panels. The stage now mirrors the Talk stage
-// she approved: demonstrations first, Jewel's doorway + conversation
-// in the work area, shelves and doors after — and the checklist lives
-// only in her conversation.
+// --- The light stage: ONLY the two inputs and Jewel's conversation --------
+// Jessica's live review (2026-11-04) and her ruling (2026-12-12/13):
+// the old gameshow page carried a guided path, a duplicate progress
+// list in the sidebar, change piles and Jewel buried at the bottom.
+// The stage now holds exactly three things — the title, the idea,
+// and Jewel's conversation — and the checklist lives only in her
+// conversation. No areas, no demonstrations, no shelves, no doors
+// stand on the page.
 {
   const stage = fs.readFileSync('components/GameshowStage.tsx', 'utf8');
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
@@ -135,34 +142,33 @@ function baseProject(overrides = {}) {
   for (const machinery of ['gsw-path', 'gsw-nextrow', 'ChangeList', 'AskStrip', 'gsw-donewhen', 'gsw-jcheck', 'Your progress', 'Go there']) {
     assert(!stage.includes(machinery), `the light stage carries none of the page machinery: ${machinery}`);
   }
-  // The screens stand down their furniture under the stage's context.
-  const library = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
-  assert(library.includes('export const BareStageContext'), 'the stage context exists for the shared screens');
-  assert((library.match(/useContext\(BareStageContext\)/g) || []).length >= 3, 'the step shell, the change list and the ask strip all stand down under the stage');
-  // Jewel is prominent: her wand-scene doorway stands in the plan
-  // area, and her conversation stands FIRST in the work area
-  // (Jessica, 2026-11-15 — she heads the stage, never buried below
-  // the areas): rendered exactly once, at the head of the stage,
-  // before the library door and the "Your show" block. (The liberty
-  // banner used to stand right after her here; Jessica moved it
-  // below the ready-made shows on 2026-11-26 — pinned in the banner
-  // section above.)
-  assert(stage.includes('<JewelWandScene onEnter={onEnterJewel} />'), 'the plan area opens the way into Jewel with her landing-page wand scene');
-  assert.equal((stage.match(/\{props\.jewelPanel\}/g) || []).length, 1, 'her conversation renders exactly once in the gameshow stage');
+  // No areas at all: the stage renders the two inputs and Jewel, and
+  // nothing else. (The demonstration library underneath still stands
+  // for the other surfaces that use it — only this stage's rendering
+  // of it is gone.)
+  assert(!stage.includes('function PlanArea') && !stage.includes('function MediaArea'), 'no plan or media area stands on the stage');
+  assert(!stage.includes('TriviaStep') && !stage.includes('BoardStep') && !stage.includes('ToolsStep') && !stage.includes('ScenesStep') && !stage.includes('ToolboxStep'), 'no trivia/board/tool/scenes/toolbox area stands on the stage');
+  assert(!stage.includes('"plan", "media", "trivia-cards", "board", "tools", "scenes", "toolbox"'), 'the stage carries no area list');
+  assert(!stage.includes('!step.complete') && !stage.includes('workflow.stages[0]'), 'the stage reads no current area from the workflow model');
+  assert(!stage.includes('<JewelWandScene'), 'no wand-scene doorway stands on the stage — her panel stands open');
+  assert(!stage.includes('gsw-library-door'), 'no library door stands on the stage — the top bar\'s Library button opens the library');
+  assert(!stage.includes('<PlanTemplates') && !stage.includes('MediaDemos') && !stage.includes('MediaShelf'), 'no ready-made shows, media demos or shelves stand on the stage');
+  // The two inputs stand first, then her conversation — rendered
+  // exactly once each, in that order.
+  assert(stage.includes('<YourShow key={project.id} project={project} onSaveProject={onSaveProject} />'), 'the stage renders the shared two-input block');
+  assert.equal((stage.match(/\{jewelPanel\}/g) || []).length, 1, 'her conversation renders exactly once in the gameshow stage');
   const stageRender = stage.slice(stage.indexOf('return (\n    <section'));
-  assert(stageRender.indexOf('{props.jewelPanel}') > -1 && stageRender.indexOf('{props.jewelPanel}') < stageRender.indexOf('gsw-library-door'), 'her conversation stands at the head of the stage, before the library door');
+  assert(stageRender.indexOf('<YourShow') > -1 && stageRender.indexOf('<YourShow') < stageRender.indexOf('{jewelPanel}'), 'the two inputs stand first, then her conversation');
   assert(page.includes('talkCreateView || gameshowCreateView || radioCreateView || stageReviewView ? null : jewelPanelElement'), 'the sidebar does not render a second copy of her panel in the gameshow create view');
   assert(panel.includes('const gameshowCreateView = project.kind === "gameshow" && workflowStep === 0') && panel.includes('const stripWithheld = talkCreateView || gameshowCreateView || radioCreateView || stageReview;'),
     'her panel carries no progress strip in the gameshow create view — no duplicate list, no Next/Go there');
   assert(page.includes('const gameshowCreateView = project.kind === "gameshow" && workflowStep === 0') && page.includes('entryGuide={talkCreateView || gameshowCreateView || radioCreateView || stageReviewView ? undefined :'),
     'no Current Task entry guide stands over the gameshow create view');
-  // The area shown is the model's first unfinished gameshow step, in
-  // Jewel's order; the toolbox is the resting area when all are done.
-  assert(stage.includes('"plan", "media", "trivia-cards", "board", "tools", "scenes", "toolbox"'), 'the stage’s areas stand in Jewel’s order, plan first');
-  assert(stage.includes('!step.complete') && stage.includes('workflow.stages[0]'), 'the stage reads the current area from the workflow model');
-  // Empty projects demonstrate with PICTURES: the plan visual, the
-  // backdrop demo and the effects stage all stand over the pictured
-  // example stage — never an empty frame, gradient void or dark panel.
+  // The demonstration library underneath still stands for the other
+  // surfaces: empty projects demonstrate with PICTURES over the
+  // pictured example stage — never an empty frame, gradient void or
+  // dark panel.
+  const library = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
   assert(library.includes('export function GameshowExampleStage()') && library.includes('/redesign/kind-gameshow.webp'), 'the pictured example stage exists and is the site’s own Gameshow artwork');
   assert(library.includes('<GameshowExampleStage />'), 'the plan visual and the backdrop demo stand over the pictured example while the project is empty');
   assert(!library.includes('Example stage · yours will appear here'), 'the old text-placeholder chip is gone');
@@ -171,7 +177,7 @@ function baseProject(overrides = {}) {
   assert(steps.includes('/redesign/kind-gameshow.webp'), 'the effects stage fires over the pictured example stage on an empty project');
   assert(!steps.includes('{backdrop?.url && <img src={backdrop.url}'), 'the effects stage no longer renders an empty panel when there is no backdrop');
   assert(steps.includes('GameshowExampleStage'), 'the board area shows the pictured example stage while no board exists');
-  console.log('PASS: the light stage — Jewel holds the checklist invisibly, her doorway and conversation stand in the work area, and empty projects demonstrate with pictures.');
+  console.log('PASS: the light stage — only the two inputs and Jewel, no areas, no doorway, no door; the demonstration library underneath still pictures empty projects.');
 }
 
 // --- Creation asks both inputs; the stage carries no plan showpiece --------
@@ -183,30 +189,28 @@ function baseProject(overrides = {}) {
 {
   const flow = fs.readFileSync('app/project/new/flow.tsx', 'utf8');
   assert(flow.includes('kind === "gameshow" ? ('), 'the gameshow scratch screen keeps the title + theme ask (its own block since talk got its branch-first block in the talk branch build)');
-  assert(flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask invites a pieces tap — the tiles row stands on the start screen (Jessica, 2026-12-12: she has not ruled on the row, so it stays)');
-  assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
+  assert(!flow.includes('Then tap the pieces your show needs.'), 'no pieces-tap invitation on the gameshow ask — the tiles row came off the scratch screen (Jessica, 2026-12-12)');
+  assert(!flow.includes('np-pieces'), 'no pieces grid on the start screen');
   assert(flow.includes('How do you want to start?'), 'the start popup stands before the two inputs — scratch or template (Jessica, 2026-12-12)');
   assert(!flow.includes('nameSuggestion'), 'no title is pre-filled into the box — the title screen labels the box and shows placeholder text (Jessica, 2026-12-12)');
   assert(flow.includes("Type your show's title here"), 'the gameshow title box shows placeholder text saying where the title goes');
   assert(flow.includes('np-fieldlabel'), 'the title and theme boxes carry visible labels');
-  assert(flow.includes("Here's what I understand from your idea"), "the gameshow Jewel greeting opens with a rundown of what she understands from the creator's idea (Jessica, 2026-12-12)");
-  assert(flow.includes("say yes and we'll build it, or tell me what to change"), "the greeting waits for the creator's yes or correction before anything is built (Jessica, 2026-12-12)");
-  assert(flow.includes("I'll repeat back what I understand before we build anything"), "with no idea typed, the greeting asks for the idea and promises the repeat-back first (Jessica, 2026-12-12)");
-  assert(flow.includes("Let's start with your background"), 'the gameshow Jewel greeting still starts the build with the background, once the creator says yes');
+  assert(flow.includes('jewelOpeningMessage('), "the gameshow Jewel greeting is the verbatim opening script, with the creator's idea as the understanding (Jessica, 2026-12-13)");
+  assert(!flow.includes("say yes and we'll build it, or tell me what to change"), "the greeting never stalls waiting for the literal word 'yes' — not saying no is the move-forward (Jessica, 2026-12-13)");
+  assert(flow.includes('jewelOpeningMessage(start.theme'), "the gameshow greeting carries the creator's theme as the understanding, or asks for the idea when they gave none");
+  assert(!flow.includes("Let's start with your background once you say yes"), 'the greeting does not gate the background behind a "yes" (Jessica, 2026-12-13)');
   assert(flow.includes('theme: kind === "talk" || kind === "gameshow" ? theme.trim() || undefined : undefined'), 'starting a gameshow scratch project carries the theme answer forward');
   assert(flow.includes('if ((start.kind === "talk" || start.kind === "gameshow") && start.theme)'), 'gameshow creation seeds the theme exactly like talk creation');
   assert(flow.includes('project.gamePlan = { ...(project.gamePlan || {}), theme: start.theme }'), 'the creation theme lands in gamePlan.theme');
 
   const stage = fs.readFileSync('components/GameshowStage.tsx', 'utf8');
-  const planArea = stage.slice(stage.indexOf('function PlanArea'), stage.indexOf('/* ---------------- Media'));
   assert(!stage.includes('<PlanVisual'), 'the light stage renders no plan visual showpiece');
   assert(!stage.includes('Your game plan — as it stands'), 'the giant “Your game plan” card is off the stage');
-  assert(planArea.includes('<JewelWandScene'), 'the plan area opens with Jewel’s wand-scene doorway');
-  assert(!planArea.includes('jewelPanel'), 'the plan area carries no copy of her panel — her conversation stands at the head of the stage, before the whole area (2026-11-15)');
-  assert(!planArea.includes('Prefer to type it yourself?'), 'no manual-form door remains — Jewel is the way in');
-  assert(!planArea.includes('Open the plan form'), 'the retired plan form has no button left');
-  assert(!planArea.includes('<p>'), 'the plan area carries no explanatory paragraph');
-  assert(!planArea.includes('title, theme, purpose, rules, rounds, turns, scoring, winning'), 'the old plan-form paragraph is gone');
+  assert(!stage.includes('function PlanArea'), 'no plan area stands on the stage at all');
+  assert(!stage.includes('<JewelWandScene'), 'no wand-scene doorway stands on the stage');
+  assert(!stage.includes('Prefer to type it yourself?'), 'no manual-form door remains — Jewel is the way in');
+  assert(!stage.includes('Open the plan form'), 'the retired plan form has no button left');
+  assert(!stage.includes('<p>'), 'the stage carries no explanatory paragraph');
 
   const library = fs.readFileSync('components/GameshowWorkshop.tsx', 'utf8');
   const templates = library.slice(library.indexOf('export function PlanTemplates'), library.indexOf('function AudioDemo')); // PlanStep was removed as dead code; AudioDemo now follows PlanTemplates
@@ -240,11 +244,13 @@ function baseProject(overrides = {}) {
 // inside the collapsed plan form. The stage now opens its work area
 // with one compact block holding exactly those two inputs, bound to
 // the same fields creation seeds (the project name, gamePlan.theme)
-// and saved through the page's existing save path.
+// and saved through the page's existing save path. The block lives
+// in the shared components/YourShow.tsx, used by every kind's Create
+// stage (Jessica, 2026-12-12/13: the page holds ONLY the title, the
+// idea, and Jewel's conversation).
 {
-  const stage = fs.readFileSync('components/GameshowStage.tsx', 'utf8');
-  const block = stage.slice(stage.indexOf('function YourShow'), stage.indexOf('/* ---------------- Plan'));
-  assert(block.length > 0, 'the stage carries the Your show block');
+  const block = fs.readFileSync('components/YourShow.tsx', 'utf8');
+  assert(block.length > 0, 'the shared YourShow block exists');
   // Exactly two inputs and nothing else — no textarea, select or button.
   assert.equal((block.match(/<input/g) || []).length, 2, 'the Your show block holds exactly two inputs');
   assert(!block.includes('<textarea') && !block.includes('<select') && !block.includes('<button'), 'the block holds nothing but the two inputs — no save button, no extra controls');
@@ -261,18 +267,16 @@ function baseProject(overrides = {}) {
   assert(block.includes('gamePlan: { ...(project.gamePlan || {}), theme }'), 'a theme edit writes gamePlan.theme and preserves the rest of the plan');
   assert(block.includes('onBlur={saveTitle}') && block.includes('onBlur={saveTheme}'), 'both inputs save on blur — no save button needed');
   assert(block.includes('event.currentTarget.blur()'), 'Enter saves too, by leaving the field');
-  // Placement: the first block of the work area — ahead of every
-  // area, so in the plan area it stands before Jewel's wand-scene
-  // doorway. (It used to be pinned under the liberty banner; the
-  // banner moved below the ready-made shows on 2026-11-26, at
-  // Jessica's direction, and no longer stands in the frame at all.)
+  // Placement: the first thing on the stage — ahead of Jewel's
+  // conversation, which follows it (title, idea, then Jewel).
+  const stage = fs.readFileSync('components/GameshowStage.tsx', 'utf8');
   const render = stage.slice(stage.indexOf('return (\n    <section'));
-  assert(render.indexOf('{props.jewelPanel}') < render.indexOf('<YourShow'), 'the block stands below Jewel, at the head of the work area');
-  assert(render.indexOf('<YourShow') < render.indexOf('<BareStageContext.Provider'), 'the block stands ahead of the areas — before the wand-scene doorway in the plan area');
+  assert(render.indexOf('<YourShow') > -1 && render.indexOf('<YourShow') < render.indexOf('{jewelPanel}'), 'the block stands first on the stage, ahead of Jewel\'s conversation');
+  assert(!render.includes('<BareStageContext.Provider'), 'no area follows the block — the stage holds only the block and Jewel');
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   const stageElement = page.slice(page.indexOf('<GameshowStage'), page.indexOf('/>', page.indexOf('<GameshowStage')));
   assert(stageElement.includes('onSaveProject={persist}'), 'the page wires the stage to its existing persist — the same save the plan form and the rename use');
-  console.log('PASS: the two user inputs — title and theme — sit in one compact block at the start of the stage and save through the page’s existing save path.');
+  console.log('PASS: the two user inputs — title and theme — sit in one compact shared block at the start of the stage and save through the page’s existing save path.');
 }
 
 // --- Preservation round-trip: a full project survives the model intact -----

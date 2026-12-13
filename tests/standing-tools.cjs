@@ -31,7 +31,7 @@ assert(overlay.includes('GameInfoOverlay')&&overlay.includes('freshCardState()')
 assert(overlay.includes('cardPhase'),'published overlay coordinates the gift guide with the QuestionCards path so it renders exactly once');
 assert(overlay.includes('if(shown||activeTool.config?.triggerOnly)return null'),'published overlay leaves no empty artwork frame standing when the gift guide is shown by its live state or is trigger-only');
 const projectPage=read('app/project/[id]/page.tsx');
-assert.equal((projectPage.match(/<StandingTools/g)||[]).length,2,'draft overlay and preview panel both mount the shared standing layer');
+assert.equal((projectPage.match(/<StandingTools/g)||[]).length,1,'the draft overlay mounts the shared standing layer — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
 assert(read('components/BuildSpace.tsx').includes('standsOnOverlay(tool)'),'BuildSpace does not stack an appearance preview over a tool that already stands');
 assert(read('components/StageReview.tsx').includes('standsOnOverlay(tool)'),'StageReview does not stack an appearance preview over a tool that already stands');
 const editorSrc=read('components/GameToolEditor.tsx');
@@ -42,7 +42,7 @@ for(const route of ['app/api/jewel/route.ts','app/api/ai/route.ts']){
   assert(src.includes('alwaysVisible'),'both assistant prompts document the alwaysVisible opt-in for the chance games');
   assert(!src.includes('stand on the overlay as placed games'),'the old standing-by-default assistant guidance is gone');
 }
-console.log('PASS: standing renders wired into the published overlay, both draft preview copies, BuildSpace and StageReview through one shared helper.');
+console.log('PASS: standing renders wired into the published overlay, the one draft preview copy, BuildSpace and StageReview through one shared helper.');
 
 /* ---------- Standing faces show the real game, never a fake result ---------- */
 const standingModule=loadModule('components/StandingToolFace.tsx');

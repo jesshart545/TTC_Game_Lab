@@ -130,9 +130,10 @@ export function setupPiecesForKind(kind: ProjectKind): SetupPiece[] {
  * 2026-11-14: game tools "are simply an option" — they are not placed
  * in a new project, and not on the dashboard, unless the creator picks
  * them, customizes them, and adds them as a feature of their game).
- * The setup screen still offers every piece as a tile; only the
- * automatic pre-tap is gone, so what lands in a fresh project is
- * exactly what the creator tapped. */
+ * The scratch screen offers no pieces tiles at all (Jessica,
+ * 2026-12-12: after title and idea the creator goes straight to Jewel,
+ * and Jewel walks them through pieces one at a time in chat) — so a
+ * fresh project carries no pieces until Jewel builds them. */
 export function defaultSetupPieces(kind: ProjectKind): string[] {
   return [];
 }
@@ -141,14 +142,18 @@ export function projectKindInfo(kind: ProjectKind | undefined): ProjectKindInfo 
   return PROJECT_KINDS.find(info => info.id === kind);
 }
 
-// The "tap the pieces your show needs" tiles on the scratch setup screen.
-// Each tile maps to the closest EXISTING tool, created with the same
-// factories the Workshop / Build Space use. The demo also showed
-// "Music & sounds" and "Effects" tiles; neither exists as a standalone
-// tool (music/SFX are generated assets, effects live inside compositions),
-// so they are deliberately NOT offered rather than faked. No piece is
-// defaultOn: the tiles are options, never pre-tapped (Jessica,
-// 2026-11-14 — see defaultSetupPieces).
+// The setup pieces Jewel and the Library draw from. They used to be
+// "tap the pieces your show needs" tiles on the scratch setup screen;
+// the tiles came off that screen (Jessica, 2026-12-12: after title and
+// idea the creator goes straight to Jewel, and Jewel walks them
+// through pieces one at a time in chat). Each piece still maps to the
+// closest EXISTING tool, created with the same factories the Workshop /
+// Build Space use. The demo also showed "Music & sounds" and "Effects"
+// tiles; neither exists as a standalone tool (music/SFX are generated
+// assets, effects live inside compositions), so they are deliberately
+// NOT offered rather than faked. No piece is defaultOn: the pieces are
+// options, never pre-tapped (Jessica, 2026-11-14 — see
+// defaultSetupPieces).
 export type SetupPiece = {
   id: string;
   label: string;

@@ -193,15 +193,18 @@ assert.match(page,/accept=\{UPLOAD_ACCEPT\}/,'the shared upload input is rendere
 assert.match(captionLib,/image\/\*,video\/\*,audio\/\*,\.zip,application\/zip,\.txt,text\/plain/,'the shared upload input accepts .txt files');
 console.log('PASS: the shared upload input accepts .txt alongside media and zips.');
 
-for(const file of ['components/TalkshowStage.tsx']){ // the TalkshowSteps copy lived in a dead screen removed in the fix pass
+// The talk stage carries no upload box anymore (Jessica,
+// 2026-12-12/13: Imagine and Create holds only the title, the
+// idea, and Jewel) — the .txt question upload now lives only in
+// the assets panel's upload box, outside Create.
+for(const file of ['components/TalkshowStage.tsx']){
   const source=fs.readFileSync(file,'utf8');
-  const card=source.indexOf('Upload your media');
-  assert.ok(card>=0,`${file} still has its Upload your media box`);
-  assert.match(source.slice(card,card+600),/A \.txt file of your own quiz questions becomes a question list\./,`${file} mentions the .txt question upload on its upload box — quiz, not trivia (kind purity, Jessica, 2026-12-12: no game-show wording in a talk show)`);
+  assert.ok(!source.includes('Upload your media'),`${file} carries no upload box on Imagine and Create`);
+  assert.ok(!source.includes('your own quiz questions becomes a question list'),`${file} carries no quiz-upload copy — the upload box is gone with the topics`);
 }
 const assetsPanel=fs.readFileSync('components/WorkshopAssetsPanel.tsx','utf8');
 assert.match(assetsPanel,/A \.txt file of your own trivia questions becomes a question list\./,'the Workshop upload box mentions the trivia text upload');
-console.log('PASS: every upload invitation updated for zip playlists now also mentions the .txt trivia upload.');
+console.log('PASS: the talk stage carries no upload box; the Workshop upload box still mentions the .txt trivia upload.');
 
 const jewel=fs.readFileSync('app/api/jewel/route.ts','utf8');
 const addendumStart=jewel.indexOf('const JEWEL_ADDENDUM = `');

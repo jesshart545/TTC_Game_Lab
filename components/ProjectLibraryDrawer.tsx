@@ -23,7 +23,7 @@ import AssetThumbnail from "./AssetThumbnail";
  * carries NO upload door: uploads live in Imagine and Create, and
  * Set the Stage carries no upload at all (owner ruling, 2026-11-12).
  */
-export default function ProjectLibraryDrawer({ project, area, onClose, onViewAsset, onPlaceAsset, onOpenWorkshopSection, onGoToStage }: {
+export default function ProjectLibraryDrawer({ project, area, onClose, onViewAsset, onPlaceAsset, onOpenWorkshopSection }: {
   project: Project;
   /** 0 Imagine and Create, 1 Set the Stage, 2 Showtime! */
   area: 0 | 1 | 2;
@@ -34,7 +34,9 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
   onPlaceAsset: (asset: ProjectAsset, role: "background" | "layer") => void;
   /** Open the workshop at a section (1 tools, 2 scenes). */
   onOpenWorkshopSection: (section: 1 | 2) => void;
-  /** Move to Set the Stage (from Showtime!). */
+  /** Retained for the page's call signature; the drawer offers no
+   * staging move — Library actions only (Jessica, 2026-12-12/13).
+   * Staging belongs in Set the Stage, reached from the stage tabs. */
   onGoToStage: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -122,9 +124,7 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
                     ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button></>
                     : area === 1
                       ? <small>Ask Jewel to place this one on your stage.</small>
-                      : area === 2
-                        ? <button type="button" className="build-btn" onClick={onGoToStage}>Stage it</button>
-                        : <button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>}
+                      : <button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>}
                 </div>
               );
             }} />}
