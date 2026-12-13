@@ -9,9 +9,12 @@ const fs = require('node:fs');
 //    render path (main workspace, Board Designer, City Crime Scene);
 //  - plain uploads filed like zip tracks (inProject, never placed);
 //  - one shared caption + the "Upload" verb at every upload door;
-//  - a PROMINENT "Your library & uploads" door at the top of both
-//    light stage-0 frames, calling the existing reveal path;
-//  - the Talk Background topic's own upload control;
+//  - a "Library" button in the workspace top bar on every kind's
+//    Imagine and Create (Jessica, 2026-12-12/13: the Create page
+//    holds ONLY the title, the idea, and Jewel's conversation —
+//    the stage-level library doors are gone; the top bar's button
+//    opens the Library drawer, where what Jewel builds lands);
+//  - the Gameshow MediaShelf "See everything" tile;
 //  - the Gameshow MediaShelf "See everything" tile;
 //  - the assets panel's unified library heading + full-library link,
 //    and the Creation tools folder starting open;
@@ -31,7 +34,7 @@ const captionLib = fs.readFileSync('lib/upload-caption.ts', 'utf8');
 // --- The shared caption, defined once, word for word -----------------------
 assert.match(captionLib, /Images, video, or audio — a \.zip asks whether everything inside becomes one pool or individual files, and a \.txt of questions becomes a list under your tools\./,
   'the shared upload caption is defined once, exactly as the audit worded it');
-for (const [name, source] of [['WorkshopAssetsPanel', assetsPanel], ['TalkshowStage', talkStage], ['GameshowWorkshop', gameshowWorkshop], ['CityCrimeSceneBuilder', ccsBuilder]]) {
+for (const [name, source] of [['WorkshopAssetsPanel', assetsPanel], ['GameshowWorkshop', gameshowWorkshop], ['CityCrimeSceneBuilder', ccsBuilder]]) {
   assert.ok(source.includes('{UPLOAD_CAPTION}'), `${name} renders the shared caption under its upload button`);
 }
 console.log('PASS: one shared upload caption, defined once and reused at every upload door.');
@@ -60,22 +63,28 @@ assert.match(handle, /storeUploadedAsset\(project\.id, file\)\)\)\)\.map\(asset 
   'plain uploads are stamped inProject: true, inOverlayBuild: false when appended');
 console.log('PASS: plain uploads are filed in the project (never placed) exactly like zip tracks.');
 
-// --- Prominent library doors on the light stage-0 frames -------------------
+// --- The library door lives in the workspace top bar ----------------------
+// (Jessica, 2026-12-12/13: the Create page holds ONLY the title,
+// the idea, and Jewel's conversation. The stage-level gold doors
+// are gone; the top bar's Library button opens the Library drawer,
+// where what Jewel builds lands.)
+assert.ok(page.includes('aria-label="Open your project library"'), 'the top bar carries the Library button on every project page');
+assert.ok(page.includes('📚 Library ({project.assets.length})'), 'the top-bar Library button shows the asset count');
 for (const [name, stage] of [['GameshowStage', gameshowStage], ['TalkshowStage', talkStage]]) {
-  assert.ok(stage.includes('gsw-library-door'), `${name}: the library door is styled as a real, prominent door`);
-  assert.ok(stage.includes('Your library & uploads'), `${name}: the door is labelled "Your library & uploads"`);
-  assert.ok(stage.includes('doors.showSavedWork'), `${name}: the door calls the existing saved-work reveal path`);
+  assert.ok(!stage.includes('gsw-library-door'), `${name}: no stage-level library door stands on the Create page anymore`);
+  assert.ok(!stage.includes('Your library & uploads'), `${name}: no "Your library & uploads" label stands on the Create page anymore`);
 }
-assert.ok(gameshowStage.indexOf('gsw-library-door') < gameshowStage.indexOf('<YourShow'), 'GameshowStage: the door stands at the top of the work area, before the show block');
-assert.ok(talkStage.indexOf('gsw-library-door') < talkStage.indexOf('{topic === "background"'), 'TalkshowStage: the door stands at the top of the work area, before every topic');
-console.log('PASS: both light frames open with a prominent "Your library & uploads" door on the existing reveal path.');
+console.log('PASS: the Library door lives in the top bar — the Create stages carry no door of their own.');
 
-// --- Talk: a backdrop can be uploaded on the Background topic --------------
-const backgroundStage = talkStage.slice(talkStage.indexOf('function BackgroundStage'), talkStage.indexOf('/* ---------------- Opening prompt'));
-assert.ok(backgroundStage.includes('doors.uploadMedia') && backgroundStage.includes('>Upload</button>'),
-  'the Background topic carries its own compact Upload control on the shared upload door');
-assert.ok(backgroundStage.includes('{UPLOAD_CAPTION}'), 'the Background upload control carries the shared caption');
-console.log('PASS: the Talk Background topic uploads where the backdrop is needed.');
+// --- Talk: the stage carries no upload control of its own ------------------
+// (Jessica, 2026-12-12/13: no Background topic, no shelves, no doors
+// on the Create page. Uploads happen where the upload doors stand —
+// the assets panel outside Imagine and Create, the Board Designer
+// and City Crime Scene bars — and Jewel builds media in chat.)
+assert.ok(!talkStage.includes('doors.uploadMedia') && !talkStage.includes('>Upload</button>'),
+  'the Talk stage carries no upload control');
+assert.ok(!talkStage.includes('{UPLOAD_CAPTION}'), 'the Talk stage carries no upload caption');
+console.log('PASS: the Talk stage carries no upload control of its own.');
 
 // --- Gameshow MediaShelf: a tile into the whole library --------------------
 const shelf = gameshowWorkshop.slice(gameshowWorkshop.indexOf('export function MediaShelf'), gameshowWorkshop.indexOf('function MediaStep'));

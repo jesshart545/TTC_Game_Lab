@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { createProject, saveProjectToServer, type ProjectKind, type RadioBranch, type TalkBranch } from "../../../lib/project";
 import { GAME_TEMPLATES, getGameTemplate } from "../../../lib/game-templates";
 import { GAME_NIGHT_TEMPLATES, applyGameNightTemplate, getGameNightTemplate } from "../../../lib/game-night-templates";
-import { PROJECT_KINDS, SETUP_PIECES, applySetupPieces, defaultSetupPieces, isKindGatedFor, projectKindInfo, setupPiecesForKind } from "../../../lib/project-kinds";
+import { PROJECT_KINDS, SETUP_PIECES, applySetupPieces, defaultSetupPieces, isKindGatedFor, projectKindInfo } from "../../../lib/project-kinds";
 import { canUseCityCrimeScene } from "../../../lib/city-crime-scene-access";
+import { jewelOpeningMessage } from "../../../lib/jewel-guards";
 import "./new-project.css";
 
 type ScratchStart = { kind: ProjectKind; pieces: string[]; theme?: string; branch?: RadioBranch; talkBranch?: TalkBranch };
@@ -86,7 +87,15 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
         if (creatorTheme) project.gamePlan = { ...(project.gamePlan || {}), theme: creatorTheme };
         project.overlay = { ...project.overlay, ...draft.overlay };
         project.gameTools = draft.gameTools;
-        project.controls = draft.controls;
+        // A picked template files its tools in the library only
+        // (Jessica, 2026-12-12) — the same rule
+        // instantiateTemplateTools applies when a template is added
+        // to an existing project: no pre-built dashboard buttons.
+        // The creator wires a tool in Set the Stage when they choose
+        // to, never as a side effect of picking a template. The
+        // draft's own controls stay in lib/game-templates.ts as the
+        // recipe for what that game wires up to when staged.
+        project.controls = [];
         project.prompt = `Started from the "${template.name}" template.`;
         project.templateId = template.id;
         // Every template in the gallery is a gameshow; City Crime Scene too.
@@ -94,16 +103,21 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
         // A template starts exactly like scratch (Jessica, 2026-12-12):
         // Jewel's understanding base is the synopsis at the top of the
         // template's detail view AND the creator's idea together — she
-        // gives the rundown from both and waits for their yes or their
-        // correction before building anything. From that point on it is
-        // exactly like build-from-scratch; the only difference is the
-        // template they picked. The game is NOT ready yet — nothing is
-        // built from the idea until they confirm the rundown.
+        // gives the rundown from both and proceeds unless they say no
+        // (Jessica, 2026-12-13: a brand new user does not know to say
+        // the literal word "yes" — not saying no IS the move-forward).
+        // From that point on it is exactly like build-from-scratch; the
+        // only difference is the template they picked. The game is NOT
+        // ready yet — nothing is built from the idea until they have
+        // had the rundown. Her first message is the verbatim opening
+        // script (Jessica, 2026-12-13).
         project.messages = [{
           role: "assistant",
-          text: creatorTheme
-            ? `Here's what I understand from your idea — you picked the "${template.name}" template: ${template.description} And you want it to be ${creatorTheme}. Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`
-            : `Here's what I understand — you picked the "${template.name}" template: ${template.description} Tell me what you envision for it — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`,
+          text: jewelOpeningMessage(
+            creatorTheme
+              ? `you picked the "${template.name}" template: ${template.description} And you want it to be ${creatorTheme}.`
+              : `you picked the "${template.name}" template: ${template.description}`
+          ),
         }];
       } else if (gnTemplate) {
         // Game Night template: the project starts as a multiplayer game
@@ -120,9 +134,12 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
         project.description = "Your TikTok LIVE creation workspace.";
         project.controls = [];
         project.overlay = { ...project.overlay, title: name.trim() ? name.trim().toUpperCase() : "YOUR LIVESTREAM", showCharacter: false };
+        // Jewel's first message is the verbatim opening script
+        // (Jessica, 2026-12-13) — with the idea they typed as the
+        // understanding, or an ask for it when they gave none.
         project.messages = [{
           role: "assistant",
-          text: "Tell me what you want to create, or start with the trivia generator, board and tool templates, uploads, or Asset Composer. Your draft is ready to customize.",
+          text: jewelOpeningMessage(idea),
         }];
         if (start) {
           // Scratch start from the kind flow: stamp the kind and add the
@@ -139,21 +156,19 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
           }
           // Talk Show or Classroom (Jessica, 2026-11-24): the branch
           // picked on the branch question — the first question of
-          // talk's create flow — is stored on the project, and the
-          // canned Jewel greeting is talk-worded, branch-aware: the
-          // shared seed above speaks of a trivia generator and board
-          // templates — gameshow furniture inside a talk show or a
-          // classroom. Both branches then live in the same three
-          // areas as every livestream builder (Imagine and Create,
-          // Set the Stage, Showtime!); the branch frames the work
-          // inside them, nothing more.
+          // talk's create flow — is stored on the project. Both
+          // branches then live in the same three areas as every
+          // livestream builder (Imagine and Create, Set the Stage,
+          // Showtime!); the branch frames the work inside them,
+          // nothing more.
           if (start.kind === "talk") {
             if (start.talkBranch) project.talkBranch = start.talkBranch;
+            // Jewel's first message is the verbatim opening script
+            // (Jessica, 2026-12-13) — the show's theme is the
+            // understanding when they gave one.
             project.messages = [{
               role: "assistant",
-              text: start.talkBranch === "classroom"
-                ? "Tell me about your class — build your curriculum, make quizzes, tasks and tests from it, design a backdrop for each lesson, or set up your classroom dashboard. Your class is ready to shape."
-                : "Tell me about your talk show — design your background artwork, make music or a cutscene video, plan your opening prompt, or set up your talk show dashboard. Your show is ready to shape.",
+              text: jewelOpeningMessage(start.theme ? `your ${start.talkBranch === "classroom" ? "class" : "talk show"} — ${start.theme}` : ""),
             }];
           }
           // A game night seeds its theme the same way (Jessica,
@@ -172,31 +187,25 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
           if (start.kind === "radio") {
             if (start.branch) project.radioBranch = start.branch;
             if (start.theme) project.gamePlan = { ...(project.gamePlan || {}), theme: start.theme };
-            // The canned Jewel greeting is radio-worded for a radio
-            // project (Jessica, 2026-11-23): the shared seed above
-            // speaks of a trivia generator and board templates —
-            // another kind's furniture in a music show. Branch-aware,
-            // like the stage's example asks.
+            // Jewel's first message is the verbatim opening script
+            // (Jessica, 2026-12-13) — the show's theme is the
+            // understanding when they gave one.
             project.messages = [{
               role: "assistant",
-              text: start.branch === "karaoke"
-                ? "Tell me about your karaoke night — build your song list, set up a sound board for intros and effects, make an intro, a background or a video cutscene, or bring your own music in with uploads. Your show is ready to shape."
-                : start.branch === "radio-dj"
-                  ? "Tell me about your show — build your playlist, set up a DJ deck to play and merge your songs, add a sound board for stings and effects, make a theme song, a background or a video cutscene, or bring your own music in with uploads. Your show is ready to shape."
-                  : "Tell me about your show — build your playlist, set up a sound board, make a theme song, a background or a video cutscene, or bring your own music in with uploads. Your show is ready to shape.",
+              text: jewelOpeningMessage(start.theme ? `your ${start.branch === "karaoke" ? "karaoke night" : "radio show"} — ${start.theme}` : ""),
             }];
           }
           // A gameshow starts with a rundown, not a build (Jessica,
           // 2026-12-12): before Jewel builds anything she repeats back
           // what she understands from the creator's idea, in plain
-          // words, and waits for their yes or their correction. Only
-          // on their yes does she start — with the background.
+          // words, and proceeds unless they say no (Jessica,
+          // 2026-12-13: not saying no IS the move-forward for a brand
+          // new user). Only then does she start — with the background.
+          // Her first message is the verbatim opening script.
           if (start.kind === "gameshow") {
             project.messages = [{
               role: "assistant",
-              text: start.theme
-                ? `Here's what I understand from your idea — "${start.theme}". Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.`
-                : "Tell me what you envision for your show — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your show to look? Tell me what you see, still or moving, and I'll make it.",
+              text: jewelOpeningMessage(start.theme ? `"${start.theme}"` : ""),
             }];
           }
           project = applySetupPieces(project, start.pieces);
@@ -465,7 +474,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                 </>
               ) : kind === "gameshow" ? (
                 <>
-                  <div className="np-ask">First things first — <b>the title of your show</b>, and <b>what you envision for your show</b>. Then tap the pieces your show needs.</div>
+                  <div className="np-ask">First things first — <b>the title of your show</b>, and <b>what you envision for your show</b>.</div>
                   <div className="np-fieldlabel">Show title</div>
                   <input className="np-nameinput" aria-label="Show title" maxLength={100} placeholder="Type your show's title here" value={name} onChange={event => setName(event.target.value)} />
                   <div className="np-fieldlabel">Tell Jewel what you envision for your show</div>
@@ -473,7 +482,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                 </>
               ) : kind === "multiplayer" ? (
                 <>
-                  <div className="np-ask">First things first — <b>the title of your game</b>, and <b>what you envision for your game night</b>. Then tap the pieces your game night needs.</div>
+                  <div className="np-ask">First things first — <b>the title of your game</b>, and <b>what you envision for your game night</b>.</div>
                   <div className="np-fieldlabel">Game title</div>
                   <input className="np-nameinput" aria-label="Game title" maxLength={100} placeholder="Type your game's title here" value={name} onChange={event => setName(event.target.value)} />
                   <div className="np-fieldlabel">Tell Jewel what you envision for your game night</div>
@@ -500,35 +509,10 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                   <input className="np-nameinput" aria-label="Tell Jewel what you envision for your show" maxLength={200} placeholder="Tell Jewel what you envision for your show" value={theme} onChange={event => setTheme(event.target.value)} />
                 </>
               )}
-              {kind !== "radio" && kind !== "talk" && (
-              <div className="np-pieces">
-                {setupPiecesForKind(kindInfo.id).map(piece => {
-                  const on = pieces.includes(piece.id);
-                  return (
-                    <div
-                      key={piece.id}
-                      className={`np-piece${on ? " on" : ""}`}
-                      role="button"
-                      tabIndex={0}
-                      aria-pressed={on}
-                      onClick={() => setPieces(current => on ? current.filter(id => id !== piece.id) : [...current, piece.id])}
-                      onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPieces(current => on ? current.filter(id => id !== piece.id) : [...current, piece.id]); } }}
-                    >
-                      {piece.image
-                        ? <img src={piece.image} alt="" />
-                        : <div className="np-glyph display">{piece.glyph}</div>}
-                      <div className="np-shade" />
-                      <div className="np-check">✓</div>
-                      <div className="np-pn">{piece.label}</div>
-                    </div>
-                  );
-                })}
-              </div>
-              )}
               <div className="np-ask" style={{ marginTop: "18px" }}>Okay, now let’s start building your idea with Jewel.</div>
               <div className="np-nextrow">
                 <button type="button" className="np-nextbtn" disabled={(kind === "radio" && !radioBranch) || (kind === "talk" && !talkBranch)} onClick={startScratch}>Next — make it look like yours →</button>
-                <span className="np-hint">{kind === "talk" && talkBranch === "classroom" ? "Then Jewel takes it from there and helps you build your class." : kind === "radio" || kind === "talk" ? "Then Jewel takes it from there and helps you build the show." : "You can add or remove pieces any time. Nothing is final here."}</span>
+                <span className="np-hint">{kind === "talk" && talkBranch === "classroom" ? "Then Jewel takes it from there and helps you build your class." : kind === "radio" || kind === "talk" ? "Then Jewel takes it from there and helps you build the show." : null}</span>
               </div>
               {(kind === "gameshow" || kind === "multiplayer") && (
                 <div style={{ marginTop: 14 }}>
@@ -564,22 +548,6 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
                     </div>
                   </div>
                 ))}
-                {ccssEntitled && (
-                  <div
-                    className="np-tplcard"
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => { setTplDetail("city-crime-scene"); setScreen("tpl-detail"); }}
-                    onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setTplDetail("city-crime-scene"); setScreen("tpl-detail"); } }}
-                  >
-                    <img src="/redesign/template-city-crime-scene.webp" alt="" />
-                    <div className="np-shade" />
-                    <div className="np-txt">
-                      <div className="np-kick">Improv whodunnit</div>
-                      <div className="np-t display">City Crime Scene</div>
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
           )}

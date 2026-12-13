@@ -139,7 +139,7 @@ test('a deck sign/backdrop moment is staged only when its backdrop is placed', (
 // --- Source contracts: writers and renderers honor the split ------------------
 test('source contracts: overlay renderers read placement; placement writers never un-file', () => {
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
-  assert.equal(page.split('project.assets.filter(a => assetPlaced(a) && a.url)').length - 1, 2, 'both draft-overlay copies render placed assets only');
+  assert.equal(page.split('project.assets.filter(a => assetPlaced(a) && a.url)').length - 1, 1, 'the draft-overlay copy renders placed assets only — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
   assert(!/inProject:\s*false/.test(page), 'the project page contains no inProject:false write anymore');
   assert(!page.includes('inOverlayBuild: true, role: "background" as const'), 'the Talk tap-to-place backdrop door is gone — backdrops ask Jewel instead (Jessica, 2026-12-12)');
   assert(page.includes('inOverlayBuild: true, role }'), 'backdrop placement still moves through the placement field');

@@ -48,7 +48,7 @@ const triviaNight: GameTemplate = {
   name: "Trivia Night",
   tagline: "Classic Q&A showdown with live team scoring",
   description:
-    "The headliner. A Jeopardy-style trivia board with 10 ready-to-play questions across four categories, a question card for dramatic reveals, and a four-team scoreboard. Swap in your own questions and you're live.",
+    "The headliner. A Jeopardy-style trivia board with 20 ready-to-play questions across four categories at the real show's values — 200 to 1000 a clue, harder as the value climbs — a question card for dramatic reveals, and a four-team scoreboard. Swap in your own questions and you're live.",
   icon: "🧠",
   category: "Trivia & Knowledge",
   buildDraft: () => ({
@@ -57,66 +57,86 @@ const triviaNight: GameTemplate = {
     overlay: { title: "TRIVIA NIGHT", subtitle: "THINK FAST · SCORE BIG", showChat: true, showAlerts: true, showCharacter: false },
     gameTools: [
       {
-        id: "tn-board", type: "trivia-board", name: "Trivia Board", enabled: true, inToolbox: true, inOverlayBuild: true,
+        id: "tn-board", type: "trivia-board", name: "Trivia Board", enabled: true, inToolbox: true, inOverlayBuild: false,
         config: { placement: {x:10,y:10,width:80,height:75},
           title: "Trivia Night Board",
           categories: [
             {
               name: "General Knowledge",
               questions: [
-                { value: 100, question: "What is the largest planet in our solar system?", answer: "Jupiter", used: false },
-                { value: 200, question: "How many continents are there on Earth?", answer: "7", used: false },
-                { value: 300, question: "In what year did the Berlin Wall fall?", answer: "1989", used: false },
+                { value: 200, question: "What is the largest planet in our solar system?", answer: "Jupiter", used: false },
+                { value: 400, question: "How many continents are there on Earth?", answer: "7", used: false },
+                { value: 600, question: "In what year did the Berlin Wall fall?", answer: "1989", used: false },
+                { value: 800, question: "What is the largest ocean on Earth?", answer: "The Pacific Ocean", used: false },
+                { value: 1000, question: "How many minutes are in a full day?", answer: "1440", used: false },
               ],
             },
             {
               name: "Movies & Music",
               questions: [
-                { value: 100, question: "Which movie features the song “My Heart Will Go On”?", answer: "Titanic", used: false },
-                { value: 200, question: "Who is known as the King of Pop?", answer: "Michael Jackson", used: false },
-                { value: 300, question: "Which actor played Forrest Gump?", answer: "Tom Hanks", used: false },
+                { value: 200, question: "Which movie features the song “My Heart Will Go On”?", answer: "Titanic", used: false },
+                { value: 400, question: "Who is known as the King of Pop?", answer: "Michael Jackson", used: false },
+                { value: 600, question: "Which actor played Forrest Gump?", answer: "Tom Hanks", used: false },
+                { value: 800, question: "Which movie features a cowboy named Woody and a space ranger named Buzz?", answer: "Toy Story", used: false },
+                { value: 1000, question: "Who composed the music for Star Wars?", answer: "John Williams", used: false },
               ],
             },
             {
               name: "Science",
               questions: [
-                { value: 100, question: "What is H2O commonly known as?", answer: "Water", used: false },
-                { value: 200, question: "What force keeps our feet on the ground?", answer: "Gravity", used: false },
+                { value: 200, question: "What is H2O commonly known as?", answer: "Water", used: false },
+                { value: 400, question: "What force keeps our feet on the ground?", answer: "Gravity", used: false },
+                { value: 600, question: "Which planet is known as the Red Planet?", answer: "Mars", used: false },
+                { value: 800, question: "What gas do plants absorb from the air?", answer: "Carbon dioxide", used: false },
+                { value: 1000, question: "How many legs does a spider have?", answer: "8", used: false },
               ],
             },
             {
               name: "Sports",
               questions: [
-                { value: 100, question: "How many players does a soccer team field at once?", answer: "11", used: false },
-                { value: 200, question: "In which sport would you perform a slam dunk?", answer: "Basketball", used: false },
+                { value: 200, question: "How many players does a soccer team field at once?", answer: "11", used: false },
+                { value: 400, question: "In which sport would you perform a slam dunk?", answer: "Basketball", used: false },
+                { value: 600, question: "In which sport would you use a shuttlecock?", answer: "Badminton", used: false },
+                { value: 800, question: "How often are the Olympic Games held?", answer: "Every 4 years", used: false },
+                { value: 1000, question: "In what year were the first modern Olympic Games held?", answer: "1896", used: false },
               ],
             },
           ],
         },
       },
       {
-        id: "tn-pool", type: "trivia-list", name: "Trivia Question Pool", enabled: true, inToolbox: false,
+        id: "tn-pool", type: "trivia-list", name: "Trivia Question Pool", enabled: true, inToolbox: false, inOverlayBuild: false,
         config: {
           questions: [
             { question: "What is the largest planet in our solar system?", answer: "Jupiter", category: "General Knowledge" },
             { question: "How many continents are there on Earth?", answer: "7", category: "General Knowledge" },
             { question: "In what year did the Berlin Wall fall?", answer: "1989", category: "General Knowledge" },
+            { question: "What is the largest ocean on Earth?", answer: "The Pacific Ocean", category: "General Knowledge" },
+            { question: "How many minutes are in a full day?", answer: "1440", category: "General Knowledge" },
             { question: "Which movie features the song “My Heart Will Go On”?", answer: "Titanic", category: "Movies & Music" },
             { question: "Who is known as the King of Pop?", answer: "Michael Jackson", category: "Movies & Music" },
             { question: "Which actor played Forrest Gump?", answer: "Tom Hanks", category: "Movies & Music" },
+            { question: "Which movie features a cowboy named Woody and a space ranger named Buzz?", answer: "Toy Story", category: "Movies & Music" },
+            { question: "Who composed the music for Star Wars?", answer: "John Williams", category: "Movies & Music" },
             { question: "What is H2O commonly known as?", answer: "Water", category: "Science" },
             { question: "What force keeps our feet on the ground?", answer: "Gravity", category: "Science" },
+            { question: "Which planet is known as the Red Planet?", answer: "Mars", category: "Science" },
+            { question: "What gas do plants absorb from the air?", answer: "Carbon dioxide", category: "Science" },
+            { question: "How many legs does a spider have?", answer: "8", category: "Science" },
             { question: "How many players does a soccer team field at once?", answer: "11", category: "Sports" },
             { question: "In which sport would you perform a slam dunk?", answer: "Basketball", category: "Sports" },
+            { question: "In which sport would you use a shuttlecock?", answer: "Badminton", category: "Sports" },
+            { question: "How often are the Olympic Games held?", answer: "Every 4 years", category: "Sports" },
+            { question: "In what year were the first modern Olympic Games held?", answer: "1896", category: "Sports" },
           ],
         },
       },
       {
-        id: "tn-card", type: "question-card", name: "Question Card", enabled: true, inToolbox: true, inOverlayBuild: true,
+        id: "tn-card", type: "question-card", name: "Question Card", enabled: true, inToolbox: true, inOverlayBuild: false,
         config: { placement: {x:20,y:20,width:60,height:55}, poolId: "tn-pool", ...cardSkin("#101827", "#20e8ff") },
       },
       {
-        id: "tn-scores", type: "scoreboard", name: "Team Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
+        id: "tn-scores", type: "scoreboard", name: "Team Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
         config: { placement: {x:72,y:12,width:24,height:55},
           entries: [
             { id: "team-alpha", name: "Team Alpha", score: 0 },
@@ -147,21 +167,31 @@ const millionQuiz: GameTemplate = {
   name: "Million Quiz",
   tagline: "Climb the money ladder to 1,000,000",
   description:
-    "Who-Wants-to-Be-a-Millionaire style. Ten escalating questions from 100 to 1,000,000, a winnings tracker, and lifelines. One wrong answer ends the run — the drama is built in.",
+    "Who-Wants-to-Be-a-Millionaire style. Fifteen questions up the real ladder — 100 to 1,000,000, with safe havens at 1,000 and 32,000 — four choices on every question, a winnings tracker, and the three classic lifelines, each usable once. One wrong answer ends the run and drops you to your last safe haven — the drama is built in.",
   icon: "💰",
   category: "Trivia & Knowledge",
   buildDraft: () => {
-    const rungs: { value: string; question: string; answer: string }[] = [
-      { value: "100", question: "What color do you get when you mix blue and yellow?", answer: "Green" },
-      { value: "200", question: "How many days are there in a leap year?", answer: "366" },
-      { value: "500", question: "What is the capital of France?", answer: "Paris" },
-      { value: "1,000", question: "Which planet is known as the Red Planet?", answer: "Mars" },
-      { value: "5,000", question: "Who wrote “Romeo and Juliet”?", answer: "William Shakespeare" },
-      { value: "10,000", question: "What is the chemical symbol for gold?", answer: "Au" },
-      { value: "50,000", question: "In what year did humans first land on the Moon?", answer: "1969" },
-      { value: "100,000", question: "What is the largest ocean on Earth?", answer: "The Pacific Ocean" },
-      { value: "500,000", question: "Who painted the Mona Lisa?", answer: "Leonardo da Vinci" },
-      { value: "1,000,000", question: "What is the only metal that is liquid at room temperature?", answer: "Mercury" },
+    // The real show's ladder (15 questions, 1999–2004 and 2020– ):
+    // 100, 200, 300, 500, 1,000, 2,000, 4,000, 8,000, 16,000, 32,000,
+    // 64,000, 125,000, 250,000, 500,000, 1,000,000 — with safe havens
+    // at 1,000 and 32,000: a wrong answer above a safe haven drops
+    // you to it, never to zero. Every question has four choices.
+    const rungs: { value: string; question: string; answer: string; options: string[]; correctIndex: number; safeHaven?: boolean }[] = [
+      { value: "100", question: "What color do you get when you mix blue and yellow?", answer: "Green", options: ["Red", "Green", "Purple", "Orange"], correctIndex: 1 },
+      { value: "200", question: "How many days are there in a leap year?", answer: "366", options: ["364", "365", "366", "367"], correctIndex: 2 },
+      { value: "300", question: "What is the capital of France?", answer: "Paris", options: ["London", "Paris", "Rome", "Madrid"], correctIndex: 1 },
+      { value: "500", question: "Which planet is known as the Red Planet?", answer: "Mars", options: ["Venus", "Mars", "Jupiter", "Saturn"], correctIndex: 1 },
+      { value: "1,000", question: "Who wrote “Romeo and Juliet”?", answer: "William Shakespeare", options: ["Charles Dickens", "William Shakespeare", "Jane Austen", "Mark Twain"], correctIndex: 1, safeHaven: true },
+      { value: "2,000", question: "What is the chemical symbol for gold?", answer: "Au", options: ["Gd", "Go", "Au", "Ag"], correctIndex: 2 },
+      { value: "4,000", question: "In what year did humans first land on the Moon?", answer: "1969", options: ["1959", "1969", "1979", "1989"], correctIndex: 1 },
+      { value: "8,000", question: "What is the largest ocean on Earth?", answer: "Pacific", options: ["Atlantic", "Indian", "Pacific", "Arctic"], correctIndex: 2 },
+      { value: "16,000", question: "Who painted the Mona Lisa?", answer: "Leonardo da Vinci", options: ["Michelangelo", "Raphael", "Leonardo da Vinci", "Rembrandt"], correctIndex: 2 },
+      { value: "32,000", question: "What is the only metal that is liquid at room temperature?", answer: "Mercury", options: ["Iron", "Mercury", "Lead", "Tin"], correctIndex: 1, safeHaven: true },
+      { value: "64,000", question: "What is the largest hot desert in the world?", answer: "Sahara", options: ["Sahara", "Gobi", "Kalahari", "Mojave"], correctIndex: 0 },
+      { value: "125,000", question: "Which element has the chemical symbol Fe?", answer: "Iron", options: ["Fluorine", "Iron", "Lead", "Fermium"], correctIndex: 1 },
+      { value: "250,000", question: "In what year did the Berlin Wall fall?", answer: "1989", options: ["1979", "1989", "1991", "1999"], correctIndex: 1 },
+      { value: "500,000", question: "What is the capital of Australia?", answer: "Canberra", options: ["Sydney", "Canberra", "Melbourne", "Perth"], correctIndex: 1 },
+      { value: "1,000,000", question: "Which scientist proposed the theory of general relativity?", answer: "Albert Einstein", options: ["Isaac Newton", "Albert Einstein", "Niels Bohr", "Galileo Galilei"], correctIndex: 1 },
     ];
     const controls: ProjectEvent[] = [
       { id: "mq-show", label: "Show Question", action: "cards.show.mq-card", detail: "Draw the next ladder question", toolIds: ["mq-card"] },
@@ -174,40 +204,40 @@ const millionQuiz: GameTemplate = {
     ];
     return {
       name: "Million Quiz",
-      description: "Money-ladder quiz from 100 to 1,000,000 with lifelines and a winnings tracker.",
+      description: "Money-ladder quiz: 15 questions from 100 to 1,000,000, four choices each, safe havens at 1,000 and 32,000, lifelines once each.",
       overlay: { title: "MILLION QUIZ", subtitle: "ONE QUESTION AWAY FROM 1,000,000", showChat: true, showAlerts: true, showCharacter: false },
       gameTools: [
         {
-          id: "mq-board", type: "trivia-board", name: "Money Ladder", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "mq-board", type: "trivia-board", name: "Money Ladder", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:10,y:10,width:80,height:75},
             title: "Money Ladder",
             categories: [
               {
                 name: "The Ladder",
-                questions: rungs.map((rung) => ({ value: rung.value, question: rung.question, answer: rung.answer, used: false })),
+                questions: rungs.map((rung) => ({ value: rung.value, question: rung.question, answer: rung.answer, options: rung.options, correctIndex: rung.correctIndex, ...(rung.safeHaven ? { safeHaven: true } : {}), used: false })),
               },
             ],
           },
         },
         {
-          id: "mq-pool", type: "trivia-list", name: "Ladder Question Pool", enabled: true, inToolbox: false,
-          config: { questions: rungs.map((rung) => ({ question: rung.question, answer: rung.answer, category: rung.value })) },
+          id: "mq-pool", type: "trivia-list", name: "Ladder Question Pool", enabled: true, inToolbox: false, inOverlayBuild: false,
+          config: { questions: rungs.map((rung) => ({ question: rung.question, answer: rung.answer, category: rung.value, options: rung.options, correctIndex: rung.correctIndex, ...(rung.safeHaven ? { safeHaven: true } : {}) })) },
         },
         {
-          id: "mq-card", type: "question-card", name: "Million Question Card", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "mq-card", type: "question-card", name: "Million Question Card", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55}, poolId: "mq-pool", ...cardSkin("#0d1b2a", "#ffd166") },
         },
         {
-          id: "mq-winnings", type: "scoreboard", name: "Winnings", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "mq-winnings", type: "scoreboard", name: "Winnings", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55}, entries: [{ id: "contestant", name: "Contestant", score: 0 }] },
         },
         {
-          id: "mq-lifelines", type: "game-tool-list", name: "Lifelines", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "mq-lifelines", type: "game-tool-list", name: "Lifelines", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:65,y:15,width:30,height:60},
             entries: [
-              { id: "fifty", name: "50:50", meaning: "Remove two wrong answers" },
-              { id: "phone", name: "Phone a Friend", meaning: "Call someone for 30 seconds of help" },
-              { id: "audience", name: "Ask the Audience", meaning: "Chat votes on the answer" },
+              { id: "fifty", name: "50:50", meaning: "Remove two wrong answers — once per game" },
+              { id: "phone", name: "Phone a Friend", meaning: "Call someone for 30 seconds of help — once per game" },
+              { id: "audience", name: "Ask the Audience", meaning: "Chat votes on the answer — once per game" },
             ],
           },
         },
@@ -226,7 +256,7 @@ const guessTheWord: GameTemplate = {
   name: "Guess the Word",
   tagline: "Reveal letters until chat cracks the word",
   description:
-    "A Wheel-of-Fortune-style letter board pre-loaded with the sample word STREAMER. Reveal letters one at a time while viewers shout guesses — the host types the current reveal state into the word card.",
+    "A Wheel-of-Fortune-style letter board pre-loaded with the sample word STREAMER, a 20-wedge word wheel (money values, 2 Bankrupt, 3 Wild, Bonus, Lose a Turn, Free Play), and a 30-word pool across 6 categories. Spin the wheel, call a consonant, reveal the letters — solve the word to take the round's bank.",
   icon: "🔤",
   category: "Word Games",
   buildDraft: () => {
@@ -241,30 +271,69 @@ const guessTheWord: GameTemplate = {
       height: 22,
       controlId: "",
     }));
+    // The word wheel, modeled on the real show's 24-wedge wheel:
+    // money values, 2 Bankrupt (wipes the round's winnings, ends the
+    // turn), 3 Wild (usable later to call an extra consonant), Bonus,
+    // Lose a Turn, and Free Play. Spin it, call a consonant, earn the
+    // wedge value for every place the letter appears. Vowels cost 250
+    // and earn nothing; solving the word takes the round's bank.
+    const wheelSegments = [
+      "100", "Bankrupt", "200", "Wild", "300", "Bonus", "400", "500",
+      "Wild", "600", "Bankrupt", "700", "Bonus", "800", "Wild", "900",
+      "1000", "Lose a Turn", "500", "Free Play",
+    ];
+    // The word pool the host draws the next word from: 6 categories,
+    // 5 words each. The board is rebuilt for the picked word — one
+    // area per letter — and the wheel stays the same.
+    const wordPool: { category: string; words: string[] }[] = [
+      { category: "Animals", words: ["ELEPHANT", "GIRAFFE", "DOLPHIN", "PENGUIN", "BUTTERFLY"] },
+      { category: "Food", words: ["POPCORN", "PANCAKE", "SPAGHETTI", "CUPCAKE", "SANDWICH"] },
+      { category: "Places", words: ["CASTLE", "BEACH", "JUNGLE", "DESERT", "ISLAND"] },
+      { category: "Movies", words: ["TITANIC", "AVATAR", "FROZEN", "MOANA", "JAWS"] },
+      { category: "Things", words: ["GUITAR", "ROCKET", "LANTERN", "PUZZLE", "CAMERA"] },
+      { category: "Sports", words: ["SOCCER", "TENNIS", "HOCKEY", "BOXING", "BOWLING"] },
+    ];
     return {
       name: "Guess the Word",
-      description: "Hidden-word letter board. Reveal letters live; chat guesses the word. Sample word: STREAMER.",
+      description: "Hidden-word letter board with a spinning word wheel. Spin, call a consonant, reveal the letters. Sample word: STREAMER.",
       overlay: { title: "GUESS THE WORD", subtitle: "SHOUT YOUR GUESSES IN CHAT", showChat: true, showAlerts: true, showCharacter: false },
       gameTools: [
         {
-          id: "gw-board", type: "blank-board", name: "Letter Board", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "gw-board", type: "blank-board", name: "Letter Board", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:10,y:10,width:80,height:75},
             title: "Mystery Word — 8 letters",
             areas,
             sampleWord,
-            hint: "Sample word: STREAMER. Rename letters as you reveal them, or rebuild the grid for your own word.",
+            hint: "Spin the word wheel, call a consonant, and reveal every place that letter appears: set those board areas to the letter and update the word card to match. Bankrupt wipes the round's winnings, vowels cost 250, solving takes the bank.",
           },
         },
         {
-          id: "gw-word", type: "blank-card", name: "Word Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "gw-wheel", type: "wheel", name: "Word Wheel", enabled: true, inToolbox: true, inOverlayBuild: false,
+          config: { placement: {x:65,y:15,width:30,height:60},
+            title: "Word Wheel",
+            segments: wheelSegments,
+          },
+        },
+        {
+          id: "gw-pool", type: "card-list", name: "Word Pool", enabled: true, inToolbox: true, inOverlayBuild: false,
+          config: {
+            cards: wordPool.flatMap((group) => group.words.map((word, i) => ({
+              id: `gw-word-${group.category.toLowerCase()}-${i + 1}`,
+              text: `${group.category} — ${word}`,
+              design: {},
+            }))),
+          },
+        },
+        {
+          id: "gw-word", type: "blank-card", name: "Word Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55},
             text: "_ _ _ _ _ _ _ _",
             sampleText: "_ _ _ _ _ _ _ _",
-            hint: "Type the current reveal state (e.g. S _ R E A _ E R) in the card panel, then press Reveal Letters.",
+            hint: "Shows the current reveal state (e.g. S _ R E A _ E R). Update it every time a letter is revealed on the board, so the card and the board always show the same letters.",
           },
         },
         {
-          id: "gw-scores", type: "scoreboard", name: "Word Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "gw-scores", type: "scoreboard", name: "Word Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
@@ -277,7 +346,8 @@ const guessTheWord: GameTemplate = {
       ],
       controls: [
         { id: "gw-board-show", label: "Show Letter Board", action: "tool.gw-board", detail: "Display the letter grid", toolIds: ["gw-board"] },
-        { id: "gw-reveal", label: "Reveal Letters", action: "cards.blank.gw-word", detail: "Show the current letter state — type it in the card panel first (e.g. S _ R E A _ E R)", toolIds: ["gw-word"] },
+        { id: "gw-spin", label: "Spin Word Wheel", action: "tool.gw-wheel", detail: "Spin the wheel, then call a consonant", toolIds: ["gw-wheel"] },
+        { id: "gw-reveal", label: "Reveal Letters", action: "cards.blank.gw-word", detail: "Show the current letter state — update it first (e.g. S _ R E A _ E R)", toolIds: ["gw-word"] },
         { id: "gw-hide", label: "Hide Word Card", action: "cards.clear.gw-word", detail: "Hide the word card", toolIds: ["gw-word"] },
         { id: "gw-scores", label: "Show Scores", action: "cards.toggle.gw-scores", detail: "Show or hide the scoreboard", toolIds: ["gw-scores"] },
       ],
@@ -310,7 +380,7 @@ const wordAssociation: GameTemplate = {
       overlay: { title: "WORD ASSOCIATION", subtitle: "MATCH THE ASSOCIATIONS · SCORE POINTS", showChat: true, showAlerts: true, showCharacter: false },
       gameTools: [
         {
-          id: "wa-card", type: "blank-card", name: "Prompt Word Card", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "wa-card", type: "blank-card", name: "Prompt Word Card", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55},
             text: "OCEAN",
             sampleText: "OCEAN",
@@ -329,7 +399,7 @@ const wordAssociation: GameTemplate = {
           },
         },
         {
-          id: "wa-scores", type: "scoreboard", name: "Association Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "wa-scores", type: "scoreboard", name: "Association Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
@@ -410,7 +480,7 @@ const guessTheLogo: GameTemplate = {
       overlay: { title: "GUESS THE LOGO", subtitle: "NAME THAT BRAND BEFORE THE FULL REVEAL", showChat: true, showAlerts: true, showCharacter: false },
       gameTools: [
         {
-          id: "gl-card", type: "blank-card", name: "Logo Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "gl-card", type: "blank-card", name: "Logo Reveal Card", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55},
             text: rounds[0].stages[0],
             sampleText: rounds[0].stages[0],
@@ -428,7 +498,7 @@ const guessTheLogo: GameTemplate = {
           },
         },
         {
-          id: "gl-scores", type: "scoreboard", name: "Logo Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "gl-scores", type: "scoreboard", name: "Logo Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
@@ -479,7 +549,7 @@ const pictureReveal: GameTemplate = {
       overlay: { title: "PICTURE REVEAL", subtitle: "GUESS THE PICTURE BEFORE IT'S FULLY REVEALED", showChat: true, showAlerts: true, showCharacter: false },
       gameTools: [
         {
-          id: "pr-board", type: "blank-board", name: "Reveal Grid", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "pr-board", type: "blank-board", name: "Reveal Grid", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:10,y:10,width:80,height:75},
             title: "Mystery Picture — 12 tiles",
             areas: tiles,
@@ -487,7 +557,7 @@ const pictureReveal: GameTemplate = {
           },
         },
         {
-          id: "pr-tiles", type: "blank-card", name: "Tiles Removed", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "pr-tiles", type: "blank-card", name: "Tiles Removed", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55},
             text: "Tiles removed: —",
             sampleText: "Tiles removed: —",
@@ -495,7 +565,7 @@ const pictureReveal: GameTemplate = {
           },
         },
         {
-          id: "pr-scores", type: "scoreboard", name: "Reveal Scores", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "pr-scores", type: "scoreboard", name: "Reveal Scores", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55},
             entries: [
               { id: "player-1", name: "Player 1", score: 0 },
@@ -572,21 +642,21 @@ const escapeRoom: GameTemplate = {
           },
         },
         {
-          id: "er-pool", type: "trivia-list", name: "Puzzle Pool", enabled: true, inToolbox: false,
+          id: "er-pool", type: "trivia-list", name: "Puzzle Pool", enabled: true, inToolbox: false, inOverlayBuild: false,
           config: {
             questions: puzzles.map((puzzle) => ({ question: puzzle.question, answer: puzzle.answer, category: puzzle.title })),
           },
         },
         {
-          id: "er-active", type: "question-card", name: "Active Puzzle", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "er-active", type: "question-card", name: "Active Puzzle", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55}, poolId: "er-pool", ...cardSkin("#141021", "#b388ff") },
         },
         {
-          id: "er-timer", type: "countdown", name: "Escape Timer", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "er-timer", type: "countdown", name: "Escape Timer", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:40,y:10,width:20,height:15}, seconds: 3600 },
         },
         {
-          id: "er-lock", type: "blank-card", name: "Combination Lock", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "er-lock", type: "blank-card", name: "Combination Lock", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:20,y:20,width:60,height:55},
             text: "LOCK 1: _ _ _",
             sampleText: "LOCK 1: _ _ _",
@@ -594,7 +664,7 @@ const escapeRoom: GameTemplate = {
           },
         },
         {
-          id: "er-progress", type: "scoreboard", name: "Puzzles Solved", enabled: true, inToolbox: true, inOverlayBuild: true,
+          id: "er-progress", type: "scoreboard", name: "Puzzles Solved", enabled: true, inToolbox: true, inOverlayBuild: false,
           config: { placement: {x:72,y:12,width:24,height:55}, entries: [{ id: "escape-team", name: "Escape Team", score: 0 }] },
         },
       ],
@@ -643,6 +713,7 @@ const cityCrimeScene: GameTemplate = {
         type: "city-crime-scene" as any,
         name: "City Crime Scene",
         enabled: true,
+        inOverlayBuild: false,
         config: {},
       },
     ],
@@ -661,11 +732,20 @@ export const GAME_TEMPLATES: GameTemplate[] = [
   guessTheLogo,
   pictureReveal,
   escapeRoom,
-  cityCrimeScene,
 ];
 
+// City Crime Scene is NOT a template in the list (Jessica, 2026-12-12:
+// "why is city crime scene in the build from a template list?"). It
+// lives outside the gallery on purpose — its only way in is the
+// "City Crime Scene" choice on the "HOW DO YOU WANT TO START?" popup
+// (and a direct ?template=city-crime-scene link), which is why
+// getGameTemplate still resolves it below. Do not add it back to
+// GAME_TEMPLATES: the template list, the TemplateBrowser, and the
+// template-picture counts all read that array, and none of them
+// should ever show it again.
 export function getGameTemplate(id: string): GameTemplate | undefined {
-  return GAME_TEMPLATES.find((template) => template.id === id);
+  return GAME_TEMPLATES.find((template) => template.id === id)
+    ?? (id === cityCrimeScene.id ? cityCrimeScene : undefined);
 }
 
 // ---------------------------------------------------------------------------

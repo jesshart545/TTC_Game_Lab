@@ -1,5 +1,6 @@
 import type { Project } from "./project";
 import type { TemplateDraft } from "./game-templates";
+import { jewelOpeningMessage } from "./jewel-guards";
 
 // Game Night templates — the starting points for Off-Stream Multiplayer
 // Game Night projects (Jessica's design, 2026-11-15). The Game Night
@@ -395,9 +396,13 @@ export function applyGameNightTemplate(project: Project, template: GameNightTemp
     // Jewel's understanding base is the template's synopsis AND the
     // creator's idea together — rundown first, confirm-or-deny, then
     // background once they say yes. The game is NOT ready yet.
-    text: creatorTheme
-      ? `Here's what I understand from your idea for "${project.name}" — you picked the "${template.name}" game night: ${template.description} And you want it to be ${creatorTheme}. Tell me if that's right: say yes and we'll build it, or tell me what to change. Let's start with your background once you say yes — how do you want your game night to look? Tell me what you see, still or moving, and I'll make it.`
-      : `Here's what I understand — you picked the "${template.name}" game night: ${template.description} Tell me what you envision for it — describe what you see in your head — and I'll repeat back what I understand before we build anything. Let's start with your background once you say yes — how do you want your game night to look? Tell me what you see, still or moving, and I'll make it.`,
+    // Her first message is the verbatim opening script (Jessica,
+    // 2026-12-13).
+    text: jewelOpeningMessage(
+      creatorTheme
+        ? `you picked the "${template.name}" game night: ${template.description} And you want it to be ${creatorTheme}.`
+        : `you picked the "${template.name}" game night: ${template.description}`
+    ),
   }];
   return project;
 }

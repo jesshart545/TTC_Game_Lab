@@ -50,12 +50,14 @@ assert.match(panel,/import PlaylistPlayer from "\.\/PlaylistPlayer";/,'the panel
 assert.match(panel,/addedPlaylist&&addedPlaylist\.tracks\.length>0&&<PlaylistPlayer poolName=\{addedPlaylist\.poolName\} tracks=\{addedPlaylist\.tracks\}\/>/,'the panel renders the created playlist\u2019s player beside the completion status');
 console.log('PASS: the panel renders the just-created playlist\u2019s player with the upload completion status.');
 
-// --- Every "Upload your media" box says a .zip asks whether everything
-// inside becomes one pool or individual files.
-for(const file of ['components/TalkshowStage.tsx']){ // the TalkshowSteps copy lived in a dead screen removed in the fix pass
+// --- The talk stage carries no "Upload your media" box anymore
+// (Jessica, 2026-12-12/13: Imagine and Create holds only the
+// title, the idea, and Jewel) — the .zip pool-or-individual copy
+// now lives only in the assets panel's upload box, outside Create.
+for(const file of ['components/TalkshowStage.tsx']){
   const source=fs.readFileSync(file,'utf8');
-  const card=source.indexOf('Upload your media');
-  assert.ok(card>=0,`${file} still has its Upload your media box`);
-  assert.match(source.slice(card,card+400),/A \.zip asks whether everything inside becomes one pool or individual files\./,`${file} mentions the zip pool-or-individual choice on its upload box`);
+  assert.ok(!source.includes('Upload your media'),`${file} carries no upload box on Imagine and Create`);
 }
-console.log('PASS: the Talkshow upload boxes say a .zip asks pool-or-individual.');
+const assetsPanel=fs.readFileSync('components/WorkshopAssetsPanel.tsx','utf8');
+assert.match(assetsPanel,/or a \.zip, and choose whether everything inside becomes one pool or individual files\./,'the assets panel upload box still says a .zip asks pool-or-individual');
+console.log('PASS: the talk stage carries no upload box; the assets panel upload box still says a .zip asks pool-or-individual.');

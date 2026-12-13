@@ -128,8 +128,9 @@ const project=(gameTools=[])=>({id:'proj',name:'Show',assets:[],controls:[],comp
     assert(src.includes('BUILDING A CONCEPT IN THE CREATE AREA'),`${route}: carries the concept build-out flow`);
     assert(src.includes('YOU lead the build-out'),`${route}: Jewel leads the build-out from the concept`);
     assert(src.includes('BEFORE YOU BUILD ANYTHING'),`${route}: the rundown comes before any building — Jewel repeats back her understanding first`);
-    assert(src.includes('give the creator a rundown, in plain words, of what you understand from their idea'),`${route}: Jewel gives the rundown in plain words and waits for the creator's yes or correction`);
-    assert(src.includes("yes, that's exactly what I meant"),`${route}: the creator confirms the rundown or corrects it — only a yes starts the build`);
+    assert(src.includes('give the creator a rundown, in plain words, of what you understand from their idea'),`${route}: Jewel gives the rundown in plain words and proceeds unless they say no`);
+    assert(src.includes('CONFIRMING DOES NOT MEAN THE LITERAL WORD "YES"'),`${route}: confirming does not mean the literal word "yes" — not saying no is the move-forward for a brand new user (Jessica, 2026-12-13)`);
+    assert(src.includes('they do NOT say no'),`${route}: the creator confirms the rundown or corrects it — a "no" still stops her`);
     assert(src.includes('This flow is the same in every area'),`${route}: the same flow in every area — gameshow, radio, talk show, game night`);
     assert(src.includes('do you want these rounds to be timed?'),`${route}: rounds get the timed question, and a yes gets the what-should-the-timer-look-like question`);
     assert(src.includes('nothing more, nothing less'),`${route}: Jewel builds only what they stated — nothing more, nothing less`);

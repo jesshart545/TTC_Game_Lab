@@ -381,18 +381,30 @@ export function resolveNavigateTarget(project: Project, targetId: string): { kin
 
 /**
  * Validate a navigation directive from Jewel against the progress model
- * and the project itself. Anything that does not check out — a stage out
- * of range, a step that does not exist for this project in that stage, a
- * target that is not a saved item — strips the whole directive to null, so
- * she can never direct a creator to a place that does not exist. The one
- * stepId that is not a workflow step is "library": it opens the project's
- * full Library drawer over the creator's current area.
+ * and the project itself. Anything that does not check out — a step that
+ * does not exist for this project in that stage, a target that is not a
+ * saved item — strips the whole directive to null, so she can never
+ * direct a creator to a place that does not exist. The one stepId that
+ * is not a workflow step is "library": it opens the project's full
+ * Library drawer over the creator's current area.
+ *
+ * LOCK (Jessica, 2026-12-13 — Word Smith: Jewel built the background
+ * and the page moved the user to staging, first thing, confusing him
+ * from the jump): a directive may name stage 0 only. Jewel NEVER
+ * moves the creator out of Imagine and Create — not to Set the Stage,
+ * not to Showtime!. Generating a piece never switches areas: what she
+ * builds lands in the Library and the creator stays put until they say
+ * they are finished with media, and staging is the creator's own click
+ * on the stage tabs. Any directive naming stage 1 or 2 is stripped to
+ * null here, server-side, before it can ever reach the page — the page
+ * carries the same guard in honorJewelNavigate as a second layer.
  */
 export function validateNavigate(project: Project, raw: unknown): JewelNavigate | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const candidate = raw as Record<string, unknown>;
   const stage = candidate.stage;
   if (typeof stage !== "number" || !Number.isInteger(stage) || stage < 0 || stage > 2) return null;
+  if (stage !== 0) return null;
   const evaluation = evaluateWorkflow(project);
   const stageState = evaluation.stages[stage];
   if (!stageState) return null;
@@ -413,11 +425,11 @@ export function validateNavigate(project: Project, raw: unknown): JewelNavigate 
   if (candidate.skipStepId !== undefined) {
     // Jewel records a skip when the creator declines an optional topic:
     // the named step must be a skippable Imagine and Create step of this
-    // project. The directive itself may stay in that stage or move on to
-    // Set the Stage (the last topic declined, everything else done) —
-    // never into Showtime!. Anything else strips the whole directive,
-    // like every other invalid field.
-    if (stage === 2 || typeof candidate.skipStepId !== "string") return null;
+    // project. The directive stays in stage 0 with the skip — a skip
+    // never rides a move out of Imagine and Create (lock, Jessica,
+    // 2026-12-13), and never into Showtime!. Anything else strips the
+    // whole directive, like every other invalid field.
+    if (typeof candidate.skipStepId !== "string") return null;
     const skipStep = evaluation.stages[0]?.steps.find(step => step.id === candidate.skipStepId);
     if (!skipStep?.skippable) return null;
     navigate.skipStepId = candidate.skipStepId;

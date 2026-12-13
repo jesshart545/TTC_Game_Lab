@@ -113,22 +113,28 @@ assert(!overlay.includes('Choose a clue'), 'the published overlay carries no hos
 assert(overlay.includes('runtime-jeopardy-grid') && overlay.includes('cat.name'), 'the board still shows the creator\u2019s own categories and values');
 console.log('PASS: the published trivia overlay shows only what the creator put there.');
 
-// ---------- Fix 6: Jewel stands FIRST in Gameshow and Talk I&C ----------
+// ---------- Fix 6: title + idea first, then Jewel, nothing else ----------
+// (Jessica, 2026-12-12/13: the Imagine and Create page holds ONLY
+// the space to type the title, the space to type the idea/theme,
+// and the Jewel chat. The shared YourShow block stands first, then
+// her conversation. No library door on the stage — the top bar's
+// Library button opens the library. No liberty banner on either
+// frame — the ruling settles the banner's authorization question:
+// the banner goes.)
 const gameshowStage = read('components/GameshowStage.tsx');
-assert.equal((gameshowStage.match(/\{props\.jewelPanel\}/g) || []).length, 1, 'the Gameshow frame renders Jewel\u2019s panel exactly once');
+assert.equal((gameshowStage.match(/\{jewelPanel\}/g) || []).length, 1, 'the Gameshow frame renders Jewel\u2019s panel exactly once');
 const gameshowRender = gameshowStage.slice(gameshowStage.indexOf('return (\n    <section'));
-assert(gameshowRender.indexOf('{props.jewelPanel}') > -1 && gameshowRender.indexOf('{props.jewelPanel}') < gameshowRender.indexOf('gsw-library-door'), 'in the Gameshow frame Jewel stands before the door and the show block');
-// The liberty banner no longer stands directly under Jewel in the
-// Gameshow frame (Jessica, 2026-11-26): it stands below the
-// ready-made shows in the plan area, which it speaks about.
-const gameshowPlan = gameshowStage.slice(gameshowStage.indexOf('function PlanArea'), gameshowStage.indexOf('/* ---------------- Media'));
-assert(gameshowPlan.indexOf('<PlanTemplates') > -1 && gameshowPlan.indexOf('<PlanTemplates') < gameshowPlan.indexOf('gsw-liberty'), 'in the Gameshow frame the banner stands below the ready-made shows');
+assert(gameshowRender.indexOf('<YourShow') > -1 && gameshowRender.indexOf('<YourShow') < gameshowRender.indexOf('{jewelPanel}'), 'in the Gameshow frame the two inputs stand first, then Jewel\u2019s conversation');
+assert(!gameshowStage.includes('gsw-library-door'), 'no library door stands on the Gameshow frame');
+assert(!gameshowStage.includes('function PlanArea') && !gameshowStage.includes('<PlanTemplates'), 'no ready-made shows stand on the Gameshow frame');
+assert(!gameshowStage.includes('CREATIVE_LIBERTY_TEXT') && !gameshowStage.includes('gsw-liberty'), 'no liberty banner stands on the Gameshow frame');
 const talkStage = read('components/TalkshowStage.tsx');
 assert.equal((talkStage.match(/\{jewelPanel\}/g) || []).length, 1, 'the Talk frame renders Jewel\u2019s panel exactly once');
 const talkRender = talkStage.slice(talkStage.indexOf('return (\n    <section'));
-assert(talkRender.indexOf('{jewelPanel}') > -1 && talkRender.indexOf('{jewelPanel}') < talkRender.indexOf('gsw-liberty'), 'in the Talk frame Jewel stands before the banner and the topics');
-assert(talkRender.indexOf('topic === "missed"') > -1 && talkRender.indexOf('topic === "missed"') < talkRender.indexOf('gsw-liberty'), 'in the Talk frame the banner stands below the topics and their examples');
-assert(gameshowStage.includes('CREATIVE_LIBERTY_TEXT') && talkStage.includes('TALK_CREATIVITY_BANNER'), 'the liberty banner content still renders on both frames (wording updated at Jessica\u2019s direction, 2026-11-26)');
-console.log('PASS: Jewel\u2019s panel heads both Imagine and Create frames; the banner stands below the examples in both.');
+assert(talkRender.indexOf('<YourShow') > -1 && talkRender.indexOf('<YourShow') < talkRender.indexOf('{jewelPanel}'), 'in the Talk frame the two inputs stand first, then Jewel\u2019s conversation');
+assert(!talkStage.includes('gsw-library-door'), 'no library door stands on the Talk frame');
+assert(!talkStage.includes('topic === "background"') && !talkStage.includes('topic === "missed"'), 'no topics stand on the Talk frame');
+assert(!talkStage.includes('TALK_CREATIVITY_BANNER') && !talkStage.includes('gsw-liberty'), 'no liberty banner stands on the Talk frame');
+console.log('PASS: both Imagine and Create frames hold only the two inputs and Jewel — no door, no shows, no banner.');
 
 console.log('ALL SIX-FIX GUARDS PASS');

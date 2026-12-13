@@ -9,13 +9,16 @@ const panel = fs.readFileSync(path.join(root, 'components/WorkshopAiPanel.tsx'),
 const route = fs.readFileSync(path.join(root, 'app/api/jewel/route.ts'), 'utf8');
 
 // Radio, DJ, or Karaoke — Imagine & Create and Set the Stage
-// (2026-11-24, slice 2 of the radio build). Stage 0 is radio's own
-// light stage (components/RadioStage): Jewel's doorway first, a
-// branch-aware heading, her conversation, and the gold library &
-// uploads door — no legacy workshop furniture. Stage 1 joins
-// gameshow and talk in the review spaces: no Build Space, no
-// upload door, no library. Jewel carries a radio addendum that
-// knows the branch. Every other kind renders exactly as before.
+// (2026-11-24, slice 2 of the radio build; stripped 2026-12-12/13
+// to Jessica's ruling: the Create page holds ONLY the title, the
+// idea/theme, and Jewel's conversation). Stage 0 is radio's own
+// light stage (components/RadioStage): the shared YourShow block
+// (title + theme) first, then her conversation — no wand-scene
+// doorway, no branch heading, no example asks, no library door.
+// Stage 1 joins gameshow and talk in the review spaces: no Build
+// Space, no upload door, no library. Jewel carries a radio
+// addendum that knows the branch. Every other kind renders
+// exactly as before.
 
 // 1. Stage 0 routing: radio gets its own stage under the light
 // frame; the shared grid never renders a second copy of Jewel's
@@ -28,6 +31,7 @@ assert(radioRenderAt >= 0, 'RadioStage renders for radio at stage 0');
 const radioRender = page.slice(radioRenderAt, radioRenderAt + 600);
 assert(radioRender.includes('<RadioStage'), 'the render is the RadioStage component');
 assert(radioRender.includes('jewelPanel={jewelPanelElement}'), 'RadioStage receives the one Jewel panel');
+assert(radioRender.includes('onSaveProject={persist}'), 'RadioStage receives the page save path for the title + theme inputs');
 assert(radioRender.includes('onEnterJewel={enterJewelFromScene}'), 'RadioStage receives the wand-scene entry');
 assert(radioRender.includes('onAskJewel={askJewel}'), 'RadioStage receives the ask-Jewel door');
 assert(radioRender.includes('showSavedWork: () => openSavedWorkshop(1)'), 'the library door leads to the shared stage-0 library, the PR #177 pattern');
@@ -55,27 +59,26 @@ assert(panel.includes('project.kind!=="talk"&&project.kind!=="radio"&&<div id="b
 assert(panel.includes('project.kind!=="talk"&&project.kind!=="radio"&&<div id="tool-templates"'), 'the tool-template shelf never opens in a radio project');
 console.log('PASS: no game-plan form, nav, progress strip, shelves or pieces picker for radio stage 0.');
 
-// 3. RadioStage composition: Jewel's doorway first, a branch-aware
-// heading read from project.radioBranch, pictured example asks,
-// her conversation, and the gold library & uploads door.
-const wandAt = stageCode.indexOf('<JewelWandScene onEnter={onEnterJewel} />');
-const asksAt = stageCode.indexOf('gn-asks');
-const panelAt = stageCode.indexOf('{jewelPanel}');
-const doorAt = stageCode.indexOf('gsw-library-door');
-assert(wandAt >= 0, 'the wand scene doorway stands on the radio stage');
-assert(asksAt > wandAt, 'the example asks follow the doorway');
-assert(panelAt > asksAt, 'her conversation follows the asks');
-assert(doorAt > panelAt, 'the library door follows her conversation');
-assert(stageCode.includes('project.radioBranch'), 'the stage reads the branch stored at creation');
-assert(stageCode.includes('branch === "karaoke"') && stageCode.includes('"Your karaoke night"'), 'the karaoke branch heads the stage as a karaoke night');
-assert(stageCode.includes('branch === "radio-dj"') && stageCode.includes('"Your radio / DJ show"'), 'the radio/DJ branch heads the stage as a radio / DJ show');
-assert(stageCode.includes('"Your radio show"'), 'an unset branch still heads the stage as a radio show');
-assert(stageCode.includes('project.gamePlan?.theme'), 'the radio/DJ heading shows the kind of music show named at creation');
-assert(stageCode.includes('onAskJewel(ask.say)'), 'each example ask puts its request into Jewel\u2019s conversation');
-assert(stageCode.includes('Your library &amp; uploads'), 'the gold door reads "Your library & uploads"');
-assert(stageCode.includes('className="gsw-demobtn gold gsw-library-door"'), 'the library door is the gold stage door');
-assert(stageCode.includes('onClick={() => doors.showSavedWork()}'), 'the gold door opens the library & uploads');
-console.log('PASS: RadioStage — doorway first, branch-aware heading, asks, her conversation, gold library door.');
+// 3. RadioStage composition (Jessica, 2026-12-12/13): ONLY the
+// two inputs and Jewel's conversation — the shared YourShow block
+// (title first, idea right below it) then her panel. No wand-scene
+// doorway, no branch-aware heading, no pictured example asks, no
+// gold library door. The branch and the kind of music show still
+// live where they belong: the branch is stored on the project and
+// read by Jewel's radio addendum (section 5 pins that), and the
+// music kind IS the theme, typed in the shared block.
+assert(stage.includes('import YourShow from "./YourShow"'), 'the stage uses the shared YourShow block for the two inputs');
+assert(stageCode.includes('<YourShow key={project.id} project={project} onSaveProject={onSaveProject} />'), 'the stage renders the title + theme block');
+assert.equal((stageCode.match(/\{jewelPanel\}/g) || []).length, 1, 'her conversation renders exactly once in the radio stage');
+assert(stageCode.indexOf('<YourShow') > -1 && stageCode.indexOf('<YourShow') < stageCode.indexOf('{jewelPanel}'), 'the two inputs stand first, then her conversation — title, idea, then Jewel');
+assert(!stageCode.includes('JewelWandScene'), 'no wand-scene doorway stands on the radio stage — her panel stands open');
+assert(!stageCode.includes('gn-asks') && !stageCode.includes('onAskJewel(ask.say)'), 'no pictured example asks stand on the radio stage');
+assert(!stageCode.includes('project.radioBranch'), 'no branch heading stands on the radio stage — the branch is Jewel\'s compass in conversation, not page furniture');
+assert(!stageCode.includes('Your karaoke night') && !stageCode.includes('Your radio / DJ show') && !stageCode.includes('"Your radio show"'), 'no branch heading text stands on the radio stage');
+assert(!stageCode.includes('Your kind of music show'), 'the music kind is not displayed as page text — it is the theme input in the shared block');
+assert(!stageCode.includes('gsw-library-door') && !stageCode.includes('Your library &amp; uploads'), 'no gold library door stands on the radio stage — the top bar\'s Library button opens the library');
+assert(!stageCode.includes('gamePlan'), 'the stage touches no plan field itself — the theme lives in the shared YourShow block');
+console.log('PASS: RadioStage — the two inputs first, then her conversation, nothing else.');
 
 // 4. Set the Stage: radio joins gameshow and talk in the review
 // spaces. The review surface renders for it; Build Space and the
@@ -84,7 +87,7 @@ console.log('PASS: RadioStage — doorway first, branch-aware heading, asks, her
 assert(page.includes('const stageReviewView = workflowStep === 1 && (project.kind === "gameshow" || project.kind === "talk" || project.kind === "radio");'), 'the stage-review view covers radio at stage 1');
 assert(page.includes('{workflowStep===1 && stageReviewView && <StageReview'), 'the review surface renders for radio at stage 1');
 assert(page.includes('{workflowStep===1 && !stageReviewView && <BuildSpace'), 'Build Space renders only outside the review view — radio stage 1 never sees it');
-assert(page.includes('{!stageReviewView && <WorkshopAssetsPanel'), 'the workshop shelf (upload door + library) renders only outside the review view — radio stage 1 has neither');
+assert(page.includes('{!stageReviewView && workflowStep !== 0 && <WorkshopAssetsPanel'), 'the workshop shelf (upload door + library) renders only outside the review view and outside Imagine and Create — radio stage 1 has neither');
 assert(page.includes('stageReview={stageReviewView}'), 'Jewel\u2019s panel receives the review flag in the radio review view');
 assert(!page.includes('workshop-help'), 'the six-article Guide is gone entirely — Jewel carries the guidance in conversation (Jessica, 2026-12-12)');
 console.log('PASS: radio stage 1 is the review composition — no Build Space, no upload door, no library.');

@@ -203,9 +203,16 @@ const step = (evaluation, stageIndex, stepId) => evaluation.stages[stageIndex].s
   assert.equal(resolveNavigateTarget(project, 'nope'), null);
 
   eq(validateNavigate(project, { stage: 0, stepId: 'plan' }), { stage: 0, stepId: 'plan' });
-  eq(validateNavigate(project, { stage: 1, stepId: 'rehearsed' }), { stage: 1, stepId: 'rehearsed' });
-  eq(validateNavigate(project, { stage: 2 }), { stage: 2 });
-  eq(validateNavigate(project, { stage: 1, stepId: 'buttons', targetId: 'c1' }), { stage: 1, stepId: 'buttons', targetId: 'c1' });
+  // LOCK (Jessica, 2026-12-13 — Word Smith: Jewel built the background
+  // and the page moved the user to staging): Jewel never directs out of
+  // Imagine and Create. A directive naming Set the Stage or Showtime!
+  // is stripped, even with a valid step or a saved target — the move
+  // between areas is the creator's own click on the stage tabs.
+  assert.equal(validateNavigate(project, { stage: 1, stepId: 'rehearsed' }), null, 'a Set the Stage step is stripped — Jewel never moves the creator to staging');
+  assert.equal(validateNavigate(project, { stage: 1, stepId: 'background' }), null, 'the Set the Stage background step is stripped — building a background never moves the creator to staging');
+  assert.equal(validateNavigate(project, { stage: 2 }), null, 'a Showtime! directive is stripped');
+  assert.equal(validateNavigate(project, { stage: 1, stepId: 'buttons', targetId: 'c1' }), null, 'a saved target does not rescue a Set the Stage directive');
+  assert.equal(validateNavigate(project, { stage: 1, targetId: 'projects/p1/bg.png' }), null, 'a saved asset does not rescue a Set the Stage directive');
   assert.equal(validateNavigate(project, { stage: 3 }), null, 'stage out of range is stripped');
   assert.equal(validateNavigate(project, { stage: -1 }), null);
   assert.equal(validateNavigate(project, { stage: 0, stepId: 'rehearsed' }), null, 'a Set the Stage step does not exist in the Workshop stage');
@@ -223,12 +230,12 @@ const step = (evaluation, stageIndex, stepId) => evaluation.stages[stageIndex].s
   // declines an optional talk topic — validated against the same model:
   // only a skippable Imagine and Create step of this project qualifies.
   eq(validateNavigate(talk, { stage: 0, stepId: 'media', skipStepId: 'quiz' }), { stage: 0, stepId: 'media', skipStepId: 'quiz' });
-  eq(validateNavigate(talk, { stage: 1, skipStepId: 'missed' }), { stage: 1, skipStepId: 'missed' }, 'a final skip may ride along with the move to Set the Stage');
+  assert.equal(validateNavigate(talk, { stage: 1, skipStepId: 'missed' }), null, 'a final skip never rides a move to Set the Stage — skips stay in Imagine and Create (lock, Jessica, 2026-12-13)');
   assert.equal(validateNavigate(talk, { stage: 0, stepId: 'prompt', skipStepId: 'background' }), null, 'the background is not skippable — the directive is stripped');
   assert.equal(validateNavigate(talk, { stage: 0, stepId: 'media', skipStepId: 'sign' }), null, 'there is no sign step to skip');
   assert.equal(validateNavigate(talk, { stage: 2, skipStepId: 'quiz' }), null, 'a skip cannot ride into Showtime!');
   assert.equal(validateNavigate(project, { stage: 0, stepId: 'media', skipStepId: 'media' }), null, 'a gameshow project has no skippable steps');
-  console.log('PASS: navigate directives validate against stage range, per-kind step lists, and saved item ids — anything else is stripped.');
+  console.log('PASS: navigate directives validate against stage range, per-kind step lists, and saved item ids — and Jewel never directs out of Imagine and Create: stage 1/2 directives are stripped.');
 }
 
 // --- The context block Jewel reads is compact and truthful ---

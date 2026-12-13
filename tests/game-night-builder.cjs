@@ -7,23 +7,25 @@ const { JSDOM } = require(process.env.TTC_DOM_TEST_MODULE || 'jsdom');
 const React = require('react');
 const load = require('./load.cjs');
 
-// Game Night builder + Set the Stage (Jessica, 2026-11-15): a
+// Game Night builder + Set the Stage (Jessica, 2026-11-15; stage 0
+// stripped 2026-12-12/13 to her ruling: the Imagine and Create page
+// holds ONLY the title, the idea, and Jewel's conversation). A
 // multiplayer project no longer opens the old shared workshop in
 // either area. Each area does its ONE job. Stage 0 (Imagine &
-// Create) is CUSTOMIZING, only: Jewel's doorway FIRST (she is the
-// first thing on the page), then the game's pieces as a workbench —
-// each family led by its own editor door — then the gold library
-// door and the library. Stage 1 (Set the Stage) is see it, test it,
-// publish it, share it: Jewel's panel FIRST, then the game pictured
-// (the exhibit framing), a real test door, publish + the share
-// panel in one place — with NONE of the livestream staging. And NO
-// liberty text banner stands in either area: creative freedom is
-// SHOWN (Jewel present, able to change anything; pictured examples;
-// pieces that open into editing), never written — the statement in
-// words was never authorized. NO game-plan form, NO progress
-// machinery, NO Gameshow gallery or Creation Tools, and NO
-// dashboard/overlay language anywhere. Other kinds keep the old
-// surfaces untouched.
+// Create) is the two inputs and Jewel — the title and the theme in
+// the shared YourShow block, then her conversation — and nothing
+// else: no wand-scene doorway, no workbench, no seven-games shelf,
+// no library door, no in-page library. Stage 1 (Set the Stage) is
+// see it, test it, publish it, share it: Jewel's panel FIRST, then
+// the game pictured (the exhibit framing), a real test door,
+// publish + the share panel in one place — with NONE of the
+// livestream staging. And NO liberty text banner stands in either
+// area: creative freedom is SHOWN (Jewel present, able to change
+// anything), never written — the statement in words was never
+// authorized, and the banner is gone from the Gameshow and Talk
+// frames too. NO game-plan form, NO progress machinery, NO
+// Gameshow gallery or Creation Tools, and NO dashboard/overlay
+// language anywhere. Other kinds keep the old surfaces untouched.
 
 const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://example.test' });
 global.window = dom.window;
@@ -105,36 +107,39 @@ for (const viewFile of ['components/GameNightStage.tsx', 'components/GameNightSe
 console.log('PASS: neither Game Night view carries the liberty text banner.');
 
 // ---------------------------------------------------------------------------
-// 2c. The banner's other homes can never reach a Game Night page
-//     either (live check after PR #206: the banner was still seen
-//     on the owner's multiplayer project, above the stage buttons).
-//     The banner JSX lives only in the Gameshow/Talk frames and
-//     their legacy workshops. Page wiring: the page mounts those
-//     frames only for their own kinds. Render site: every banner
-//     block is itself gated on the project not being multiplayer,
-//     so no present or future mount can put the words on a Game
-//     Night page — while gameshow and talk keep the banner exactly
-//     as before (their own tests pin its presence there).
+// 2c. The banner is gone from the Gameshow and Talk frames entirely
+//     (Jessica, 2026-12-12/13: the Imagine and Create page holds
+//     ONLY the title, the idea, and Jewel's conversation — the ruling
+//     settles the banner's authorization question: the banner goes).
+//     The banner JSX survives only in the legacy workshops, which
+//     the page never mounts for a multiplayer project: the page
+//     mounts the Gameshow frame only for gameshow projects and the
+//     Talk frame only for talk projects.
 // ---------------------------------------------------------------------------
 assert(page.includes('{workflowStep === 0 && project.kind === "gameshow" && (\n        <GameshowStage'), 'the page mounts the Gameshow stage only for gameshow projects');
 assert(page.includes('{workflowStep === 0 && project.kind === "talk" && (\n        <TalkshowStage'), 'the page mounts the Talk stage only for talk projects');
-for (const bannerFile of ['components/GameshowStage.tsx', 'components/TalkshowStage.tsx', 'components/GameshowWorkshop.tsx', 'components/TalkshowWorkshop.tsx']) {
-  const bannerSource = fs.readFileSync(bannerFile, 'utf8');
-  const gateAt = bannerSource.indexOf('kind !== "multiplayer"');
-  const bannerAt = bannerSource.indexOf('className="gsw-liberty"');
-  assert(gateAt !== -1, `${bannerFile} gates its liberty banner on the project kind`);
-  assert(bannerAt !== -1 && gateAt < bannerAt, `${bannerFile} renders its liberty banner only inside the not-multiplayer gate`);
-  assert(bannerSource.includes('Your creative liberty'), `${bannerFile} still carries the banner for its own kinds`);
+for (const frameFile of ['components/GameshowStage.tsx', 'components/TalkshowStage.tsx']) {
+  const frameSource = fs.readFileSync(frameFile, 'utf8');
+  assert(!frameSource.includes('className="gsw-liberty"'), `${frameFile} carries no liberty banner block anymore`);
+  assert(!frameSource.includes('Your creative liberty'), `${frameFile} carries no liberty banner heading anymore`);
 }
-console.log('PASS: the liberty banner is gated away from multiplayer at the page wiring and at every render site.');
+assert(!fs.readFileSync('components/GameshowStage.tsx', 'utf8').includes('CREATIVE_LIBERTY_TEXT'), 'the Gameshow frame renders no liberty text anymore');
+assert(!fs.readFileSync('components/TalkshowStage.tsx', 'utf8').includes('TALK_CREATIVITY_BANNER'), 'the Talk frame renders no liberty text anymore');
+for (const workshopFile of ['components/GameshowWorkshop.tsx', 'components/TalkshowWorkshop.tsx']) {
+  const workshopSource = fs.readFileSync(workshopFile, 'utf8');
+  assert(workshopSource.includes('Your creative liberty'), `${workshopFile} still carries the banner on its own legacy surface`);
+}
+console.log('PASS: the liberty banner is gone from both Imagine and Create frames; only the legacy workshops still carry it, never mounted for multiplayer.');
 
 // ---------------------------------------------------------------------------
 // 3. Rendered stage 0 — a template project (Perfect Match, the
 //    owner's own walkthrough project shape). The area's one job is
-//    customizing: Jewel's doorway first, the game's pieces as a
-//    workbench (cards with their text, each family led by its
-//    editor door), the library below — and none of the old wall,
-//    no exhibit pitch, no liberty text.
+//    now the two inputs and Jewel: the shared YourShow block (title
+//    + theme) first, then her conversation — and nothing else. No
+//    workbench, no seven-games shelf, no library door, no in-page
+//    library, no wand-scene doorway, no exhibit pitch, no liberty
+//    text. Customizing the game happens by talking to Jewel; what
+//    she builds lands in the Library drawer (top bar).
 // ---------------------------------------------------------------------------
 const { createProject } = load('lib/project.ts');
 const { GAME_NIGHT_TEMPLATES, getGameNightTemplate, applyGameNightTemplate } = load('lib/game-night-templates.ts');
@@ -147,10 +152,9 @@ function projectFromTemplate(template) {
 }
 
 const GameViewModule = component('components/GameNightGameView.tsx');
+const YourShowModule = component('components/YourShow.tsx');
 const GameNightStage = component('components/GameNightStage.tsx', {
-  './GameNightGameView': GameViewModule,
-  './JewelWandScene': { default: () => React.createElement('div', null, 'WAND-SCENE') },
-  './JewelAvatar': { default: () => React.createElement('span', null, 'JEWEL') }
+  './YourShow': YourShowModule,
 }).default;
 const GameNightSetStage = component('components/GameNightSetStage.tsx', {
   './GameNightGameView': GameViewModule,
@@ -182,45 +186,51 @@ async function render(element) {
   const firstAnswer = answerTool.config.cards[0].text;
 
   const stage0 = await render(React.createElement(GameNightStage, {
-    project: pm, jewelPanel: panelStub, onEnterJewel: () => {}, onAskJewel: () => {}, doors
+    project: pm, jewelPanel: panelStub, onEnterJewel: () => {}, onAskJewel: () => {}, doors, onSaveProject: () => {}
   }));
   const text0 = stage0.textContent;
-  assert(text0.includes('Perfect Match'), 'stage 0 names the game it is');
-  assert(text0.includes(firstPrompt), 'stage 0 shows a prompt card with its real text on it');
-  assert(text0.includes(firstAnswer), 'stage 0 shows an answer card with its real text on it');
-  assert(text0.includes(`Open “${promptTool.name}” in the card editor`), 'the prompt pieces open into their own card editor');
-  assert(text0.includes('Your library & uploads'), 'stage 0 carries the gold library door');
-  assert(text0.includes('Your library — everything in this project'), 'the library stands under its heading');
-  assert(text0.includes('WAND-SCENE') && text0.includes('JEWEL-PANEL'), 'Jewel is the doorway: wand scene plus her conversation');
-  assert(text0.indexOf('WAND-SCENE') < text0.indexOf('Perfect Match'), 'Jewel\'s doorway stands before the game pieces — she is the first thing on the page');
-  assert(text0.indexOf('JEWEL-PANEL') < text0.indexOf('Perfect Match'), 'Jewel\'s conversation stands before the workbench');
-  assert(text0.indexOf(`Open “${promptTool.name}” in the card editor`) < text0.indexOf(firstPrompt), 'the workbench framing: the prompt family\'s editor door LEADS its pieces, prominent above them');
-  assert(text0.indexOf(`Open “${answerTool.name}” in the card editor`) < text0.indexOf(firstAnswer), 'the workbench framing: the answer family\'s editor door LEADS its pieces too');
-  assert(!text0.includes(pmTemplate.description), 'no exhibit pitch in stage 0 — the game\'s description is Set the Stage material, not the workbench\'s');
+  const inputs0 = [...stage0.querySelectorAll('input')];
+  assert.equal(inputs0.length, 2, 'stage 0 carries exactly the two inputs — title and theme, nothing else to type in');
+  assert(text0.includes('Title of your show'), 'stage 0 shows the title input, labelled');
+  assert(text0.includes('Theme, vibe, or subject'), 'stage 0 shows the idea/theme input, labelled');
+  assert(text0.includes('JEWEL-PANEL'), 'stage 0 carries Jewel\u2019s conversation');
+  assert(text0.indexOf('Title of your show') < text0.indexOf('JEWEL-PANEL'), 'the two inputs stand first, then her conversation');
+  assert(!text0.includes('Perfect Match'), 'stage 0 names no game — the game itself is not pictured here anymore');
+  assert(!text0.includes(firstPrompt), 'stage 0 shows no prompt card — the pieces live in the library, reached through Jewel');
+  assert(!text0.includes(firstAnswer), 'stage 0 shows no answer card either');
+  assert(!text0.includes('in the card editor'), 'no editor doors stand on stage 0 — editing goes through Jewel');
+  assert(!text0.includes('Your library & uploads'), 'stage 0 carries no gold library door — the top bar opens the library');
+  assert(!text0.includes('Your library — everything in this project'), 'no in-page library stands on stage 0');
+  assert(!text0.includes('WAND-SCENE'), 'no wand-scene doorway stands on stage 0 — her panel stands open');
+  assert(!text0.includes(pmTemplate.description), 'no exhibit pitch in stage 0 — the game\'s description is Set the Stage material');
   assert(!text0.includes('this site exists to accommodate your creativity'), 'no liberty statement in words anywhere in stage 0 — creative freedom is shown, not written');
   for (const banned of ['Dashboard', 'dashboard', 'overlay', 'Overlay', 'Your progress', 'Go there', 'Your game plan', 'template gallery', 'Creation Tools', 'Your creative liberty', 'Preview', 'preview', 'Exhibit', 'exhibit']) {
     assert(!text0.includes(banned), `stage 0 never says "${banned}"`);
   }
   assert(!stage0.querySelector('form'), 'stage 0 has no form');
-  assert(!stage0.querySelector('textarea') && !stage0.querySelector('input'), 'stage 0 has no form fields');
+  assert(!stage0.querySelector('textarea'), 'stage 0 has no text area — the two inputs are the only fields');
   assert(!stage0.querySelector('.jewel-progress'), 'no progress machinery stands on the page');
-  console.log('PASS: stage 0 renders its one job — Jewel\'s doorway first, the workbench pieces led by their editor doors, the library — no exhibit pitch, no liberty text, none of the old wall.');
+  console.log('PASS: stage 0 renders its one job — the two inputs, then Jewel\u2019s conversation, nothing else.');
 
-  // A from-scratch project: the pictured shelf of the seven games.
+  // A from-scratch project: the same two inputs and Jewel — no
+  // pictured shelf of the seven games anymore.
   const empty = createProject('');
   empty.kind = 'multiplayer';
   const shelf = await render(React.createElement(GameNightStage, {
-    project: empty, jewelPanel: panelStub, onEnterJewel: () => {}, onAskJewel: () => {}, doors
+    project: empty, jewelPanel: panelStub, onEnterJewel: () => {}, onAskJewel: () => {}, doors, onSaveProject: () => {}
   }));
   const shelfText = shelf.textContent;
-  assert(shelfText.includes('Games you can build'), 'an empty project shows the pictured game shelf');
-  for (const template of GAME_NIGHT_TEMPLATES) assert(shelfText.includes(template.name), `the shelf shows ${template.name}`);
-  assert(!shelf.querySelector('form') && !shelf.querySelector('textarea') && !shelf.querySelector('input'), 'the shelf is examples and a direction to Jewel — not a form');
-  assert(shelfText.includes('Your library — everything in this project'), 'the library stands even before a game exists');
-  assert(shelfText.indexOf('WAND-SCENE') < shelfText.indexOf('Games you can build'), 'Jewel\'s doorway stands before the shelf — she is first even before a game exists');
-  assert(shelfText.indexOf('JEWEL-PANEL') < shelfText.indexOf('Games you can build'), 'Jewel\'s conversation stands before the shelf');
-  assert(!shelfText.includes('this site exists to accommodate your creativity'), 'no liberty statement in words on the shelf either');
-  console.log('PASS: stage 0 with no game yet shows Jewel first, then the seven-game pictured shelf, not a form.');
+  const shelfInputs = [...shelf.querySelectorAll('input')];
+  assert.equal(shelfInputs.length, 2, 'an empty project still carries exactly the two inputs');
+  assert(shelfText.includes('Title of your show') && shelfText.includes('Theme, vibe, or subject'), 'an empty project shows the title + idea inputs');
+  assert(shelfText.includes('JEWEL-PANEL'), 'an empty project still carries Jewel\u2019s conversation');
+  assert(!shelfText.includes('Games you can build'), 'an empty project shows no pictured game shelf anymore');
+  for (const template of GAME_NIGHT_TEMPLATES) assert(!shelfText.includes(template.name), `the shelf no longer names ${template.name}`);
+  assert(!shelf.querySelector('form') && !shelf.querySelector('textarea'), 'no form on the empty stage either');
+  assert(!shelfText.includes('Your library — everything in this project'), 'the library does not stand on the empty stage either');
+  assert(!shelfText.includes('WAND-SCENE'), 'no wand-scene doorway on the empty stage either');
+  assert(!shelfText.includes('this site exists to accommodate your creativity'), 'no liberty statement in words on the empty stage either');
+  console.log('PASS: stage 0 with no game yet shows the two inputs and Jewel — no shelf, not a form.');
 
   // -------------------------------------------------------------------------
   // 4. Rendered Set the Stage — Jewel first, then the game pictured

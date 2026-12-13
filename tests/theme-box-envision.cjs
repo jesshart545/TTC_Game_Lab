@@ -89,29 +89,32 @@ assert(flow.includes('screen === "gn-templates"'), 'the game-night template list
 assert(flow.includes('screen === "tpl-detail"'), 'a picked gameshow template opens its detail view');
 assert(flow.includes('screen === "gn-detail"'), 'a picked game-night template opens its detail view');
 
-// 5. The tiles row stands (Jessica has not ruled on it, so it stays —
-// restored verbatim after the fix pass removed it): it invites the
-// tap on gameshow and game night, and is gated away from radio and
-// talk. It sits between the theme box and the hand-off line, which is
-// the open question for her walkthrough — not a decision made here.
-assert(flow.includes('np-pieces'), 'the pieces tiles row is rendered on the start screen');
-assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the tiles row renders the kind’s pieces');
-assert(flow.includes('kind !== "radio" && kind !== "talk"'), 'the tiles row is gated away from radio and talk');
-assert(flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask invites the pieces tap');
-assert(flow.includes('Then tap the pieces your game night needs.'), 'the game-night ask invites the pieces tap in game-night words (kind purity, Jessica, 2026-12-12)');
-assert(flow.indexOf('np-pieces') < flow.indexOf(line), 'the tiles row stands before the hand-off line');
-assert(flow.includes('You can add or remove pieces any time. Nothing is final here.'), 'the pieces hint stands for the kinds that show the row');
+// 5. No tiles row on the scratch screen (Jessica, 2026-12-12: after
+// title and idea the creator goes straight to Jewel — the only thing
+// allowed between the idea and Jewel is the template list, and only on
+// the template path). No manual piece pickers anywhere on the screen;
+// Jewel walks the creator through pieces one at a time in chat. The
+// hand-off line still stands right before the Next button.
+assert(!flow.includes('np-pieces'), 'no pieces tiles row on the scratch screen');
+assert(!flow.includes('setupPiecesForKind(kindInfo.id)'), 'no tiles row renders the kind’s pieces');
+assert(!flow.includes('Then tap the pieces your show needs.'), 'the gameshow ask carries no pieces-tap invitation');
+assert(!flow.includes('Then tap the pieces your game night needs.'), 'the game-night ask carries no pieces-tap invitation');
+assert(!flow.includes('You can add or remove pieces any time. Nothing is final here.'), 'no pieces hint stands for any kind');
+assert(flow.includes(line), 'the hand-off line still stands before the Next button');
 
 // 6. A picked gameshow template starts exactly like scratch (Jessica,
 // 2026-12-12, Guess the Logo walkthrough): Jewel's understanding base
 // is the synopsis at the top AND the creator's idea together — the
-// greeting gives the rundown from both and waits for their yes or
-// correction, then background. The game is never claimed ready.
-assert(flow.includes('Here\'s what I understand from your idea'), 'the template greeting gives the rundown from the creator’s idea');
+// greeting is the verbatim opening script with that rundown inside it,
+// asks the script's question, and proceeds unless they say no
+// (Jessica, 2026-12-13: not saying no IS the move-forward for a brand
+// new user). The game is never claimed ready.
+assert(flow.includes('jewelOpeningMessage('), 'the template greeting is the verbatim opening script, with the creator’s idea as the understanding');
 assert(flow.includes('you picked the "${template.name}" template: ${template.description}'), 'the rundown’s base is the template’s synopsis and the creator’s idea together');
-assert(flow.includes('Here\'s what I understand — you picked the "${template.name}" template: ${template.description}'), 'with no idea typed, the rundown runs from the synopsis alone');
-assert(flow.includes('Tell me if that\'s right: say yes and we\'ll build it, or tell me what to change'), 'the template greeting waits for confirm-or-deny before building');
-assert(flow.includes('Let\'s start with your background once you say yes'), 'the template greeting leads to the background once they say yes');
+assert(flow.includes('And you want it to be ${creatorTheme}.'), 'with an idea typed, the rundown adds the creator’s idea to the synopsis');
+assert(flow.includes(': `you picked the "${template.name}" template: ${template.description}`'), 'with no idea typed, the rundown runs from the synopsis alone');
+assert(!flow.includes("say yes and we'll build it"), 'the template greeting never stalls waiting for the literal word "yes" (Jessica, 2026-12-13)');
+assert(!flow.includes("Let's start with your background once you say yes"), 'the template greeting does not gate the background behind a "yes"');
 assert(!flow.includes('game is ready!'), 'no template greeting claims the game is ready');
 
 // The popup and the kind cards are untouched by this slice.

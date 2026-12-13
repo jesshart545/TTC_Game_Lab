@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const load = require('./load.cjs');
 
-const { GAME_TEMPLATES } = load('lib/game-templates.ts');
+const { GAME_TEMPLATES, getGameTemplate } = load('lib/game-templates.ts');
 const { GAME_NIGHT_TEMPLATES } = load('lib/game-night-templates.ts');
 
 // Distinct pictures per template (Jessica, 2026-12-12): every template
@@ -15,7 +15,7 @@ const all = [
   ...GAME_TEMPLATES.map(t => ({ id: t.id, image: t.image })),
   ...GAME_NIGHT_TEMPLATES.map(t => ({ id: t.id, image: t.image })),
 ];
-assert.equal(all.length, 15, 'eight game templates plus seven game-night templates');
+assert.equal(all.length, 14, 'seven game templates plus seven game-night templates');
 const images = all.map(t => t.image);
 assert.equal(new Set(images).size, images.length, 'no two templates share a picture');
 for (const template of all) {
@@ -25,14 +25,14 @@ for (const template of all) {
   assert(fs.existsSync(file), `${template.id} picture exists on disk: ${file}`);
   assert(fs.statSync(file).size > 10000, `${template.id} picture is real art, not a placeholder`);
 }
-console.log('PASS: all 15 templates have distinct pictures on disk.');
+console.log('PASS: all 14 templates have distinct pictures on disk.');
 
 // Animated pictures (Jessica, 2026-12-12): NOT every picture has to be
 // animated — exactly two are, and the motion in them must be plainly
 // visible, things actually moving (tiles flipping open to reveal the
 // Candyland kingdom, buzzers lighting in sequence, confetti falling),
 // the way the Candyland scene in the commercial brings the board game
-// to life — never a subtle shimmer. The other thirteen stay still.
+// to life — never a subtle shimmer. The other twelve stay still.
 // The two animated ones are Trivia Night (buzzers + confetti) and
 // Picture Reveal (tiles flipping open onto the candy kingdom). Each
 // picture still depicts its own game — verified by looking at them.
@@ -75,16 +75,29 @@ for (const template of all) {
 }
 assert.deepEqual(animatedFound.sort(), [...ANIMATED_IMAGES].sort(),
   'exactly the two named template pictures are animated, no more, no fewer');
-console.log('PASS: exactly 2 template pictures animated (Trivia Night, Picture Reveal), 13 still.');
+console.log('PASS: exactly 2 template pictures animated (Trivia Night, Picture Reveal), 12 still.');
 
-// The create flow renders each template's own picture — the grid card,
-// the detail hero, and the City Crime Scene card (restricted template,
-// shown only to entitled accounts) — never the shared kind image.
+// The create flow renders each template's own picture — the grid card
+// and the detail hero — never the shared kind image. City Crime Scene
+// is NOT in the template list (Jessica, 2026-12-12): no card in the
+// template grid and no crime-scene picture referenced anywhere in the
+// create flow. The "HOW DO YOU WANT TO START?" popup still offers it,
+// and getGameTemplate still resolves it, so that popup choice (and a
+// direct ?template= link) keeps working.
 const flow = fs.readFileSync('app/project/new/flow.tsx', 'utf8');
 assert(flow.includes('<img src={template.image} alt="" />'),
   'the template grid and detail hero render template.image');
-assert(flow.includes('<img src="/redesign/template-city-crime-scene.webp" alt="" />'),
-  'the City Crime Scene card shows the crime-scene picture');
+assert(!flow.includes('setTplDetail("city-crime-scene")'),
+  'no City Crime Scene card in the template grid');
+assert(!flow.includes('template-city-crime-scene.webp'),
+  'no crime-scene picture referenced in the create flow');
+assert(flow.includes('chooseTemplate("city-crime-scene")'),
+  'the start popup still offers City Crime Scene');
+assert(!GAME_TEMPLATES.some(t => t.id === 'city-crime-scene'),
+  'City Crime Scene is not in the template registry');
+const ccs = getGameTemplate('city-crime-scene');
+assert(ccs && ccs.restricted === true,
+  'the popup path still resolves City Crime Scene as a restricted template');
 assert(!flow.includes('<img src="/redesign/kind-gameshow.webp"'),
   'no template card falls back to the shared gameshow image');
 

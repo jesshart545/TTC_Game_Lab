@@ -27,12 +27,12 @@ for (const file of fixedFiles) {
   assert(!src.includes('($)'), `${file}: no ($) unit label remains`);
 }
 
-// ---- Project page trivia previews (BOTH copies of the duplicated JSX) --
+// ---- Project page trivia preview (the draft overlay's one copy) --
 {
   const src = read('app/project/[id]/page.tsx');
-  assert(!src.includes('runtime-trivia-value">${'), 'project page: no $ before the clue value in either preview copy');
+  assert(!src.includes('runtime-trivia-value">${'), 'project page: no $ before the clue value in the preview copy');
   const copies = src.split('runtime-trivia-value">{q.value}').length - 1;
-  assert.equal(copies, 2, 'project page: both preview copies (draftOverlay + preview panel) show the plain value');
+  assert.equal(copies, 1, 'project page: the draft overlay preview shows the plain value — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
 }
 
 // ---- Published host dashboard trivia board -------------------------------

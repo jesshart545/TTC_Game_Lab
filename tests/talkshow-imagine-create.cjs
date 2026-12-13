@@ -3,21 +3,19 @@ const fs = require('node:fs');
 const load = require('./load.cjs');
 
 // Talk Show or Classroom "Imagine and Create", FINAL design (Jessica,
-// 2026-11-04): there is no guided path on the page. Jewel's conversation
-// carries the sequence — background (with the title sign as part of that
-// same work, always), opening prompt, then the optional research / quiz /
+// 2026-11-04; stripped 2026-12-12/13 to her ruling: the page holds
+// ONLY the title, the idea, and Jewel's conversation). There is no
+// guided path on the page. Jewel's conversation carries the
+// sequence — background (with the title sign as part of that same
+// work, always), opening prompt, then the optional research / quiz /
 // media / anything-missed topics — she checks topics off from the
-// workflow model's facts and records a skip when the creator declines an
-// optional topic. On the page, the movement into Jewel lives inside
-// the topic she is on: the background area shows its flat/animated
-// examples first, and Jewel's conversation panel stands open directly
-// after them — examples → step into Jewel → the shelf where the work
-// is stored (components/TalkshowStage.tsx) — storage and demonstration
-// for the topic she is on: the creator's real saved work when it
-// exists, the honest examples until then — with only the genuine
-// manual doors for that topic. The
-// backdrop text layer (lib/backdrop-text.ts) is a validated DOM text
-// spec, never lettering burned into artwork.
+// workflow model's facts and records a skip when the creator
+// declines an optional topic. On the page, the sequence lives in
+// her conversation alone: the stage renders the shared YourShow
+// block (title + theme) and her panel, nothing else — no topic
+// sections, no demonstrations, no shelves, no doors, no banner.
+// The backdrop text layer (lib/backdrop-text.ts) is a validated DOM
+// text spec, never lettering burned into artwork.
 
 const { evaluateWorkflow, allCreateStepsComplete, validateNavigate } = load('lib/workflow-progress.ts');
 const { cleanBackdropText, assetBackdropText, assetPromptText, promptPresent, findSignAsset, signPresent, backgroundAssets } = load('lib/backdrop-text.ts');
@@ -86,23 +84,25 @@ const quizTool = (overrides = {}) => ({
   assert(!stage.includes('Skip this') && !stage.includes('onSkipStep'), 'no skip buttons on the page — Jewel records skips in conversation');
   assert(!stage.includes('onOpenJewel') && !stage.includes('onAskJewel') && !stage.includes('Open Jewel'), 'no buttons whose job is opening Jewel — she is already there');
   assert(!page.includes('onSkipStep={skipTalkArea}'), 'the page no longer wires a skip button either');
-  // The stage is keyed to the workflow model's current talk topic: the
-  // first unfinished topic in Jewel's order (theme is a fact, never a
-  // topic on the page) — at entry that is the background.
-  assert(stage.includes('"background", "prompt", "research", "quiz", "media", "missed"'), 'the stage\'s topics stand in Jewel\'s order, background first');
-  assert(stage.includes('!step.complete') && stage.includes('workflow.stages[0]'), 'the stage reads the current topic from the workflow model');
-  assert(stage.includes('First let’s decide on a background (flat/animated)'), 'the background topic opens with Jessica\'s own line');
-  assert(stage.includes('AnimatedExampleMedia') && stage.includes('ExampleStageMedia'), 'flat and animated examples stand side by side');
-  // The animated example legitimately demonstrates an animated backdrop
-  // (Jessica, 2026-11-04): a real talk-show set loop — skyline lights,
-  // glowing set, drifting light, NO characters. The Jewel-wave character
-  // clip is her portrait (it belongs to her avatar), never a backdrop
-  // example, and no longer appears anywhere in the talk stage or steps.
+  // No topics stand on the page at all anymore (Jessica,
+  // 2026-12-12/13): the stage holds ONLY the two inputs and Jewel.
+  // The topic model still runs underneath (section 1 pins it) and
+  // Jewel still carries the sequence in conversation — but no
+  // topic section, demonstration, shelf or door renders here.
+  assert(!stage.includes('"background", "prompt", "research", "quiz", "media", "missed"'), 'no topic list stands on the stage');
+  assert(!stage.includes('!step.complete') && !stage.includes('workflow.stages[0]'), 'the stage reads no current topic from the workflow model');
+  assert(!stage.includes('First let’s decide on a background (flat/animated)'), 'no background topic heading stands on the stage');
+  assert(!stage.includes('AnimatedExampleMedia') && !stage.includes('ExampleStageMedia'), 'no flat/animated examples stand on the stage');
+  assert(!stage.includes('Example · an animated talk-show backdrop, playing'), 'no animated example card stands on the stage');
+  // The step library underneath still stands for the other surfaces
+  // that use it — the animated example there is the real animated
+  // talk-show backdrop loop, and the Jewel-wave character clip is
+  // her portrait (it belongs to her avatar), never a backdrop
+  // example.
   const stepsSrc = fs.readFileSync('components/TalkshowSteps.tsx', 'utf8');
   assert(!stage.includes('jewel-wave') && !stepsSrc.includes('jewel-wave'), 'the character clip is gone from the talk stage and the step library');
   assert(stepsSrc.includes('/redesign/talk-backdrop-example-animated.mp4'), 'the animated example is the real animated talk-show backdrop loop');
   assert(fs.existsSync('public/redesign/talk-backdrop-example-animated.mp4'), 'the animated backdrop asset is filed under public/redesign/');
-  assert(stage.includes('Example · an animated talk-show backdrop, playing'), 'the animated card is labelled honestly — an animated talk-show backdrop');
   // Only the genuine manual doors for the current topic are controls.
   // The upload-your-own-sign concept is gone ENTIRELY (Jessica,
   // 2026-11-04): there is an area already in place to upload media, so
@@ -118,24 +118,23 @@ const quizTool = (overrides = {}) => ({
   assert(!stepsSrc.includes('Upload your own sign') && !stepsSrc.includes('Have your own sign?'), 'the legacy steps carry no sign-upload button either');
   assert(!page.includes('signUploadIntent') && !page.includes('uploadSign'), 'the dead sign-upload plumbing is out of the page entirely');
   assert(!fs.readFileSync('lib/talkshow-path.ts', 'utf8').includes('Your own uploaded sign'), 'the legacy change lists offer no sign-upload path');
-  assert(stage.includes('doors.askJewelToStage'), 'background keeps the backdrops shelf — tapping a tile asks Jewel to stage it, never places it from Create (Jessica, 2026-12-12)');
+  assert(!stage.includes('doors.askJewelToStage'), 'no backdrops shelf stands on the stage — staging goes through Jewel in conversation');
   assert(!stage.includes('Tap to put it on your overlay') && !stepsSrc.includes('Tap to put it on your overlay'), 'no tap-to-place copy survives on the backdrops shelf');
   assert(!stage.includes('doors.applyBackground') && !stepsSrc.includes('doors.applyBackground'), 'the direct-placing door is gone from the talk stage and the step library');
-  assert(stage.includes('doors.uploadMedia'), 'media keeps the upload door');
-  assert(stage.includes('doors.openCardEditor') && stage.includes('doors.createQuizCards'), 'quiz/follow-ups keep the card designer door');
+  assert(!stage.includes('doors.uploadMedia'), 'no upload door stands on the stage');
+  assert(!stage.includes('doors.openCardEditor') && !stage.includes('doors.createQuizCards'), 'no card designer door stands on the stage');
   assert(!stage.includes('doors.addYoutube'), 'YouTube is added by Jewel in conversation — no duplicate door on the stage');
-  // Jewel stands FIRST in the working area (Jessica, 2026-11-15,
-  // superseding the 2026-11-04 in-topic placement): her conversation
-  // panel heads the stage — above the banner, the library door and
-  // every topic — rendered exactly once, and no topic section carries
-  // a copy of it. She is never buried down the page again. The topics
-  // keep their demonstrations, shelves and doors after her.
+  // The two inputs stand first, then her conversation (Jessica,
+  // 2026-12-12/13): the stage holds ONLY the title, the idea, and
+  // Jewel — rendered exactly once each, in that order, and no topic
+  // section carries a copy of her panel. She is never buried down
+  // the page again.
   assert((stage.match(/\{jewelPanel\}/g) || []).length === 1, 'her panel renders exactly once in the talk stage');
   const render = stage.slice(stage.indexOf('return (\n    <section'));
-  assert(render.indexOf('{jewelPanel}') > -1 && render.indexOf('{jewelPanel}') < render.indexOf('gsw-liberty'), 'her panel stands at the head of the stage, before the banner');
-  assert(render.indexOf('{jewelPanel}') < render.indexOf('topic === "background"'), 'her panel stands before every topic');
-  const bgStage = stage.slice(stage.indexOf('function BackgroundStage'), stage.indexOf('/* ---------------- Opening prompt'));
-  assert(!bgStage.includes('{jewelPanel}'), 'the background topic carries no second copy of her panel');
+  assert(render.indexOf('<YourShow') > -1 && render.indexOf('<YourShow') < render.indexOf('{jewelPanel}'), 'the two inputs stand first, then her conversation');
+  assert(!render.includes('gsw-liberty'), 'no liberty banner stands on the stage');
+  assert(!render.includes('topic === "background"') && !render.includes('topic === "missed"'), 'no topic stands on the stage');
+  assert(!stage.includes('function BackgroundStage'), 'no background topic stands on the stage');
   assert(page.includes('jewelPanel={jewelPanelElement}'), 'the page hands its one Jewel panel to the talk stage');
   assert(page.includes('talkCreateView || gameshowCreateView || radioCreateView || stageReviewView ? null : jewelPanelElement'), 'in the talk create view (and the gameshow create, radio create and stage-review views) the grid does not render the panel a second time');
   assert.equal((page.match(/<WorkshopAiPanel/g) || []).length, 1, 'the panel element is built exactly once and placed, never duplicated');
@@ -149,24 +148,15 @@ const quizTool = (overrides = {}) => ({
   assert(panel.includes('<CompactConversation') && panel.includes('AI CREATIVE DIRECTOR'),
     'what stands in the topic is Jewel\'s full conversation panel — heading, her messages, the composer — not a launcher');
   assert(!stage.includes('Ask Jewel') && !stage.includes('<details'), 'no side tab, text link, or collapsed strip stands in for her presence in the topic');
-  // And Jewel herself is THERE at that entry — in the LANDING
-  // PICTURE's own composition (Jessica, 2026-11-04: "Jewel is
-  // nowhere near as big as the wand. Jewel is in a small bubble
-  // that appears to have come from the tip of the wand — the wand
-  // and the sparkles dominate the picture"). The entry is the first
-  // Tips card's pictured scene itself (JewelWandScene): the wand
-  // picture fills a pictured card, gently floating, twinkling
-  // sparkles over it, and her small glowing bubble rides at the
-  // wand's tip. PRs #140–#142 stood a lone avatar bubble here
-  // instead (a plain 104px bubble with a 46px wand, then the
-  // landing bubble alone at 112px with a tiny wand badge) — the
-  // opposite composition: Jewel dominant, the wand a speck.
-  const bgAt = stage.indexOf('First let’s decide on a background');
-  const sceneAt = stage.indexOf('<JewelWandScene', bgAt);
-  assert(bgAt > -1 && sceneAt > bgAt, 'the landing wand scene stands in the background area, as the doorway into her conversation');
-  assert(stage.indexOf('AnimatedExampleMedia', bgAt) < sceneAt, 'background: the flat/animated examples come before the wand-scene doorway');
-  const bgSection = stage.slice(bgAt, stage.indexOf('Your backdrops', bgAt));
-  assert(!bgSection.includes('<JewelAvatar'), 'no lone avatar bubble stands at the entry — the pictured scene replaced it');
+  // No wand-scene doorway stands on the stage anymore (Jessica,
+  // 2026-12-12/13): her conversation panel stands open on the
+  // Create page, so no pictured doorway is needed. The scene
+  // itself still stands as its own component (it still opens the
+  // conversation in the Set the Stage review spaces) — the pins
+  // below keep its composition honest: the wand and the sparkles
+  // dominate the picture, her small glowing bubble rides at the
+  // wand's tip.
+  assert(!stage.includes('<JewelWandScene'), 'the stage wires no wand scene — the panel stands open on Create');
   assert(!stage.includes('size={112}') && !stage.includes('size={104}') && !stage.includes('wandSize={46}'), 'the oversized entry treatments are gone: no 112px or 104px entry bubble, no 46px wand');
   const scene = fs.readFileSync('components/JewelWandScene.tsx', 'utf8');
   assert(scene.includes('/redesign/tip-jewel-wand.webp'), 'the scene is the landing picture itself — the wand and the sparkles that introduce her');
@@ -198,35 +188,31 @@ const quizTool = (overrides = {}) => ({
     'the component carries the critical box inline: display:inline-block on the bubble and an explicit size on the video');
   const talkCss = fs.readFileSync('components/talkshow-workshop.css', 'utf8');
   assert(!talkCss.includes('.jewel-avatar') && !talkCss.includes('jewel-bob'), 'the avatar rules are not in the talk workshop sheet — one home, imported by the component');
-  console.log('PASS: page shape — one topic-keyed visual stage; no path row, panels, ask strips, change lists, or skip buttons on the page.');
+  console.log('PASS: page shape — the two inputs and Jewel, nothing else; no path row, panels, ask strips, change lists, or skip buttons on the page.');
 }
 
-// --- Storage, not a workbench: the stage prefers the real saved work -------
-// (Jessica's refinement: any section visible on the page is where the
-// work Jewel does in conversation is STORED — the creator's actual
-// background, prompt, questions and media; examples only until then.)
+// --- Storage, not a workbench: nothing is stored on the stage ----------------
+// (Jessica's refinement, restated 2026-12-12/13: the Create page
+// holds ONLY the title, the idea, and Jewel's conversation. What
+// Jewel builds in conversation is STORED in the Library — the
+// stage itself carries no topic sections, no shelves, no decks,
+// no stored-work displays. The workflow model underneath still
+// records the facts; the Library drawer is where the work lands.)
 {
   const stage = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
-  // Background: their backdrop stands as the hero, title lettered on it —
-  // the sign is part of the background piece, shown on it, never apart.
-  assert(stage.includes('assetBackdropText(hero)') && stage.includes('Your background — stored here, sign and all'),
-    'the stored background is shown with its title lettering on it');
-  assert(stage.includes('demoTextSpec(project, null)'), 'until a background exists, the flat example carries the demo lettering — sign and background demonstrated together');
-  assert(!stage.includes('SignStep') && !stage.includes('title sign?'), 'no sign step and no follow-on sign question anywhere on the stage');
-  // Prompt: their real prompt layer rendered on their real background.
-  assert(stage.includes('assetPromptText(target)') && stage.includes('Your opening prompt · '), 'a saved prompt is shown lettered on their own background');
-  assert(stage.includes('SAMPLE_PROMPT'), 'until then, the sample prompt demonstrates bubble / frame / plain');
-  // Quiz: their saved questions flip; the example quiz only stands in.
-  assert(stage.includes('quizQuestionsOf(tool)') && stage.includes('EXAMPLE_QUIZ'), 'the flip cards prefer the saved quiz, examples as fallback');
-  // Media: their filed media is the shelf; example tiles only when empty.
-  assert(stage.includes('Your media — stored here'), 'filed media is stored on the media shelf');
-  assert(stage.includes('Opening sequence') && stage.includes('theme song') && stage.includes('commercial cutscene'),
-    'pictured examples — opening sequence & theme song, commercial cutscene — stand in only while the shelf is empty');
-  assert(stage.includes('tsw-ytcenter'), 'the YouTube moment is pictured on a backdrop, play medallion centered');
-  // Missed: their tools and their hand-arranged deck are what is stored.
-  assert(stage.includes('<DeckArranger') && stage.includes('bare'), 'the deck arranger stands on the missed topic, bare of change lists');
-  assert(stage.includes('TALK_TOOL_TYPES.includes(tool.type)'), 'the stored tools shelf pictures talk pieces only');
-  console.log('PASS: storage — the stage shows the creator\'s real background+sign, prompt, quiz, media, tools and deck; examples only as fallback.');
+  for (const topic of ['BackgroundStage', 'PromptStage', 'ResearchStage', 'QuizStage', 'MediaStage', 'MissedStage']) {
+    assert(!stage.includes(`function ${topic}`), `no ${topic} stands on the stage`);
+  }
+  assert(!stage.includes('assetBackdropText(hero)') && !stage.includes('Your background — stored here, sign and all'),
+    'no stored background is displayed on the stage');
+  assert(!stage.includes('assetPromptText(target)'), 'no saved prompt is displayed on the stage');
+  assert(!stage.includes('quizQuestionsOf(tool)') && !stage.includes('EXAMPLE_QUIZ'), 'no quiz flip cards stand on the stage');
+  assert(!stage.includes('Your media — stored here'), 'no media shelf stands on the stage');
+  assert(!stage.includes('<DeckArranger'), 'no deck arranger stands on the stage');
+  assert(!stage.includes('TALK_TOOL_TYPES.includes(tool.type)'), 'no stored-tools shelf stands on the stage');
+  assert(!stage.includes('tsw-ytcenter'), 'no YouTube moment is pictured on the stage');
+  assert(!stage.includes('sampleResearch.findings'), 'no research findings stand on the stage');
+  console.log('PASS: storage — the stage stores nothing on the page; what Jewel builds lands in the Library.');
 }
 
 // --- The lettering demonstration offers the site's real display fonts --------
@@ -308,7 +294,8 @@ const quizTool = (overrides = {}) => ({
   // the model); the page applies it through the same client-side record.
   const talk = baseProject();
   eq(validateNavigate(talk, { stage: 0, stepId: 'media', skipStepId: 'quiz' }), { stage: 0, stepId: 'media', skipStepId: 'quiz' }, 'a decline rides the directive to the next topic');
-  eq(validateNavigate(talk, { stage: 1, skipStepId: 'missed' }), { stage: 1, skipStepId: 'missed' }, 'the last decline rides along to Set the Stage');
+  eq(validateNavigate(talk, { stage: 0, stepId: 'missed', skipStepId: 'missed' }), { stage: 0, stepId: 'missed', skipStepId: 'missed' }, 'the last decline rides along in stage 0 — it never moves the creator to Set the Stage (lock, Jessica, 2026-12-13)');
+  assert.equal(validateNavigate(talk, { stage: 1, skipStepId: 'missed' }), null, 'a skip never rides a move to Set the Stage');
   assert.equal(validateNavigate(talk, { stage: 0, stepId: 'prompt', skipStepId: 'background' }), null, 'a non-skippable topic cannot be skip-recorded');
   assert.equal(validateNavigate(talk, { stage: 0, stepId: 'media', skipStepId: 'sign' }), null, 'there is no sign step to skip');
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
@@ -352,10 +339,10 @@ const quizTool = (overrides = {}) => ({
 // --- The text layer renders in all three background render sites -------------
 {
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
-  assert.equal((page.match(/BackdropTextLayer spec=\{assetBackdropText\(bg\)!\}/g) || []).length, 2,
-    'the draft preview AND its duplicated preview-panel copy both render the layer (Build Space reuses the same draft overlay)');
-  assert.equal((page.match(/BackdropTextLayer spec=\{assetPromptText\(bg\)!\} placement="lower"/g) || []).length, 2,
-    'both preview copies render the opening prompt layer too, low on the background');
+  assert.equal((page.match(/BackdropTextLayer spec=\{assetBackdropText\(bg\)!\}/g) || []).length, 1,
+    'the draft overlay renders the layer once — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
+  assert.equal((page.match(/BackdropTextLayer spec=\{assetPromptText\(bg\)!\} placement="lower"/g) || []).length, 1,
+    'the draft overlay renders the opening prompt layer too, low on the background — the preview-panel copy is gone');
   assert(page.includes('overlay={draftOverlay}'), 'Build Space preview is the same draft overlay construction');
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
   assert.equal((published.match(/BackdropTextLayer spec=\{assetBackdropText\(backgroundAsset\)!\}/g) || []).length, 1,
@@ -365,7 +352,7 @@ const quizTool = (overrides = {}) => ({
   const layer = fs.readFileSync('components/BackdropText.tsx', 'utf8');
   assert(layer.includes('spec.text') && layer.includes('spec.fontFamily') && layer.includes('document.fonts'),
     'the layer is real DOM text in the chosen font, auto-fitted like the cards');
-  console.log('PASS: render presence — workshop draft (×2 copies), Build Space via the shared overlay, published overlay.');
+  console.log('PASS: render presence — workshop draft (one copy), Build Space via the shared overlay, published overlay.');
 }
 
 // --- Jewel sets the text layer through her draft-edit machinery ---------------
@@ -521,29 +508,26 @@ const quizTool = (overrides = {}) => ({
 }
 
 // --- Banner once; avatar in the banner + at the entry; no self-generation ----
+// (Jessica, 2026-12-12/13: the banner is gone from the stage
+// entirely — the ruling settles its authorization question. The
+// wording still lives once, in lib/talkshow-path.ts, and the
+// legacy workshop still renders it on its own surface. The stage
+// carries no banner, no avatar bubble, no wand scene.)
 {
   assert.equal(TALK_CREATIVITY_BANNER, 'The ready-made shows are starting points, not limits. If you can describe it, Jewel will try to make it happen — this site exists to accommodate your creativity.');
   const files = ['components/TalkshowStage.tsx', 'components/TalkshowSteps.tsx', 'components/TalkshowWorkshop.tsx', 'lib/talkshow-path.ts'];
   const occurrences = files.reduce((count, file) => count + (fs.readFileSync(file, 'utf8').match(/accommodate your creativity/g) || []).length, 0);
   assert.equal(occurrences, 1, 'the banner wording lives in exactly one place across the talk files');
   const stage = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
-  assert(stage.includes('{TALK_CREATIVITY_BANNER}'), 'the stage renders the banner once');
-  // Placement (Jessica, 2026-11-26): the banner no longer stands
-  // directly below Jewel, where it read as if the creator's own work
-  // with her were "only examples" — it stands at the foot of the
-  // stage, below the topics and the pictured examples they carry.
-  const talkRender = stage.slice(stage.indexOf('return (\n    <section'));
-  assert(talkRender.indexOf('topic === "missed"') > -1 && talkRender.indexOf('topic === "missed"') < talkRender.indexOf('gsw-liberty'), 'the banner stands below every topic and its examples, at the foot of the stage');
-  // Jewel's avatar and wand stand on the talk page (Jessica,
-  // 2026-11-04): the liberty banner's continuity instance (58px,
-  // unchanged) — and at the entry into Jewel in the background
-  // area, the landing picture's scene itself (JewelWandScene):
-  // the wand and the sparkles dominant, her small glowing bubble
-  // at the wand's tip. A lone entry bubble (104px, then 112px)
-  // was the opposite composition and is gone.
-  // Never stamped on every control.
-  assert.equal((stage.match(/<JewelAvatar/g) || []).length, 1, 'her avatar bubble stands in the banner only — the entry is the wand scene, not a second bubble');
-  assert(stage.includes('<JewelWandScene'), 'the entry into Jewel in the background area is the landing wand scene');
+  assert(!stage.includes('{TALK_CREATIVITY_BANNER}'), 'the stage renders no banner text');
+  assert(!stage.includes('gsw-liberty'), 'no liberty banner block stands on the stage');
+  // Jewel's avatar and wand stand on the talk page through the
+  // Set the Stage review spaces (which still open through the
+  // wand scene) — not on this stage: no avatar bubble, no wand
+  // scene here. A lone entry bubble (104px, then 112px) was the
+  // opposite composition and is gone.
+  assert.equal((stage.match(/<JewelAvatar/g) || []).length, 0, 'no avatar bubble stands on the stage');
+  assert(!stage.includes('<JewelWandScene'), 'the stage wires no wand scene — the panel stands open on Create');
   assert(!fs.readFileSync('components/TalkshowSteps.tsx', 'utf8').includes('JewelAvatar'), 'the avatar is not repeated across the step library');
   const avatar = fs.readFileSync('components/JewelAvatar.tsx', 'utf8');
   assert(avatar.includes('/redesign/jewel-wave.mp4'), 'the avatar is her real waving portrait, the Tips-card artwork');
@@ -556,15 +540,15 @@ const quizTool = (overrides = {}) => ({
     assert(!src.includes('localStorage'), `${file}: no side-channel persistence`);
   }
   assert(backgroundAssets(baseProject({ assets: [bgAsset(), { name: 'x.png', type: 'Image', role: 'layer' }] })).length === 1, 'backgroundAssets counts background-role assets only');
-  console.log('PASS: banner once; avatar in the banner (58px, unchanged) and the landing wand scene at the entry into Jewel; the stage components never fetch, generate, or persist behind Jewel’s back.');
+  console.log('PASS: banner wording lives once; the stage carries no banner, no avatar, no wand scene; the stage components never fetch, generate, or persist behind Jewel’s back.');
 }
 
-// --- Presentation: pictured demonstrations, never a wall of words ------------
+// --- Presentation: pictured demonstrations live in the step library ---------
 // (Jessica, after seeing PR #135 live: "a page with a bunch of words on
-// it" fails. Empty projects demonstrate over the site's pictured Talk
-// Show stage, research shows its sample findings with sources, the
-// YouTube moment is a stage — not a framed paragraph — and the deck is
-// pictured tiles, never text rows.)
+// it" fails. The pictured demonstrations still stand in the step
+// library underneath — but the stage itself (2026-12-12/13) holds
+// ONLY the title, the idea, and Jewel's conversation, so none of
+// them render on the Create page anymore.)
 {
   const stage = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
   const steps = fs.readFileSync('components/TalkshowSteps.tsx', 'utf8');
@@ -572,11 +556,10 @@ const quizTool = (overrides = {}) => ({
   assert(steps.includes('/redesign/talk-backdrop-example.webp'), 'empty projects demonstrate over the pictured Talk Show stage artwork');
   assert(!steps.includes('tsw-stagefill') && !css.includes('tsw-stagefill'), 'the flat gradient stage void is gone');
   assert(!steps.includes('tsw-ytframe') && !css.includes('tsw-ytframe'), 'the YouTube text frame is gone — the moment renders on a stage visual');
-  assert(stage.includes('tsw-ytcenter'), 'the YouTube play medallion centers on the stage');
-  // Research on the stage is a demonstration, shown — its sample findings
-  // stand with their sources; the interactive run lived on the old area
-  // page and is not a control the storage stage carries.
-  assert(stage.includes('sampleResearch.findings'), 'the research topic shows the sample findings, pictured as cards with sources');
+  assert(!stage.includes('tsw-ytcenter'), 'no YouTube play medallion stands on the stage');
+  // Research on the stage is gone with the topics — the sample
+  // findings still stand in the path library, with their sources.
+  assert(!stage.includes('sampleResearch.findings'), 'no research findings stand on the stage');
   assert(!stage.includes('Run the sample search'), 'no run-the-demo button on the stage — research itself happens in conversation');
   const sample = talkPath.SAMPLE_RESEARCH;
   assert(Array.isArray(sample.findings) && sample.findings.length >= 2, 'the sample answer is findings with sources');
@@ -587,7 +570,7 @@ const quizTool = (overrides = {}) => ({
   assert(steps.includes('tsw-deckstrip') && steps.includes('Example deck'), 'the deck is a pictured tile strip, with a labelled example deck when empty');
   assert(steps.includes('kind: candidate.kind, label: candidate.label, refKey: candidate.refKey'),
     'adding to the deck still writes the same slide shape — the candidate thumbnail never leaks into talkDeck');
-  console.log('PASS: presentation — pictured example stage, demonstrated research, stage YouTube, pictured deck.');
+  console.log('PASS: presentation — pictured example stage, demonstrated research, stage YouTube, pictured deck, all in the step library; none of it stands on the Create page.');
 }
 
 // --- The 2026-11-03 fix build: stage names + space purity -------------------
@@ -613,11 +596,13 @@ const quizTool = (overrides = {}) => ({
   assert(fresh.gameTools.every(t => TALK_TOOL_TYPES.includes(t.type)), `a from-scratch talk project carries talk tools only (got ${[...new Set(fresh.gameTools.map(t => t.type))]})`);
   assert.equal(fresh.gamePlan.theme, 'cozy faith-and-life chat', 'the theme given at project start seeds gamePlan.theme');
 
-  // Fix 4 at the surface level: the talk storage shelf and the shared
-  // assets panel picture/list talk pieces only; gameshow framing stays
-  // for gameshow projects.
+  // Fix 4 at the surface level: the shared assets panel pictures
+  // and lists talk pieces only; gameshow framing stays for
+  // gameshow projects. (The talk stage itself, 2026-12-12/13,
+  // carries no storage shelf at all — the filtering lives in the
+  // Library now.)
   const stageSrc = fs.readFileSync('components/TalkshowStage.tsx', 'utf8');
-  assert(stageSrc.includes('TALK_TOOL_TYPES.includes(tool.type)'), 'the talk storage shelf filters to talk pieces');
+  assert(!stageSrc.includes('TALK_TOOL_TYPES.includes(tool.type)'), 'no talk storage shelf stands on the stage');
   const panel = fs.readFileSync('components/WorkshopAssetsPanel.tsx', 'utf8');
   assert(panel.includes('visibleTools'), 'the assets panel lists a kind-scoped tool set');
   assert(panel.includes('!isTalk && <button type="button" onClick={() => openWorkshopTool("tools")}>'), 'the game-tools gallery button is gameshow-only');
@@ -631,7 +616,7 @@ const quizTool = (overrides = {}) => ({
   // Fix 3 refinement: a NEW talk project starts with the ask.
   const flow = fs.readFileSync('app/project/new/flow.tsx', 'utf8');
   assert(flow.includes('the title of your talk show') && flow.includes('what you envision for your talk show'), 'a new talk project starts with the title + envision ask');
-  assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the setup screen renders pieces tiles for gameshow and game night — gated away from talk (Jessica, 2026-12-12: she has not ruled on the row, so it stays)');
+  assert(!flow.includes('setupPiecesForKind(kindInfo.id)'), 'the setup screen renders no pieces tiles — the row came off (Jessica, 2026-12-12)');
   assert(flow.includes('project.gamePlan = { ...(project.gamePlan || {}), theme: start.theme }'), 'the theme answer seeds gamePlan.theme at creation');
   console.log('PASS: fix build — locked stage names; from-scratch talk projects offer, picture, and list talk pieces only; the ask comes first.');
 }
@@ -705,9 +690,12 @@ const quizTool = (overrides = {}) => ({
   const sceneCss = fs.readFileSync('components/jewel-wand-scene.css', 'utf8');
   assert(sceneCss.includes('button.jewel-scene') && sceneCss.includes('.jewel-scene-cta') && sceneCss.includes(':focus-visible'),
     'the scene stylesheet resets the button chrome, styles the on-picture label, and keeps a visible focus ring');
-  // The wiring: stage hands the page's doorway handler to the scene;
-  // the page reveals her conversation and lands on her input.
-  assert(stage.includes('<JewelWandScene onEnter={onEnterJewel} />'), 'the background stage wires the doorway handler into the scene');
+  // The wiring: the page still hands its doorway handler to the
+  // talk stage (the prop is kept so the call site does not change),
+  // and the Set the Stage review spaces still open through the
+  // wand scene — but this stage renders no scene of its own: the
+  // conversation panel stands open on Create.
+  assert(!stage.includes('<JewelWandScene onEnter={onEnterJewel} />'), 'the stage wires no wand scene — the panel stands open on Create');
   assert(page.includes('onEnterJewel={enterJewelFromScene}'), 'the page hands its doorway handler to the talk stage');
   assert(page.includes('function enterJewelFromScene()') && page.includes('requestJewelOpen();') && page.includes('focusJewelPrompt();'),
     'stepping in through the picture reveals the conversation and scrolls to + focuses her input');
@@ -742,7 +730,7 @@ const quizTool = (overrides = {}) => ({
   const gated = baseProject({ gamePlan: { theme: 'x' }, assets: [bgAsset({ inProject: true, promptOverlay: { text: 'Hi', fontFamily: FONT, textColor: '#fff' } })], workflowProgress: { skipped: ['research', 'quiz', 'media', 'missed'] } });
   assert.equal(allCreateStepsComplete(evaluateWorkflow(gated)), true, 'the model still computes done-or-skipped completion');
   assert(!page.includes('lockedStages={project.kind === "talk"'), 'no gate wiring remains on the page — stage navigation is not gated on topic completion');
-  console.log('PASS: doorway + strip — the wand scene is the button into Jewel (label on the picture, reveal + focus wired); no chips/Next strip in the talk create view; the generic strip is untouched and the workflow model stays as bookkeeping.');
+  console.log('PASS: doorway + strip — the wand scene is still the button into Jewel where it stands (label on the picture, reveal + focus wired), the Create stage wires no scene of its own; no chips/Next strip in the talk create view; the generic strip is untouched and the workflow model stays as bookkeeping.');
 }
 
 console.log('talkshow-imagine-create: all assertions passed');

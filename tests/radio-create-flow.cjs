@@ -91,15 +91,14 @@ console.log('PASS: format question stands alone as its own pictured step, then t
 // 4. No pieces step for radio — a scratch start carries no pieces.
 // The pieces themselves are NOT deleted from the library: the kind
 // functions still list them (they stay reachable through Jewel and
-// the Library). The tiles row itself stands for gameshow and game
-// night (Jessica, 2026-12-12: she has not ruled on the row, so it
-// stays) — gated to kinds other than radio and talk.
+// the Library). The tiles row came off the scratch screen for every
+// kind (Jessica, 2026-12-12) — after title and idea the creator goes
+// straight to Jewel; there is no pieces grid left to gate.
 eq(setupPiecesForKind('radio'), [], 'radio offers no setup pieces');
 assert.equal(setupPiecesForKind('gameshow').length, 6, 'gameshow still offers the full shared list through Jewel and the Library');
 eq(setupPiecesForKind('talk').map(p => p.id), ['question-cards', 'video-clips'], 'talk still offers only its own pieces');
-assert(flow.includes('np-pieces'), 'the pieces grid is rendered on the start screen');
-assert(flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen offers pieces tiles for gameshow and game night');
-assert(flow.includes('kind !== "radio" && kind !== "talk"'), 'the tiles row is gated away from radio and talk');
+assert(!flow.includes('np-pieces'), 'no pieces tiles row on the scratch screen');
+assert(!flow.includes('setupPiecesForKind(kindInfo.id)'), 'the scratch screen renders no pieces tiles for any kind');
 assert(flow.includes('scratch.pieces = [];'), 'a radio scratch start carries no pieces');
 console.log('PASS: no pieces step for radio; the pieces remain available through Jewel and the Library.');
 

@@ -48,7 +48,10 @@ for (const file of sweptFiles) {
   // (The dead, unregistered prize-draw wheel const — the old home of a
   // "25 Gift Card" prize — was removed in the fix pass; no live template
   // carries that prize name anymore.)
-  const ladder = ['100', '200', '500', '1,000', '5,000', '10,000', '50,000', '100,000', '500,000', '1,000,000'];
+  // The real ladder (Who Wants to Be a Millionaire): 15 rungs, safe
+  // havens at 1,000 and 32,000. The old 10-rung ladder (with 5,000 and
+  // 10,000) was not the show's ladder — research first, real game wins.
+  const ladder = ['100', '200', '300', '500', '1,000', '2,000', '4,000', '8,000', '16,000', '32,000', '64,000', '125,000', '250,000', '500,000', '1,000,000'];
   for (const value of ladder) {
     assert(src.includes(`value: "${value}"`), `game-templates: ladder value ${value} still present as a plain number`);
   }
