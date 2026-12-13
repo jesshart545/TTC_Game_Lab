@@ -52,6 +52,33 @@ const SCRIPT = "Hi, I'm Jewel. I will be your partner in your game build. Here's
 console.log('PASS: the opening script is verbatim and is the first message of every build chat.');
 
 // ---------------------------------------------------------------------------
+// 1b. The opening script's build noun follows the kind (Jessica,
+//     2026-12-13 — the live check caught "your game build" opening a
+//     talk show). Gameshow and game night keep "game"; a talk show
+//     says "show", a classroom says "class", a radio show says "show".
+//     The sentences stay verbatim; only that one word changes.
+// ---------------------------------------------------------------------------
+{
+  const talk = jewelOpeningMessage('your talk show — cooking', 'show');
+  assert(talk.startsWith("Hi, I'm Jewel. I will be your partner in your show build. Here's what I understand from the idea that you provided:"), 'a talk show opens with "your show build", never "your game build"');
+  assert(!talk.includes('your game build'), 'a talk show opening carries no game wording');
+  const classroom = jewelOpeningMessage('your class — math', 'class');
+  assert(classroom.startsWith("Hi, I'm Jewel. I will be your partner in your class build."), 'a classroom opens with "your class build"');
+  const radio = jewelOpeningMessage('your radio show — top 40', 'show');
+  assert(radio.startsWith("Hi, I'm Jewel. I will be your partner in your show build."), 'a radio show opens with "your show build"');
+  const gameshow = jewelOpeningMessage('spooky');
+  assert(gameshow.startsWith("Hi, I'm Jewel. I will be your partner in your game build."), 'a gameshow still opens with the verbatim "your game build"');
+  assert(opensWithScript(talk), 'the script check accepts the talk-show opening');
+  assert(opensWithScript(classroom), 'the script check accepts the classroom opening');
+  assert(opensWithScript(radio), 'the script check accepts the radio opening');
+  assert(opensWithScript(gameshow), 'the script check still accepts the gameshow opening');
+  assert(!opensWithScript('Hello there'), 'the script check still rejects a reply that is not the script');
+  assert(flow.includes(': "", start.talkBranch === "classroom" ? "class" : "show")'), 'the talk flow passes the kind noun (class/show) to the opening');
+  assert(flow.includes(': "", "show")'), 'the radio flow passes "show" to the opening');
+}
+console.log('PASS: the opening script follows the kind — show for talk and radio, class for classroom, game for gameshow.');
+
+// ---------------------------------------------------------------------------
 // 2. The prompt rules — no-"no" = go, guide them, talk like a person,
 //    background first, do what is requested, words match the page,
 //    library only, never move to staging

@@ -18,7 +18,7 @@ import BackgroundBrowser from "./BackgroundBrowser";
 import QuestionCardEditor from "./QuestionCardEditor";
 import GameToolEditor from "./GameToolEditor";
 import {assignControlAction} from "../lib/control-connections";
-import { toolHasRealContent } from "../lib/tool-content";
+import { toolHasRealContent, libraryItemCount } from "../lib/tool-content";
 import {assetPlaced} from "../lib/asset-filing";
 import {addCreationControl,buttonFacts,controlEffectResult,stageFitWidth} from "../lib/build-controls";
 import {additionTypes,creationsForType,creationControls,type AdditionType,type BuildCreation} from "../lib/build-guide";
@@ -196,7 +196,7 @@ export default function BuildSpace({onAskAi,entryRequest,onEntryHandled,focusCon
  function drop(e:React.DragEvent){e.preventDefault();try{const item=JSON.parse(e.dataTransfer.getData('application/ttc-creation'));if(['asset','tool','composition'].includes(item.kind))reviewCreation(item.kind,item.id);}catch{}}
 
  return <section ref={assemblyRef} className={"build-space build-space-compact"+(testing?" build-space-testing":"")} aria-label="Set the Stage assembly">
-  <header className="build-space-toolbar"><div><h2>Assemble & rehearse</h2><p>{testing?"Try your buttons and watch the overlay beside them.":"Choose an item, adjust it, and test it here."}</p></div><div className="build-workspace-actions"><button type="button" onClick={onWorkshop}>Imagine and Create</button>{onOpenLibrary&&<button type="button" className="build-btn" onClick={onOpenLibrary}>📚 Library ({project.assets.length})</button>}{onAskAi&&<button type="button" onClick={onAskAi}>Ask Jewel</button>}<button type="button" className="build-btn" aria-pressed={testing} onClick={()=>{setActiveCreation(null);goStep(testing?2:3);}}>{testing?"Return to assembly":"Test dashboard & overlay"}</button></div></header>
+  <header className="build-space-toolbar"><div><h2>Assemble & rehearse</h2><p>{testing?"Try your buttons and watch the overlay beside them.":"Choose an item, adjust it, and test it here."}</p></div><div className="build-workspace-actions"><button type="button" onClick={onWorkshop}>Imagine and Create</button>{onOpenLibrary&&<button type="button" className="build-btn" onClick={onOpenLibrary}>📚 Library ({libraryItemCount(project)})</button>}{onAskAi&&<button type="button" onClick={onAskAi}>Ask Jewel</button>}<button type="button" className="build-btn" aria-pressed={testing} onClick={()=>{setActiveCreation(null);goStep(testing?2:3);}}>{testing?"Return to assembly":"Test dashboard & overlay"}</button></div></header>
   <div className="build-local-navigation"><span className="workflow-section-label">Set the Stage tasks · edit in any order</span><nav className="build-steps" aria-label="Set the Stage tasks">{['Background','Add items','Customize','Test','Review'].map((label,index)=><button type="button" key={label} aria-pressed={step===index} onClick={()=>{if(index===3)setActiveCreation(null);goStep(index);}}>{label}</button>)}</nav></div>
   {sequenceRunning&&<button type="button" onClick={onStopSequence}>Stop sequence</button>}<div role="status" aria-live="polite">{sequenceError||feedback}</div>
   <div className="build-work-area">

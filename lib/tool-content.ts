@@ -122,3 +122,21 @@ export function toolHasRealContent(project: Project, tool: GameTool): boolean {
 export function realProjectTools(project: Project): GameTool[] {
   return (project.gameTools || []).filter(tool => toolHasRealContent(project, tool));
 }
+
+/**
+ * How much is actually in the Library — the number on the Library
+ * button (Jessica, 2026-12-13: the button said "Library (0)" while
+ * five template tools were filed in it, because it counted media
+ * only). The count uses the drawer's exact definitions, so the button
+ * and the Library itself can never disagree: every asset, every real
+ * tool except YouTube links, every pool holding files, every scene
+ * with clips. The Library in Imagine and Create holds only what was
+ * created there plus what the user uploaded — so this is that total.
+ */
+export function libraryItemCount(project: Project): number {
+  const media = (project.assets || []).length;
+  const tools = realProjectTools(project).filter(tool => tool.type !== "youtube").length;
+  const pools = (project.assetPools || []).filter(pool => (pool.assetKeys || []).length > 0).length;
+  const scenes = (project.compositions || []).filter(scene => (scene.clips || []).length > 0).length;
+  return media + tools + pools + scenes;
+}
