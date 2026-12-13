@@ -32,6 +32,7 @@ function compileRuntime() {
     '../lib/sequences': { runSequence: async () => {} },
     '../lib/control-connections': { controlConnectionError: () => '' },
     '../lib/board-design': { mediaKind: () => 'image' },
+    '../lib/build-controls': load('lib/build-controls.ts'),
     './ChanceTools': { WheelDisplay: Null, DiceDisplay: Null, CoinDisplay: Null, PlinkoDisplay: Null, HigherLowerDisplay: Null, CliffhangerDisplay: Null },
     './CityCrimeSceneOverlay': { default: Null },
     '../lib/coin-cycle': { nextCoinPhase: () => 'show' },

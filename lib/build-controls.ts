@@ -1,4 +1,4 @@
-import type { Project, ProjectEvent, OverlayResult, GameToolType } from './project';
+import type { Project, ProjectEvent, OverlayResult, GameTool, GameToolType } from './project';
 import { mediaKind } from './board-design';
 import { connectQuestionCard } from './control-connections';
 /** The three chance games are show tools (Jessica, corrected
@@ -15,6 +15,43 @@ import { connectQuestionCard } from './control-connections';
  *  config is preserved exactly as saved. */
 const chanceToolTypes: GameToolType[] = ['plinko','higher-lower','cliffhanger'];
 export const initialResult:OverlayResult={x:15,y:20,width:70,height:60,entrance:'none',exit:'none',entranceSeconds:0,exitSeconds:0,layer:20};
+/** True when a control's overlay result is the bare "never positioned"
+ *  default above. Every tool connected without a named position got
+ *  this same stamp, so it carries no information about where that
+ *  tool belongs — treating it as a real position stacks every such
+ *  tool on the same spot (15%, 20% = 288,216 on the 1920x1080
+ *  canvas, the live failure). A deliberate position never equals it
+ *  exactly unless the creator dragged the tool there on purpose. */
+export function isDefaultOverlayResult(result: OverlayResult | undefined | null): boolean {
+ if (!result) return false;
+ // The stamp is the WHOLE result, not just its position: a control
+ // with the default position but a deliberate effect (an entrance
+ // duration a creator set) is a real choice, not the bare stamp —
+ // only the exact stamp carries no information and defers to the
+ // tool's own placement. An unset effect field counts as the stamp's
+ // value (older controls never wrote one).
+ const same = (value: unknown, expected: unknown) => value === undefined || value === expected;
+ return result.x === initialResult.x && result.y === initialResult.y && result.width === initialResult.width && result.height === initialResult.height
+   && same(result.entrance, initialResult.entrance) && same(result.exit, initialResult.exit)
+   && same(result.entranceSeconds, initialResult.entranceSeconds) && same(result.exitSeconds, initialResult.exitSeconds)
+   && same(result.layer, initialResult.layer);
+}
+/** The overlay result a newly connected tool starts with. A tool that
+ *  already carries its own saved placement (a template's designed
+ *  spot, a drag in Build Space) keeps it — stamping the one default
+ *  over it is what stacked every placed tool on the same spot. A tool
+ *  with no saved placement gets the default shifted down-right past
+ *  the controls already placed, so two unplaced tools never share
+ *  one spot. */
+export function placementForNewControl(project: Project, tool?: GameTool): OverlayResult {
+ const placed = tool?.config.placement as Partial<OverlayResult> | undefined;
+ if (tool && Number.isFinite(Number(placed?.x)) && Number.isFinite(Number(placed?.y))) {
+   return { ...initialResult, x: Number(placed!.x), y: Number(placed!.y), width: Number(placed!.width) || initialResult.width, height: Number(placed!.height) || initialResult.height };
+ }
+ const n = (project.controls || []).filter(c => c.overlayResult).length;
+ const shift = (n % 6) * 8;
+ return { ...initialResult, x: Math.min(75, initialResult.x + shift), y: Math.min(70, initialResult.y + shift) };
+}
 export function clarifyYoutubeSearch(project:Project):Project {
  const youtubeIds=new Set(project.gameTools.filter(t=>t.type==='youtube').map(t=>t.id));
  return {...project,gameTools:project.gameTools.map(t=>t.type==='youtube'&&['YouTube','YouTube Clip','YouTube clip'].includes(t.name)?{...t,name:'YouTube search'}:t),controls:project.controls.map(c=>youtubeIds.has(c.action.replace(/^tool\./,''))?{...c,label:['Open YouTube','Open YouTube Clip','Open YouTube clip','Open YouTube search'].includes(c.label)?'Open YouTube search':c.label,detail:'Open YouTube search in the host dashboard. Choose a video, then send it to the overlay when ready.'}:c)};
@@ -83,7 +120,7 @@ function addVisibleCreationControl(project:Project,kind:'asset'|'tool'|'composit
  const playsMedia=!!composition||!!asset&&["audio","video"].includes(mediaKind(asset));
  const verb=playsMedia?"Play ":tool?.type==="wheel"?"Spin ":tool?.type==="dice"?"Roll ":tool?.type==="coin-toss"?"Flip ":tool?.type==="plinko"?"Drop ":"Show ";
  let control=project.controls.find(c=>c.action===action);
- if(!control)control={id:crypto.randomUUID(),label:verb+name,action,detail:playsMedia?`${verb}${name} — keeps playing until Stop is pressed`:`${verb}${name} — stays on the overlay until Hide is pressed`,toolIds:tool?[id]:[],compositionId:composition?.id,overlayResult:{...initialResult}};
+ if(!control)control={id:crypto.randomUUID(),label:verb+name,action,detail:playsMedia?`${verb}${name} — keeps playing until Stop is pressed`:`${verb}${name} — stays on the overlay until Hide is pressed`,toolIds:tool?[id]:[],compositionId:composition?.id,overlayResult:placementForNewControl(project,tool)};
  // Wiring an asset to its button takes it OFF the standing overlay
  // (the button shows it now) — placement only. Its filing is not
  // touched: the asset stays saved in the project (lib/asset-filing).
@@ -130,7 +167,14 @@ export function buttonFacts(control:ProjectEvent,project:Project):ButtonFacts{
 export function controlEffectResult(control:ProjectEvent,project:Project,entrance:OverlayResult['entrance']):OverlayResult{
  const tool=control.toolIds?.length===1?project.gameTools.find(t=>t.id===control.toolIds![0]):undefined;
  const placed=tool?.config.placement as Partial<OverlayResult>|undefined;
- const base:OverlayResult=control.overlayResult?{...control.overlayResult}:tool?{...initialResult,x:placed?.x??initialResult.x,y:placed?.y??initialResult.y,width:placed?.width??initialResult.width,height:placed?.height??initialResult.height}:{x:0,y:0,width:100,height:100,entrance:'fade',exit:'fade',entranceSeconds:.3,exitSeconds:.3,layer:10};
+ // A control stamped with the bare default never sat anywhere on
+ // purpose — it is the "never positioned" marker, not a choice. The
+ // tool's own saved placement (a template's designed spot, a drag in
+ // Build Space) is the real position, so it wins over the default.
+ // A control whose result differs from the default IS a deliberate
+ // position (a drag, a named size) and keeps winning.
+ const fromControl=control.overlayResult && !isDefaultOverlayResult(control.overlayResult) ? {...control.overlayResult} : undefined;
+ const base:OverlayResult=fromControl || (tool?{...initialResult,x:placed?.x??initialResult.x,y:placed?.y??initialResult.y,width:placed?.width??initialResult.width,height:placed?.height??initialResult.height}:{x:0,y:0,width:100,height:100,entrance:'fade',exit:'fade',entranceSeconds:.3,exitSeconds:.3,layer:10});
  return {...base,entrance,entranceSeconds:entrance!=='none'&&!base.entranceSeconds?0.3:base.entranceSeconds};
 }
 // --- Measured stage fit (Build Space overlay preview) ---

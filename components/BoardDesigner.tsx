@@ -4,7 +4,7 @@ import {resolveFont} from '../lib/fonts';
 import {useEditableTool} from "./useEditableTool";
 import {useState} from 'react';
 import type {GameTool,Project} from '../lib/project';
-import {mediaKind} from '../lib/board-design';
+import {mediaKind, boardAreas} from '../lib/board-design';
 import './board-designer.css';
 
 export function BoardArtwork({tool,project,playing=false}:{tool:GameTool;project:Pick<Project,'assets'>;playing?:boolean}){
@@ -15,7 +15,14 @@ export function BoardArtwork({tool,project,playing=false}:{tool:GameTool;project
 }
 export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project:Pick<Project,'assets'>;playing?:boolean}){
  const appearance=(tool.config.appearance||{}) as Record<string,unknown>;
- return <div className="board-surface" style={{color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}</div>;
+ // A board's areas ARE the game: the letter tiles of a word board, the
+ // spaces of a custom board. They were defined and normalized
+ // (lib/board-design) but never drawn here, so a board on the overlay
+ // showed only its heading over an empty box — the reveal had nowhere
+ // to appear. Every area renders as a tile at its saved position; a
+ // "_" label is a blank tile, any other label is the revealed letter.
+ const areas=boardAreas(tool);
+ return <div className="board-surface" style={{color:String(appearance.textColor||'#fff'),fontFamily:resolveFont(appearance.fontFamily)}}><BoardArtwork tool={tool} project={project} playing={playing}/>{tool.config.showTitle===true&&<h3 className="board-title">{String(tool.config.title||tool.name)}</h3>}{areas.map(area=>{const revealed=area.label!=="_";return <div key={area.id} className={"board-space"+(revealed?" is-revealed":"")} data-area-id={area.id} data-revealed={revealed?"true":"false"} style={{left:area.x+"%",top:area.y+"%",width:area.width+"%",height:area.height+"%"}}>{revealed?area.label:""}</div>;})}</div>;
 }
 export default function BoardDesigner({project,tool,onSave,onClose,onCreateArtwork,deferSave=false}:{project:Project;tool:GameTool;onSave:(tool:GameTool)=>void;onClose:()=>void;onCreateArtwork:()=>void;deferSave?:boolean}){
  const {draft,commit,patchConfig,patchAppearance,patchTool}=useEditableTool(tool,onSave,deferSave);

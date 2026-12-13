@@ -23,6 +23,7 @@ import {djTransition,freshDjState,deckTrackKeys,type DjAction,type DjState} from
 import {soundBoardTransition,freshSoundBoardState,type SoundBoardAction,type SoundBoardState} from '../lib/sound-board';
 import CompositionPlayer, { defaultOverlayResult } from "./CompositionPlayer";
 import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
+import {isDefaultOverlayResult} from "../lib/build-controls";
 
 type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
 export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void) {
@@ -184,7 +185,14 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run:
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
-  const placement=run.control.overlayResult;
+  // A control stamped with the bare default never sat anywhere on
+  // purpose — it is the "never positioned" marker. Ignore it here so
+  // the tool's own saved placement (a template's designed spot) wins,
+  // and a tool with no placement falls back to the index cascade in
+  // the style below instead of stacking on the same default spot.
+  // A control whose result differs from the default IS a deliberate
+  // position (a drag, a named size) and keeps winning.
+  const placement=run.control.overlayResult && !isDefaultOverlayResult(run.control.overlayResult) ? run.control.overlayResult : undefined;
   if(tool.type==='countdown')return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;
   const revealResult = now - run.at >= 1800;
   // A fired Plinko shows THE BOARD ITSELF (Jessica, 2026-11-15): no
