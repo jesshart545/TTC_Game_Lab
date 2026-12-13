@@ -12,7 +12,14 @@ export function BoardArtwork({tool,project,playing=false}:{tool:GameTool;project
  const appearance=(tool.config.appearance||{}) as Record<string,unknown>;
  const asset=project.assets.find(a=>(a.storageKey||a.name)===(tool.config.backgroundAssetKey||appearance.imageKey));
  const motion=['pulse','float'].includes(String(tool.config.backgroundMotion))?String(tool.config.backgroundMotion):'none';
- return <div className={'board-artwork board-motion-'+motion} style={{background:appearance.transparentBackground===true?'transparent':String(appearance.backgroundColor||'#101827')}}>{appearance.transparentBackground!==true&&asset?.url&&(mediaKind(asset)==='video'?<video aria-label={asset.name} src={asset.url} autoPlay={playing} muted loop={tool.config.backgroundLoop!==false} playsInline preload={playing?"auto":"metadata"}/>:<img src={asset.url} alt={asset.name}/>)}</div>;
+ // A background pattern (Jessica, 2026-12-13 — e.g. pink and purple
+ // hearts) is painted by the surface itself, so the artwork layer must
+ // stay transparent or its solid colour covers the pattern completely.
+ // Live, the purple board showed no hearts at all: the surface's inline
+ // background shorthand wiped the pattern image, and this solid layer
+ // painted over it. With no pattern, the solid colour stays as before.
+ const pattern=String(appearance.backgroundPattern||'none');
+ return <div className={'board-artwork board-motion-'+motion} style={{background:appearance.transparentBackground===true||pattern!=='none'?'transparent':String(appearance.backgroundColor||'#101827')}}>{appearance.transparentBackground!==true&&asset?.url&&(mediaKind(asset)==='video'?<video aria-label={asset.name} src={asset.url} autoPlay={playing} muted loop={tool.config.backgroundLoop!==false} playsInline preload={playing?"auto":"metadata"}/>:<img src={asset.url} alt={asset.name}/>)}</div>;
 }
 export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project:Pick<Project,'assets'>;playing?:boolean}){
  const appearance=(tool.config.appearance||{}) as Record<string,unknown>;
@@ -43,7 +50,11 @@ export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project
     position:"absolute",left:px+'%',top:py+'%',width:pw+'%',height:ph+'%',
     color:String(appearance.textColor||'#fff'),
     fontFamily:resolveFont(appearance.fontFamily),
-    ...(appearance.backgroundColor?{background:String(appearance.backgroundColor)}:{}),
+    // backgroundColor, not the background shorthand: the shorthand
+    // resets background-image to none, which wiped the hearts pattern
+    // the moment a custom colour was set (live, 2026-12-13 — the
+    // purple board showed no hearts at all).
+    ...(appearance.backgroundColor?{backgroundColor:String(appearance.backgroundColor)}:{}),
     ...(appearance.tileColor?{'--tile-bg':String(appearance.tileColor)}:{}),
     ...(appearance.tileBorderColor?{'--tile-border':String(appearance.tileBorderColor)}:{}),
     ...(appearance.tileRevealedColor?{'--tile-revealed-bg':String(appearance.tileRevealedColor)}:{}),

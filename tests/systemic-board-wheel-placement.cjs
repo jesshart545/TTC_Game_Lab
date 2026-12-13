@@ -362,6 +362,15 @@ console.log('PASS: a placed board stands with its tiles even when wired to a Sho
   const customHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: custom, project: { assets: [] } }));
   assert.ok(customHtml.includes('tile-shape-circle'), 'a circle-tile board renders the circle shape');
   assert.ok(customHtml.includes('pattern-hearts'), 'a hearts board renders the hearts pattern');
+  // The pattern must actually SHOW, not just carry the class (live,
+  // 2026-12-13: the purple board showed no hearts — the inline
+  // background shorthand wiped the pattern image, and the solid
+  // artwork layer painted over it). The surface must colour with
+  // background-color, never the background shorthand, and the
+  // artwork layer must stay transparent while a pattern is set.
+  assert.ok(customHtml.includes('background-color:#7b2fbe'), 'a custom board colours with background-color, not the background shorthand');
+  assert.ok(!customHtml.includes('background:#7b2fbe'), 'a custom board never wipes its pattern with the background shorthand');
+  assert.ok(customHtml.includes('background:transparent'), 'a patterned board keeps its artwork layer transparent so the pattern shows');
   assert.ok(customHtml.includes('has-sparkle'), 'a sparkle board renders the sparkle');
   assert.ok(customHtml.includes('reveal-puff'), 'a puff board renders the puff reveal style');
   assert.ok(customHtml.includes('--tile-bg:#4a148c'), 'a custom board carries its tile colour');
