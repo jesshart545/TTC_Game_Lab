@@ -66,6 +66,48 @@ for (const [name, source] of [['Library drawer', drawer], ['Workshop assets pane
 }
 console.log('PASS: no blank potential cards — empty pools, scenes, and tools are counted or quiet, never listed.');
 
+// --- The Library button counts everything actually filed -------------------
+// (Jessica, 2026-12-13: the live check found the button saying
+// "Library (0)" while five Guess-the-Word tools were filed in it,
+// because it counted media only. The button now counts what the
+// drawer itself counts — media, real tools except YouTube links,
+// pools holding files, scenes with clips — so the button and the
+// Library can never disagree.)
+{
+  const { libraryItemCount } = load('lib/tool-content.ts');
+  const { instantiateTemplateTools } = load('lib/game-templates.ts');
+  const { createProject } = load('lib/project.ts');
+  const buildSpace = fs.readFileSync('components/BuildSpace.tsx', 'utf8');
+  const stageReview = fs.readFileSync('components/StageReview.tsx', 'utf8');
+  for (const [name, source] of [['workspace page', page], ['BuildSpace', buildSpace], ['StageReview', stageReview]]) {
+    assert.ok(source.includes('📚 Library ({libraryItemCount(project)})'), `${name}: the Library button counts everything filed`);
+    assert.ok(!source.includes('📚 Library ({project.assets.length})'), `${name}: no media-only Library count remains`);
+  }
+  const project = createProject('Test');
+  const instantiated = instantiateTemplateTools('guess-the-word');
+  assert.ok(instantiated, 'the Guess the Word template instantiates');
+  project.gameTools = instantiated.gameTools;
+  project.assets = [];
+  project.assetPools = [];
+  project.compositions = [];
+  assert.equal(libraryItemCount(project), 5, 'a Guess-the-Word project with five filed tools and no media counts 5, not 0');
+  project.assets = [{ name: 'a.png' }, { name: 'b.mp4' }];
+  assert.equal(libraryItemCount(project), 7, 'media adds to the count');
+  project.assetPools = [{ id: 'empty', assetKeys: [] }];
+  assert.equal(libraryItemCount(project), 7, 'an empty pool adds nothing');
+  project.assetPools = [{ id: 'full', assetKeys: ['a.png'] }];
+  assert.equal(libraryItemCount(project), 8, 'a pool holding files adds one');
+  project.compositions = [{ id: 'scene-empty', clips: [] }];
+  assert.equal(libraryItemCount(project), 8, 'a scene with no clips adds nothing');
+  project.compositions = [{ id: 'scene', clips: [{ id: 'c1' }] }];
+  assert.equal(libraryItemCount(project), 9, 'a scene with clips adds one');
+  project.gameTools = [...project.gameTools, { id: 'yt', type: 'youtube', name: 'YT', enabled: true, inToolbox: true, inOverlayBuild: false, config: {} }];
+  assert.equal(libraryItemCount(project), 9, 'a YouTube link is not a Library item');
+  project.gameTools = [...project.gameTools, { id: 'blank', type: 'blank-card', name: 'Blank', enabled: true, inToolbox: true, inOverlayBuild: false, config: {} }];
+  assert.equal(libraryItemCount(project), 9, 'a blank tool with no content adds nothing');
+}
+console.log('PASS: the Library button counts everything actually filed — media, real tools, pools holding files, scenes with clips.');
+
 // --- Rule 4: the file view shows library actions only ----------------------
 // The file view under Imagine and Create is the asset details dialog in
 // the workshop panel. Slice it exactly: staging controls live elsewhere

@@ -168,7 +168,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
             // understanding when they gave one.
             project.messages = [{
               role: "assistant",
-              text: jewelOpeningMessage(start.theme ? `your ${start.talkBranch === "classroom" ? "class" : "talk show"} — ${start.theme}` : ""),
+              text: jewelOpeningMessage(start.theme ? `your ${start.talkBranch === "classroom" ? "class" : "talk show"} — ${start.theme}` : "", start.talkBranch === "classroom" ? "class" : "show"),
             }];
           }
           // A game night seeds its theme the same way (Jessica,
@@ -192,7 +192,7 @@ export default function NewProjectFlow({ ccssEntitled, viewerEmail = null }: { c
             // understanding when they gave one.
             project.messages = [{
               role: "assistant",
-              text: jewelOpeningMessage(start.theme ? `your ${start.branch === "karaoke" ? "karaoke night" : "radio show"} — ${start.theme}` : ""),
+              text: jewelOpeningMessage(start.theme ? `your ${start.branch === "karaoke" ? "karaoke night" : "radio show"} — ${start.theme}` : "", "show"),
             }];
           }
           // A gameshow starts with a rundown, not a build (Jessica,

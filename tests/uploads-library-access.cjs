@@ -69,7 +69,7 @@ console.log('PASS: plain uploads are filed in the project (never placed) exactly
 // are gone; the top bar's Library button opens the Library drawer,
 // where what Jewel builds lands.)
 assert.ok(page.includes('aria-label="Open your project library"'), 'the top bar carries the Library button on every project page');
-assert.ok(page.includes('📚 Library ({project.assets.length})'), 'the top-bar Library button shows the asset count');
+assert.ok(page.includes('📚 Library ({libraryItemCount(project)})'), 'the top-bar Library button counts everything filed in the Library — media, tools, pools, scenes — not media alone');
 for (const [name, stage] of [['GameshowStage', gameshowStage], ['TalkshowStage', talkStage]]) {
   assert.ok(!stage.includes('gsw-library-door'), `${name}: no stage-level library door stands on the Create page anymore`);
   assert.ok(!stage.includes('Your library & uploads'), `${name}: no "Your library & uploads" label stands on the Create page anymore`);

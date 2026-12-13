@@ -9,6 +9,11 @@
  * 1. OPENING SCRIPT — Jewel's first message in every build chat is the
  *    verbatim script below, with her understanding of the creator's
  *    idea stated where the script says "Here's what I understand".
+ *    The script's one variable word is the build noun, and it follows
+ *    the kind: "game" for a gameshow or game night, "show" for a talk
+ *    show or a radio show, "class" for a classroom. A talk show must
+ *    never open with "your game build" (Jessica, 2026-12-13 — the
+ *    live check caught the leak).
  * 2. NO-"NO" = GO — for a brand new user, if Jewel states her
  *    understanding and the user does NOT say no, that IS the
  *    move-forward. Never stall waiting for the literal word "yes".
@@ -37,28 +42,45 @@ export const JEWEL_OPENING_SCRIPT =
  *  script's sentences stay verbatim and in order; the understanding
  *  sits where the script points at it. When there is no idea yet
  *  (a bare scratch start), the message asks for it instead of
- *  inventing one. */
-export function jewelOpeningMessage(understanding: string): string {
+ *  inventing one. The build noun follows the kind (Jessica,
+ *  2026-12-13): "game" for a gameshow or game night, "show" for a
+ *  talk show or radio show, "class" for a classroom. The gameshow
+ *  wording is the verbatim dictation; the other kinds keep the same
+ *  sentences with only that word changed, so a talk show never opens
+ *  with "your game build". */
+export function jewelOpeningMessage(
+  understanding: string,
+  buildNoun: "game" | "show" | "class" = "game"
+): string {
   const idea = String(understanding || "").trim();
+  const noun = buildNoun === "show" || buildNoun === "class" ? buildNoun : "game";
   if (!idea) {
     return (
-      "Hi, I'm Jewel. I will be your partner in your game build. " +
+      `Hi, I'm Jewel. I will be your partner in your ${noun} build. ` +
       "You haven't told me your idea yet — tell me what you want to build, in your own words, " +
       "and I'll repeat back what I understand before we build anything. " +
       "Is this correct? Or is there something I should change?"
     );
   }
   return (
-    "Hi, I'm Jewel. I will be your partner in your game build. " +
+    `Hi, I'm Jewel. I will be your partner in your ${noun} build. ` +
     `Here's what I understand from the idea that you provided: ${idea} ` +
     "Is this correct? Or is there something I should change?"
   );
 }
 
 /** True when a reply opens with the verbatim script (the understanding
- *  may follow inside it). */
+ *  may follow inside it, or the no-idea ask may replace it). The build
+ *  noun varies by kind, so any of the three openings counts. The check
+ *  is the script's first sentence — the part identical across the bare
+ *  script, the seeded greeting, and the no-idea ask. (The old check
+ *  compared against the whole bare script, so it never matched a
+ *  seeded greeting at all — the understanding sits inside it.) */
 export function opensWithScript(reply: string): boolean {
-  return String(reply || "").trim().startsWith(JEWEL_OPENING_SCRIPT);
+  const text = String(reply || "").trim();
+  return ["game", "show", "class"].some((noun) =>
+    text.startsWith(`Hi, I'm Jewel. I will be your partner in your ${noun} build.`)
+  );
 }
 
 /** True when this is the first turn of a build chat: no assistant

@@ -13,7 +13,7 @@ import { safeYoutubePlacement } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
 import { stageFitWidth } from "../lib/build-controls";
-import { toolHasRealContent } from "../lib/tool-content";
+import { toolHasRealContent, libraryItemCount } from "../lib/tool-content";
 import { assetPlaced } from "../lib/asset-filing";
 import { mediaKind } from "../lib/board-design";
 import { normalizePlacement, movePlacement, resizePlacement, toolShapePlacement } from '../lib/overlay-placement';
@@ -352,7 +352,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
         <div className="sr-review-toggle" role="tablist" aria-label="Choose a review area">
           <button type="button" role="tab" aria-selected={reviewSide === "overlay"} className={reviewSide === "overlay" ? "active" : ""} onClick={() => setReviewSide("overlay")}>Overlay</button>
           <button type="button" role="tab" aria-selected={reviewSide === "dashboard"} className={reviewSide === "dashboard" ? "active" : ""} onClick={() => setReviewSide("dashboard")}>Dashboard</button>
-          {onOpenLibrary && <button type="button" className="build-btn" onClick={onOpenLibrary}>📚 Library ({project.assets.length})</button>}
+          {onOpenLibrary && <button type="button" className="build-btn" onClick={onOpenLibrary}>📚 Library ({libraryItemCount(project)})</button>}
         </div>
         {reviewSide === "overlay" ? (
         <section ref={overlayCanvasRef} role="tabpanel" className="sr-canvas assembly-canvas" aria-label="Overlay review">
