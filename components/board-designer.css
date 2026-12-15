@@ -4,8 +4,12 @@ grid of square tiles for the whole phrase, green while hidden, white
 with the dark letter once revealed, the category on a bar across the
 top. The grid surface sits at the tool's own placement, so the tiles
 land inside the board's box instead of floating across the overlay. */
-.board-grid-surface{display:flex;flex-direction:column;box-sizing:border-box;background:linear-gradient(180deg,#0d1b2e,#132a44);border:3px solid #c9a227;border-radius:12px;padding:10px 12px;box-shadow:0 0 0 2px #0a1626,0 8px 24px rgba(0,0,0,.45);overflow:hidden}
-.board-category{text-align:center;text-transform:uppercase;letter-spacing:.14em;font-weight:800;color:#fff;background:rgba(0,0,0,.38);border-radius:6px;padding:6px 10px;margin-bottom:10px;font-size:clamp(11px,1.6vw,26px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board-grid-surface{display:flex;flex-direction:column;box-sizing:border-box;background-color:#0d1b2e;background-image:radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.14),rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.30));border:3px solid #c9a227;border-radius:12px;padding:10px 12px;box-shadow:0 0 0 2px #0a1626,0 0 0 5px #c9a227,0 0 0 8px #0a1626,0 8px 24px rgba(0,0,0,.45);overflow:hidden}
+/* The show's light arch (Jessica, 2026-12-13 — the real board's row of
+lights above the frame): a thin strip of glowing dots across the top of
+the board, so it reads as a game-show board at a glance. */
+.board-lights{flex:none;height:10px;margin-bottom:8px;border-radius:5px;background-image:radial-gradient(circle at 9px 5px,#fff 0 2px,#ffe9a8 2px 3px,transparent 4px),radial-gradient(circle at 9px 5px,#7dd3fc 0 2px,#38bdf8 2px 3px,transparent 4px);background-size:36px 10px,36px 10px;background-position:0 0,18px 0;background-repeat:repeat-x;box-shadow:0 0 8px rgba(255,233,168,.45)}
+.board-category{text-align:center;text-transform:uppercase;letter-spacing:.18em;font-weight:900;color:#fff;background:rgba(0,0,0,.38);border-bottom:3px solid #c9a227;border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:var(--board-title-size,clamp(20px,3.4vw,48px));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .board-grid{display:grid;gap:6px;flex:1;align-content:center;perspective:800px}
 /* A revealed tile FLIPS to its letter (Jessica, 2026-12-13 — the real
 board's tiles turn over when a letter is called). Two faces on one
@@ -14,13 +18,13 @@ tile 180deg, so the letter turns over instead of just appearing. */
 .board-tile{aspect-ratio:1;box-sizing:border-box;position:relative;transform-style:preserve-3d;transition:transform .6s ease;font-weight:800;font-size:clamp(10px,2vw,32px);border-radius:4px}
 .board-tile.is-revealed{transform:rotateY(180deg)}
 .board-tile-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:4px}
-.board-tile-front{background:var(--tile-bg,linear-gradient(180deg,#2f9e57,#1e7a3c));border:2px solid var(--tile-border,#0d3b1e);box-shadow:inset 0 2px 6px rgba(255,255,255,.25),inset 0 -2px 6px rgba(0,0,0,.35)}
-.board-tile-back{background:var(--tile-revealed-bg,#fff);color:var(--tile-letter-color,#14213a);border:2px solid #d9c27a;transform:rotateY(180deg);font-family:var(--tile-letter-font,inherit)}
+.board-tile-front{background:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,0) 42%,rgba(0,0,0,.32)),repeating-linear-gradient(45deg,rgba(255,255,255,.07) 0 2px,transparent 2px 7px),var(--tile-bg,linear-gradient(180deg,#2f9e57,#1e7a3c));border:2px solid var(--tile-border,#0d3b1e);box-shadow:inset 0 2px 6px rgba(255,255,255,.25),inset 0 -2px 6px rgba(0,0,0,.35)}
+.board-tile-back{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(0,0,0,.10)),var(--tile-revealed-bg,#fff);color:var(--tile-letter-color,#14213a);border:2px solid #d9c27a;transform:rotateY(180deg);font-family:var(--tile-letter-font,inherit)}
 /* The board's look is the creator's own (Jessica, 2026-12-13): the
 game plays the same no matter how it looks. Tile shape, pattern,
 sparkle, and how a letter appears are all appearance choices. */
 .tile-shape-circle .board-tile,.tile-shape-circle .board-tile-face{border-radius:50%}
-.board-grid-surface.pattern-hearts{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.7-9.5-9C1 8.5 3.5 5 7 5c2.5 0 5 3 5 3s2.5-3 5-3c3.5 0 6 3.5 4.5 7-2 4.3-9.5 9-9.5 9z' fill='%23ff7ad9' opacity='0.5'/%3E%3Cpath d='M18 10.5s-2.6-1.6-3.3-3.1C14.2 6.2 15.2 4.8 16.6 4.8c1.2 0 2.4 1 2.4 2.4 0 1-.4 2.3-1 3.3z' fill='%23b388ff' opacity='0.55'/%3E%3C/svg%3E");background-size:72px 72px}
+.board-grid-surface.pattern-hearts{background-image:radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.14),rgba(255,255,255,0) 55%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.30)),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-7.5-4.7-9.5-9C1 8.5 3.5 5 7 5c2.5 0 5 3 5 3s2.5-3 5-3c3.5 0 6 3.5 4.5 7-2 4.3-9.5 9-9.5 9z' fill='%23ff7ad9' opacity='0.5'/%3E%3Cpath d='M18 10.5s-2.6-1.6-3.3-3.1C14.2 6.2 15.2 4.8 16.6 4.8c1.2 0 2.4 1 2.4 2.4 0 1-.4 2.3-1 3.3z' fill='%23b388ff' opacity='0.55'/%3E%3C/svg%3E");background-size:auto,auto,72px 72px}
 .board-grid-surface.has-sparkle::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 12% 22%,#fff 0 2px,transparent 3px),radial-gradient(circle at 78% 12%,#fff 0 2px,transparent 3px),radial-gradient(circle at 32% 68%,#ffe9f8 0 2px,transparent 3px),radial-gradient(circle at 88% 62%,#fff 0 2px,transparent 3px),radial-gradient(circle at 55% 88%,#ffe9f8 0 2px,transparent 3px);background-size:180px 140px;animation:board-sparkle 2.4s ease-in-out infinite alternate}
 @keyframes board-sparkle{from{opacity:.25}to{opacity:.85}}
 /* How a letter appears is the creator's choice (Jessica, 2026-12-13):

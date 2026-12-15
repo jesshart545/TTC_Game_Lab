@@ -384,6 +384,62 @@ console.log('PASS: a placed board stands with its tiles even when wired to a Sho
   assert.ok(drawerHtml.includes('board-grid-surface'), 'the Library shows the letter board as it will appear');
   assert.ok(drawerHtml.includes('MYSTERY WORD'), 'the Library board preview shows its category');
 }
+// ---------------------------------------------------------------------------
+// 8. The board looks like the real show board, in any colour
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-13 — she sent a picture of the real Wheel of Fortune
+// board and a site-generated board that did not resemble it at all: flat
+// purple squares, no depth, no frame, a small title. The standard is the
+// real board: dimensional tiles with a pattern, white revealed letters,
+// a thick blue-and-gold frame, a row of lights above it, and the title
+// large and visible, centred above the board. A custom colour changes the
+// hue, never the depth — so the depth is layered over the colour, not
+// replaced by it.)
+{
+  const css = fs.readFileSync(path.resolve('components/board-designer.css'), 'utf8');
+  // Tiles keep their depth in any colour: a highlight/shadow gradient
+  // layered over the tile colour (never a flat solid).
+  assert.ok(css.includes('.board-tile-front{background:linear-gradient(180deg,rgba(255,255,255,.32)'), 'a tile front layers a highlight/shadow gradient over its colour');
+  assert.ok(css.includes('var(--tile-bg,'), 'a tile front still uses the creator\u2019s tile colour underneath the depth');
+  // The board surface keeps its depth in any colour, and the frame is a
+  // thick layered gold-and-dark ring, not a thin line.
+  assert.ok(css.includes('radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.14)'), 'the board surface layers a depth gradient over its colour');
+  assert.ok(css.includes('0 0 0 5px #c9a227'), 'the board frame has a thick gold ring');
+  // A pattern keeps its depth too: the hearts rule layers depth over the
+  // pattern, it does not replace it.
+  assert.ok(css.includes('.board-grid-surface.pattern-hearts{background-image:radial-gradient(120% 90%'), 'a patterned board layers depth over its pattern');
+  // The show's row of lights above the board, and the title large and
+  // visible, centred above the board.
+  assert.ok(css.includes('.board-lights{'), 'the board has a row of lights above it');
+  assert.ok(css.includes('.board-category{') && css.includes('clamp(20px,3.4vw,48px)'), 'the board title is large and visible, centred above the board');
+  // The lights render on the board itself, default and custom, and the
+  // tiles and category still render with them.
+  const { BoardSurface } = loadComponent('components/BoardDesigner.tsx');
+  const gw = instantiateTemplateTools('guess-the-word');
+  const board = gw.gameTools.find(t => t.type === 'blank-board');
+  const plainHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: board, project: { assets: [] } }));
+  assert.ok(plainHtml.includes('board-lights'), 'the default board renders its row of lights');
+  assert.ok(plainHtml.includes('board-category'), 'the default board renders its title above the tiles');
+  const plainTiles = (plainHtml.match(/class="board-tile"/g) || []).length + (plainHtml.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(plainTiles, 8, 'the default board still renders all 8 letter tiles');
+  const custom = { ...board, config: { ...board.config, appearance: { backgroundColor: '#7b2fbe', backgroundPattern: 'hearts', tileShape: 'circle', tileColor: '#4a148c', tileBorderColor: '#2d0a52', tileRevealedColor: '#f3e5f5', tileLetterColor: '#4a148c', letterFontFamily: 'Georgia, serif', sparkle: true, revealStyle: 'puff' } } };
+  const customHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: custom, project: { assets: [] } }));
+  assert.ok(customHtml.includes('board-lights'), 'a custom board renders its row of lights');
+  assert.ok(customHtml.includes('pattern-hearts'), 'a custom board still renders its hearts pattern');
+  const customTiles = (customHtml.match(/class="board-tile"/g) || []).length + (customHtml.match(/class="board-tile is-revealed"/g) || []).length;
+  assert.equal(customTiles, 8, 'a custom board still renders all 8 letter tiles');
+  // Jewel can set the title size when asked (Jessica, 2026-12-13: she
+  // must be able to provide the quality expectation for everything she
+  // is asked to provide). The title size rides on a variable, large by
+  // default, so a creator asking for it larger or smaller gets it.
+  assert.ok(css.includes('font-size:var(--board-title-size,clamp(20px,3.4vw,48px))'), 'the board title size is a variable Jewel can set, large by default');
+  const smallTitle = { ...board, config: { ...board.config, appearance: { titleSize: 'small' } } };
+  const smallHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: smallTitle, project: { assets: [] } }));
+  assert.ok(smallHtml.includes('--board-title-size:clamp(14px,2.2vw,28px)'), 'a small title size reaches the board');
+  const bigTitle = { ...board, config: { ...board.config, appearance: { titleSize: 56 } } };
+  const bigHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: bigTitle, project: { assets: [] } }));
+  assert.ok(bigHtml.includes('--board-title-size:56px'), 'a numeric title size reaches the board');
+}
 console.log('PASS: the board plays by Jessica\u2019s rules — 95% phrases, vowels cost 200, next puzzle from the pool — and its look is the creator\u2019s own, shown in the Library before staging.');
 
 console.log('systemic-board-wheel-placement: all assertions passed');
