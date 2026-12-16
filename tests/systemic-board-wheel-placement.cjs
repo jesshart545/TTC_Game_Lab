@@ -483,4 +483,33 @@ console.log('PASS: the board frame reads as thick, the tiles read as raised, and
 
 console.log('PASS: the board plays by Jessica\u2019s rules — 95% phrases, vowels cost 200, next puzzle from the pool — and its look is the creator\u2019s own, shown in the Library before staging.');
 
+
+// ---------------------------------------------------------------------------
+// 10. The Upload button is always on the one Imagine and Create page
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-16 — the Upload button was gone from the live site:
+// she and another user could not find it anywhere, in the project or in
+// the Library. Imagine and Create is ONE page — title, idea, Jewel,
+// Library, Upload — and the button must always be there, next to the
+// Library button, never hidden behind a step or a panel. The code had
+// Upload buttons, but only inside panels that hide on some screens, so
+// reading the code said it existed while the live page had none.)
+{
+  const page = fs.readFileSync(path.resolve('app/project/[id]/page.tsx'), 'utf8');
+  // The button sits in the top bar, right after the Library button.
+  assert.ok(page.includes('📚 Library ({libraryItemCount(project)})</button>{/* The Upload button lives here, always visible'), 'the Upload button sits in the top bar right after the Library button');
+  assert.ok(page.includes('aria-label="Upload files"'), 'the top bar has an Upload button');
+  // It opens the file picker (the same door every other Upload uses).
+  const uploadAt = page.indexOf('aria-label="Upload files"');
+  const uploadSegment = page.slice(uploadAt, uploadAt + 220);
+  assert.ok(uploadSegment.includes('fileInputRef.current?.click()'), 'the Upload button opens the file picker');
+  // Nothing between the top bar and the button hides it: no hidden
+  // attribute, no step condition on the way there.
+  const topbarAt = page.indexOf('workspace-topbar');
+  const beforeUpload = page.slice(topbarAt, uploadAt);
+  assert.ok(!beforeUpload.includes('hidden='), 'nothing hides the top-bar Upload button');
+  assert.ok(!beforeUpload.includes('workflowStep==='), 'the top-bar Upload button is not gated on a step');
+}
+console.log('PASS: the Upload button is always on the one Imagine and Create page, next to the Library button.');
+
 console.log('systemic-board-wheel-placement: all assertions passed');
