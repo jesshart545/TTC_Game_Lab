@@ -156,7 +156,7 @@ console.log('PASS: the dashboard wheel is a round wheel graphic with its wedges;
   const wheelCtl = finalProject.controls.find(c => c.id === wheelControl.controlId);
   assert.deepEqual(
     { x: boardCtl.overlayResult.x, y: boardCtl.overlayResult.y, width: boardCtl.overlayResult.width, height: boardCtl.overlayResult.height },
-    { x: 2, y: 8, width: 58, height: 78 },
+    { x: 2, y: 8, width: 58, height: 48 },
     'the board keeps its designed placement instead of the default'
   );
   assert.deepEqual(
@@ -399,12 +399,12 @@ console.log('PASS: a placed board stands with its tiles even when wired to a Sho
   const css = fs.readFileSync(path.resolve('components/board-designer.css'), 'utf8');
   // Tiles keep their depth in any colour: a highlight/shadow gradient
   // layered over the tile colour (never a flat solid).
-  assert.ok(css.includes('.board-tile-front{background:linear-gradient(180deg,rgba(255,255,255,.32)'), 'a tile front layers a highlight/shadow gradient over its colour');
+  assert.ok(css.includes('.board-tile-front{background:linear-gradient(180deg,rgba(255,255,255,.55)'), 'a tile front layers a highlight/shadow gradient over its colour');
   assert.ok(css.includes('var(--tile-bg,'), 'a tile front still uses the creator\u2019s tile colour underneath the depth');
   // The board surface keeps its depth in any colour, and the frame is a
   // thick layered gold-and-dark ring, not a thin line.
   assert.ok(css.includes('radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.14)'), 'the board surface layers a depth gradient over its colour');
-  assert.ok(css.includes('0 0 0 5px #c9a227'), 'the board frame has a thick gold ring');
+  assert.ok(css.includes('0 0 0 11px #c9a227') && css.includes('0 0 0 20px #7a5c14'), 'the board frame has a wide gold-and-dark band, not a thin line');
   // A pattern keeps its depth too: the hearts rule layers depth over the
   // pattern, it does not replace it.
   assert.ok(css.includes('.board-grid-surface.pattern-hearts{background-image:radial-gradient(120% 90%'), 'a patterned board layers depth over its pattern');
@@ -440,6 +440,47 @@ console.log('PASS: a placed board stands with its tiles even when wired to a Sho
   const bigHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: bigTitle, project: { assets: [] } }));
   assert.ok(bigHtml.includes('--board-title-size:56px'), 'a numeric title size reaches the board');
 }
+
+// ---------------------------------------------------------------------------
+// 9. The frame reads as thick, the tiles read as raised, and the shape
+// Jewel saves is the shape that shows
+// ---------------------------------------------------------------------------
+// (Live, 2026-12-15 — Round 9: the frame was a thin 2–3 px line, the
+// tiles looked flat, and Jewel saved {shape:"circle"} while the board
+// stayed square because only tileShape was read. The board was also a
+// tall empty slab for a one-row word. Fixed: a wide gold-and-dark band
+// for a frame, a hard bevel plus a drop shadow on every tile, the shape
+// alias, and a template placement that fits the board instead of
+// towering over it.)
+{
+  const css = fs.readFileSync(path.resolve('components/board-designer.css'), 'utf8');
+  // A thick frame: a 6px gold border and a band of gold-and-dark rings
+  // reaching 20px out, so it reads as a frame even scaled down.
+  assert.ok(css.includes('border:6px solid #c9a227'), 'the board frame is a thick gold border, not a thin line');
+  assert.ok(css.includes('0 0 0 11px #c9a227') && css.includes('0 0 0 20px #7a5c14'), 'the board frame has a wide gold-and-dark band');
+  // A raised tile: a hard bright edge on top, a hard dark edge at the
+  // bottom, and a drop shadow so the tile stands off the board.
+  assert.ok(css.includes('inset 0 3px 0 rgba(255,255,255,.6)'), 'a tile has a hard bright top edge');
+  assert.ok(css.includes('inset 0 -4px 0 rgba(0,0,0,.5)'), 'a tile has a hard dark bottom edge');
+  assert.ok(css.includes('0 4px 10px rgba(0,0,0,.55)'), 'a tile casts a drop shadow on the board');
+  // What Jewel saves is what shows: `shape` is accepted as well as
+  // `tileShape`, and so are the plain words for round.
+  const { BoardSurface } = loadComponent('components/BoardDesigner.tsx');
+  const gw = instantiateTemplateTools('guess-the-word');
+  const board = gw.gameTools.find(t => t.type === 'blank-board');
+  const shapeBoard = { ...board, config: { ...board.config, appearance: { shape: 'circle', tileColor: '#3a0a5c' } } };
+  const shapeHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: shapeBoard, project: { assets: [] } }));
+  assert.ok(shapeHtml.includes('tile-shape-circle'), 'a board saved with shape circle renders round tiles');
+  const roundBoard = { ...board, config: { ...board.config, appearance: { tileShape: 'round' } } };
+  const roundHtml = renderToStaticMarkup(React.createElement(BoardSurface, { tool: roundBoard, project: { assets: [] } }));
+  assert.ok(roundHtml.includes('tile-shape-circle'), 'a board saved with tileShape round renders round tiles');
+  // The template board fits its content: no tall empty slab for a
+  // one-row word, and still room for the tallest three-row phrase.
+  const templateBoard = board;
+  assert.equal(templateBoard.config.placement.height, 48, 'the Guess the Word board placement fits its content instead of towering over it');
+}
+console.log('PASS: the board frame reads as thick, the tiles read as raised, and the shape Jewel saves is the shape that shows.');
+
 console.log('PASS: the board plays by Jessica\u2019s rules — 95% phrases, vowels cost 200, next puzzle from the pool — and its look is the creator\u2019s own, shown in the Library before staging.');
 
 console.log('systemic-board-wheel-placement: all assertions passed');
