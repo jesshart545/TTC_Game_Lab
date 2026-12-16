@@ -303,7 +303,7 @@ const guessTheWord: GameTemplate = {
       gameTools: [
         {
           id: "gw-board", type: "blank-board", name: "Letter Board", enabled: true, inToolbox: true, inOverlayBuild: false,
-          config: { placement: {x:2,y:8,width:58,height:78},
+          config: { placement: {x:2,y:8,width:58,height:48},
             title: "Mystery Word — 8 letters",
             category: "MYSTERY WORD",
             areas,

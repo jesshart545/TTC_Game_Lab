@@ -43,7 +43,12 @@ export function BoardSurface({tool,project,playing=false}:{tool:GameTool;project
  if(hasWord){
   const{rows,cols}=boardTiles(tool);
   const revealStyle=['flip','flash','puff'].includes(String(appearance.revealStyle))?String(appearance.revealStyle):'flip';
-  const tileShape=String(appearance.tileShape||'square')==='circle'?'circle':'square';
+  // Jewel saves the shape as `shape` as well as `tileShape` (live,
+  // 2026-12-15: she saved {shape:"circle"} and the board stayed
+  // square because only tileShape was read). Accept both, and the
+  // plain words for round, so what she saves is what shows.
+  const shapeRaw=String(appearance.tileShape||appearance.shape||'square').toLowerCase();
+  const tileShape=['circle','round','circular'].includes(shapeRaw)?'circle':'square';
   const pattern=String(appearance.backgroundPattern||'none');
   const sparkle=appearance.sparkle===true;
   // The title size is the creator's to change (Jessica, 2026-12-13:
