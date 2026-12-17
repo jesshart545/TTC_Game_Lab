@@ -17,61 +17,173 @@ export function StrikeTally({count}:{count:number}){
  return <span aria-label={`${total} ${total===1?'strike':'strikes'}`} style={{display:'inline-flex',alignItems:'center',gap:12}}><span aria-hidden="true" style={{color:'var(--strike-color, #ff5577)',fontWeight:900,letterSpacing:4}}>{total===0?'—':total<=12?'✕'.repeat(total):'✕ × '+total}</span><span>{total} {total===1?'strike':'strikes'}</span></span>;
 }
 
-// The four corner boxes a strikes scoreboard stands as on the
-// question-card frame (Jessica, 2026-12-17): one per team, in the
-// frame's steel rails — measured from the target frame image
-// (1920x1080), percent of the overlay. The left boxes end before
-// the black center's left edge (~24%) and the right boxes start
-// after its right edge (~76%), so no box ever covers the question
-// in the middle; the top boxes sit clear of the title and the
-// bottom boxes clear of the dynamite bundle.
-export const SCOREBOARD_CORNERS=[
- {x:1,y:30,width:21.5,height:17.6}, // TEAM 1 — top-left
- {x:76,y:30,width:23,height:17.7}, // TEAM 2 — top-right
- {x:1,y:54,width:21.5,height:18.1}, // TEAM 3 — bottom-left
- {x:76,y:54,width:23,height:18.2}, // TEAM 4 — bottom-right
+// The scoreboard IS the picture Jessica sent (2026-12-17). The
+// DEFINITIVE frame image — image_a6f1137a.jpg, "see how good those
+// look," the standard this build must match perfectly or it fails —
+// already has the four team boards baked into it: TEAM 1–4, each a
+// compact industrial board with a red TEAM header, a STRIKES label,
+// exactly three small red-lit strike squares, and a tall dark
+// IMMUNITY plate. The standalone tactical-status board is the same
+// board for the animated backdrop. The code never rebuilds those
+// boards. The only live elements are the MARKS, placed INSIDE the
+// squares and plates the picture already shows: a red strike mark
+// inside the next empty square when a team earns a strike, and white
+// chalk tally marks inside the IMMUNITY plate when a team has
+// immunities. Nothing else is rendered for the scoreboard — no
+// boxes, no names, no extra labels, no SCORE. The positions are
+// measured from the reference images (percent of the overlay; the
+// definitive frame and the tactical board are both 16:9 and fill
+// the overlay, so their fractions are overlay fractions too).
+// THE FRAME MUST BE THE DEFINITIVE IMAGE
+// (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg): the
+// marks below are measured from it, so the project's question-card
+// background has to be that image for the marks to land inside its
+// squares and plates. The older frame image has larger squares in
+// different places and does NOT match these positions.
+// Strike-square centers on the definitive frame (1344x756).
+// Square size ~2.7% wide x 4.6% tall; the mark is sized so the X
+// spans ~75% of the square, landing clearly inside it.
+export const FRAME_STRIKE_CENTERS=[
+ [[3.8,43.7],[6.8,43.7],[9.9,43.7]], // TEAM 1 — top-left
+ [[80.3,43.7],[83.3,43.7],[86.4,43.7]], // TEAM 2 — top-right
+ [[3.8,67.6],[6.8,67.6],[9.9,67.6]], // TEAM 3 — bottom-left
+ [[80.3,67.6],[83.3,67.6],[86.4,67.6]], // TEAM 4 — bottom-right
 ];
+export const FRAME_STRIKE_MARK_SIZE=2.5; // % of overlay width (the X spans ~78% of a square)
+// IMMUNITY tally centers on the definitive frame — the measured
+// centers of the chalk tally groups inside the plates (a touch
+// below the plate centers because the IMMUNITY label sits at the
+// top of the plate). Plate size ~7.4% x 14.8%.
+export const FRAME_IMMUNITY_CENTERS=[[17.5,39.8],[94.0,40.0],[17.5,65.0],[94.0,65.0]];
+export const FRAME_IMMUNITY_SIZE={width:6.8,height:9.0};
+// Strike-square centers on the authoritative tactical-status board
+// (image_ca8cd846.jpg, 1344x756) — exactly three squares per team.
+// Square size ~4.6% wide x 7.9% tall.
+export const TACTICAL_STRIKE_CENTERS=[
+ [[9.7,55.2],[14.7,55.2],[19.7,55.2]],
+ [[55.2,55.2],[60.3,55.2],[65.4,55.2]],
+ [[9.7,86.6],[14.7,86.6],[19.8,86.6]],
+ [[55.2,86.6],[60.3,86.6],[65.3,86.6]],
+];
+export const TACTICAL_STRIKE_MARK_SIZE=4.3;
+export const TACTICAL_IMMUNITY_CENTERS=[[40.4,50.0],[85.7,50.0],[40.4,81.4],[85.7,81.4]];
+export const TACTICAL_IMMUNITY_SIZE={width:11.6,height:14.0};
+// The tactical-status board image, the scoreboard's visual base on
+// the animated backdrop (it fills the 16:9 overlay). On the frame
+// the boxes come from the frame image itself, so no board image is
+// rendered there — only the marks.
+export const TACTICAL_BOARD_SRC='/game-art/yippee-ki-yay-tactical-scoreboard.jpg';
+// The picture only has four team boxes. A fifth team has no square
+// in the picture, so it gets no mark — the image is the board.
+export const SCOREBOARD_MAX_TEAMS=4;
+// A team can only get three strikes, max 3 (Jessica, 2026-12-17).
+export const SCOREBOARD_MAX_STRIKES=3;
 // The dynamite display box on the question-card frame, percent of
 // the overlay — where the countdown timer's MM:SS numbers sit, and
 // only there (Jessica, 2026-12-17). The runtime already renders a
 // timer at its saved placement; this is the spot a host puts it.
 export const DYNAMITE_BOX={x:46,y:87,width:8,height:7};
 
-export function GameInfoOverlay({tool,project,state}:{tool:GameTool;project:Project;state:CardState}){
+// Chalk tally marks for an immunity count (Jessica, 2026-12-17):
+// white chalk strokes on the dark IMMUNITY plate — groups of five
+// are four verticals crossed by one diagonal, the rest are plain
+// verticals. A count of 5 is four verticals with one diagonal; 3 is
+// three verticals; 4 is four verticals; 2 is two verticals. The
+// diagonal runs from the bottom-left to the top-right, as in her
+// picture. The strokes sit close together in a compact group,
+// centered in the plate — exactly as the picture draws them —
+// never spread out to fill the width. Laid out in a fixed 100x70
+// viewBox so the stroke width stays the same whatever the count.
+export function chalkTallySegments(count:number){
+ const total=Math.max(0,Math.trunc(count));
+ const groups=Math.floor(total/5),rem=total%5;
+ const verticals=groups*4+rem;
+ if(!verticals) return [];
+ // The strokes sit close together in a compact group, centered in
+ // the plate. Spacing is 18 units, shrinking only when a large
+ // count needs the room so the whole group still fits the viewBox.
+ const spacing=Math.min(18,84/Math.max(verticals-1+groups,1));
+ const xs:number[]=[];
+ const diagonals:{start:number}[]=[];
+ let x=0;
+ for(let g=0;g<groups;g++){
+  diagonals.push({start:x});
+  for(let k=0;k<4;k++){ xs.push(x); x+=spacing; }
+  x+=spacing; // gap between groups
+ }
+ for(let k=0;k<rem;k++){ xs.push(x); x+=spacing; }
+ // Center the compact group in the 100-wide viewBox.
+ const span=xs[xs.length-1]-xs[0];
+ const offset=(100-span)/2-xs[0];
+ const lines:{x1:number;y1:number;x2:number;y2:number}[]=[];
+ xs.forEach(v=>lines.push({x1:v+offset,y1:10,x2:v+offset,y2:60}));
+ diagonals.forEach(d=>{
+  const first=d.start+offset,last=d.start+3*spacing+offset;
+  lines.push({x1:first-4,y1:62,x2:last+4,y2:8});
+ });
+ return lines;
+}
+
+// A red strike mark, drawn INSIDE one baked-in strike square — a
+// bold red X that fills most of the square, as in her picture.
+function StrikeMark({x,y,size}:{x:number;y:number;size:number}){
+ return <span className="score-mark score-mark-strike" aria-hidden="true" style={{left:x+'%',top:y+'%',width:size+'%'}}>
+  <svg viewBox="0 0 100 100" aria-hidden="true" stroke="#ff2d2d" strokeWidth="15" strokeLinecap="round"><line x1="8" y1="8" x2="92" y2="92"/><line x1="92" y1="8" x2="8" y2="92"/></svg>
+ </span>;
+}
+
+// White chalk tally marks for an immunity count, drawn INSIDE the
+// baked-in IMMUNITY plate. Nothing renders when there is no count —
+// the plate stays empty, exactly as in the picture. The count is
+// never shown as a plain number.
+function ChalkTally({count,x,y,width,height}:{count:number;x:number;y:number;width:number;height:number}){
+ const lines=chalkTallySegments(count);
+ if(!lines.length) return null;
+ return <span className="score-mark score-mark-immunity" aria-hidden="true" style={{left:x+'%',top:y+'%',width:width+'%',height:height+'%'}}>
+  <svg viewBox="0 0 100 70" preserveAspectRatio="xMidYMid meet" aria-hidden="true" stroke="#f5f2e8" strokeWidth="4.5" strokeLinecap="round">
+   {lines.map((l,i)=><line key={i} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2}/>)}
+  </svg>
+ </span>;
+}
+
+export function GameInfoOverlay({tool,project,state,frameVisible=true}:{tool:GameTool;project:Project;state:CardState;frameVisible?:boolean}){
  const entries=gameEntries(tool);
- // A strikes scoreboard stands as four live corner boxes (Jessica,
- // 2026-12-17) — never as the old central panel, which stacked over
- // the frame and the question. Each box shows its team, three strike
- // slots that fill as strikes are added, and the immunity tally area.
- // The tally stays empty until an immunity count exists on the entry
- // — the immunity counter itself is a separate decision, not built
- // here — so nothing is invented. The boxes read the scoreboard's
- // live state, so a strike added or removed on the dashboard fills
- // or empties a slot at once. The section is the whole overlay,
- // transparent and click-through, above the question card (so the
- // boxes stay visible on the rails when a card fills the overlay)
- // and below the timer; the boxes sit in the rails, so they never
- // cover the question in the black center.
+ // A strikes scoreboard is only the MARKS on the picture (Jessica,
+ // 2026-12-17): the boxes themselves come from her image, never from
+ // code. When the question-card frame is up, the marks land inside
+ // the frame's baked-in squares and IMMUNITY plates. When the frame
+ // is not up (idle / after a clip, the animated backdrop), the
+ // tactical-status board is the visual base and the marks land
+ // inside its squares and plates. The timer never shows here — it
+ // lives only on the frame's dynamite box. Only the first four
+ // teams have squares in the picture, so only they get marks. The
+ // immunity tally stays empty until a count exists — the immunity
+ // counter itself is a separate decision, not built here — so nothing
+ // is invented. The marks read the scoreboard's live state, so a
+ // strike added or removed on the dashboard fills or empties a
+ // square at once. The section is the whole overlay, transparent and
+ // click-through, above the question card (so the marks stay visible
+ // on the rails when a card fills the overlay) and below the timer.
  if(tool.type==='scoreboard'&&strikeScoreboard(tool)&&entries.length>0){
-  return <section aria-label={tool.name} className="score-corners">
-   {entries.map((entry,index)=>{
-    const corner=SCOREBOARD_CORNERS[Math.min(index,3)];
-    // A fifth team or beyond stacks below the bottom-right box —
-    // the corners are fixed by the frame, so extras share a corner
-    // rather than wandering into the black center.
-    const top=index<4?corner.y:SCOREBOARD_CORNERS[3].y+SCOREBOARD_CORNERS[3].height+(index-4)*(SCOREBOARD_CORNERS[3].height+2);
+  const shown=entries.slice(0,SCOREBOARD_MAX_TEAMS);
+  const strikeCenters=frameVisible?FRAME_STRIKE_CENTERS:TACTICAL_STRIKE_CENTERS;
+  const strikeSize=frameVisible?FRAME_STRIKE_MARK_SIZE:TACTICAL_STRIKE_MARK_SIZE;
+  const immunityCenters=frameVisible?FRAME_IMMUNITY_CENTERS:TACTICAL_IMMUNITY_CENTERS;
+  const immunitySize=frameVisible?FRAME_IMMUNITY_SIZE:TACTICAL_IMMUNITY_SIZE;
+  return <section aria-label={tool.name} className="score-marks">
+   {!frameVisible&&<img className="score-tactical-board" src={TACTICAL_BOARD_SRC} alt="" aria-hidden="true"/>}
+   {shown.map((entry,index)=>{
     const strikes=Math.max(0,Math.trunc(state.scores?.[entry.id]??entry.score??0));
-    const filled=Math.min(strikes,3);
+    const filled=Math.min(strikes,SCOREBOARD_MAX_STRIKES);
     const immunities=(entry as {immunities?:unknown}).immunities;
     const immunityCount=typeof immunities==='number'&&Number.isFinite(immunities)?Math.max(0,Math.trunc(immunities)):null;
-    return <div key={entry.id} className="score-corner" role="group" aria-label={`${entry.name}, ${strikes} ${strikes===1?'strike':'strikes'}${immunityCount===null?'':`, ${immunityCount} ${immunityCount===1?'immunity':'immunities'}`}`} style={{left:corner.x+'%',top:top+'%',width:corner.width+'%',height:corner.height+'%'}}>
-     <div className="score-corner-head">
-      <strong className="score-corner-name">{entry.name}</strong>
-      <span className="score-corner-immunity"><span>IMMUNITY</span><span>{immunityCount===null?'':immunityCount}</span></span>
-     </div>
-     <div className="score-corner-slots" aria-label={`${strikes} ${strikes===1?'strike':'strikes'}`}>
-      {[0,1,2].map(i=><span key={i} className={'score-corner-slot'+(i<filled?' filled':'')} aria-hidden="true"/>)}
-     </div>
+    const centers=strikeCenters[index];
+    const immunity=immunityCenters[index];
+    return <div key={entry.id} className="score-marks-team" role="group" aria-label={`${entry.name}, ${strikes} ${strikes===1?'strike':'strikes'}${immunityCount===null||immunityCount===0?'':`, ${immunityCount} ${immunityCount===1?'immunity':'immunities'}`}`}>
+     <span className="score-marks-strikes" aria-label={`${strikes} ${strikes===1?'strike':'strikes'}`}>
+      {[0,1,2].map(i=>i<filled?<StrikeMark key={i} x={centers[i][0]} y={centers[i][1]} size={strikeSize}/>:null)}
+     </span>
+     {immunityCount!==null&&immunityCount>0&&<ChalkTally count={immunityCount} x={immunity[0]} y={immunity[1]} width={immunitySize.width} height={immunitySize.height}/>}
     </div>;
    })}
   </section>;
