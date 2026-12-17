@@ -162,7 +162,7 @@ function compileGameInfoTools() {
     [[40.4, 50.0], [85.7, 50.0], [40.4, 81.4], [85.7, 81.4]],
     'the tactical board immunity tallies sit inside the baked-in IMMUNITY plates',
   );
-  assert.equal(TACTICAL_BOARD_SRC, '/game-art/yippee-ki-yay-tactical-scoreboard.jpg', 'the backdrop renders her tactical board image as its visual base');
+  assert.equal(TACTICAL_BOARD_SRC, '/game-art/yippee-ki-yay-tactical-scoreboard.jpg', 'the tactical board image path is the uploaded tactical-status board (kept for reference; it never renders as the scoreboard base)');
   assert.deepEqual(
     JSON.parse(JSON.stringify(DYNAMITE_BOX)),
     { x: 46, y: 87, width: 8, height: 7 },
@@ -306,25 +306,28 @@ function compileGameInfoTools() {
     await unmount();
   }
   // Off the frame (idle / after a clip, the animated backdrop): the
-  // tactical-status board is the visual base and the marks land
-  // inside its squares and plates.
+  // marks STILL land in the frame's four corner boards — the staging
+  // test (2026-12-17) rejected the tactical-status board's
+  // full-screen 2x2 grid of large boards as not her layout, and her
+  // idle state is the animated background with the scoreboard in
+  // four corners. So no tactical board ever renders, and the marks
+  // never move to its grid.
   {
     const tool = scoreboardTool(fourTeams);
     const { container, unmount } = await render(React.createElement(GameInfoOverlay, { tool, project: scoreProject(tool), state: scoreState({ team1: 2, team2: 3, team3: 1, team4: 0 }), frameVisible: false }));
     const board = container.querySelector('.score-tactical-board');
-    assert(board, 'off the frame the tactical board image renders as the visual base');
-    assert.equal(board.getAttribute('src'), TACTICAL_BOARD_SRC, 'the backdrop board is her tactical-status board image');
-    assert(markFitsSquare(TACTICAL_STRIKE_MARK_SIZE, 4.6, 7.9), 'a tactical strike mark is smaller than its square, so it lands inside it');
+    assert(!board, 'off the frame no tactical board renders — the scoreboard stays in the four corner boards');
+    assert(markFitsSquare(FRAME_STRIKE_MARK_SIZE, 2.7, 4.6), 'a frame strike mark is smaller than its square, so it lands inside it');
     const teams = Array.from(container.querySelectorAll('.score-marks-team'));
     assert.deepEqual(
       teams.map(t => t.querySelectorAll('.score-mark-strike').length),
       [2, 3, 1, 0],
-      'the backdrop marks follow the same live scores',
+      'the idle marks follow the same live scores',
     );
     const firstMark = teams[0].querySelector('.score-mark-strike');
-    assert.equal(parseFloat(firstMark.style.left), TACTICAL_STRIKE_CENTERS[0][0][0], 'a backdrop strike mark is centered on its square');
-    assert.equal(parseFloat(firstMark.style.top), TACTICAL_STRIKE_CENTERS[0][0][1], 'a backdrop strike mark is centered on its square');
-    assert(TACTICAL_IMMUNITY_SIZE.width < 13.7 && TACTICAL_IMMUNITY_SIZE.height < 23.4, 'a backdrop tally area is smaller than its plate, so it lands inside it');
+    assert.equal(parseFloat(firstMark.style.left), FRAME_STRIKE_CENTERS[0][0][0], 'an idle strike mark is centered on its frame square');
+    assert.equal(parseFloat(firstMark.style.top), FRAME_STRIKE_CENTERS[0][0][1], 'an idle strike mark is centered on its frame square');
+    assert(FRAME_IMMUNITY_SIZE.width < 7.4 && FRAME_IMMUNITY_SIZE.height < 14.8, 'an idle tally area is smaller than its plate, so it lands inside it');
     await unmount();
   }
   // A fifth team has no square in the picture, so it gets no mark.
@@ -353,6 +356,6 @@ function compileGameInfoTools() {
     assert(container.textContent.includes('Team 1'), 'a points scoreboard still names its teams');
     await unmount();
   }
-  console.log('PASS: the scoreboard renders only the marks on her picture — a red X inside the next empty square per strike (max three per team) and chalk tally marks inside the IMMUNITY plate (never a number), with the frame image as the visual on the frame and her tactical board as the visual on the backdrop, no boxes rebuilt, no SCORE, and points scoreboards unchanged.');
+  console.log('PASS: the scoreboard renders only the marks on her picture — a red X inside the next empty square per strike (max three per team) and chalk tally marks inside the IMMUNITY plate (never a number), always in the frame four corner boards in every state (idle, drawn, after Reset), never the tactical board grid, no boxes rebuilt, no SCORE, and points scoreboards unchanged.');
   console.log('ALL SCOREBOARD-CORNERS TESTS PASSED');
 })();

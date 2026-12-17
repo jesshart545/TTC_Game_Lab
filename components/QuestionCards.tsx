@@ -62,11 +62,36 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
 }
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){
  const now=useCardClock();
- // The scoreboard marks land on the frame's baked-in squares while
- // the question-card frame is up, and on the tactical-status board
- // while it is not (idle / after a clip) — Jessica, 2026-12-17.
+ // The scoreboard marks always land on the frame's baked-in squares
+ // in the four corner boards, in every state (Jessica, 2026-12-17).
  const frameVisible=isQuestionCardFrameVisible(project,states,now);
- return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
+ // The frame is ONE persistent card (Jessica, 2026-12-17): once drawn
+ // it stays, and a new question lands on it. So when the frame is up
+ // but no card is currently showing (idle between questions, after a
+ // Reset), the frame image itself still renders as the overlay
+ // background — the scoreboard's corner boards, black center and
+ // dynamite stay visible, and the next question lands on it. When a
+ // card IS showing, that card's own render carries the frame (its
+ // background), so no separate background is needed.
+ const frameAsset=(()=>{
+  for(const t of project.gameTools){
+   if(!t.enabled||!t.inOverlayBuild)continue;
+   if(t.type!=='question-card'&&t.type!=='random-picker')continue;
+   const key=cardDesign(t).backgroundKey;
+   if(typeof key!=='string'||!key)continue;
+   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
+   if(asset?.url)return asset;
+  }
+  return undefined;
+ })();
+ const anyCardShowing=project.gameTools.some(t=>{
+  if(!t.enabled||!t.inOverlayBuild)return false;
+  if(t.type!=='question-card'&&t.type!=='blank-card'&&t.type!=='random-picker')return false;
+  const s=states[t.id];
+  if(!s)return false;
+  return cardPhase(project,t,s,now)!=='hidden';
+ });
+ return <>{frameVisible&&frameAsset&&!anyCardShowing&&<div aria-hidden="true" style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameAsset.url)})`,backgroundSize:'100% 100%',zIndex:30}}/>}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
  if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
   // An image draw sits on the tool's card frame when one is set (the
   // question-card frame, Jessica 2026-12-17): the frame fills the
@@ -75,10 +100,13 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // picker occupies before a draw (the "W U Rather Draw" slot on the
   // right) — it must not move a drawn image off the frame, so on the
   // frame the image keeps the black-center box and the placement is
-  // ignored. With no frame set, the image renders exactly as before,
-  // at the tool's placement.
+  // ignored. On the frame the image fills the black center completely
+  // (cover) — a Would You Rather card is full-screen on the frame,
+  // not a medium letterboxed card (staging test, 2026-12-17). With
+  // no frame set, the image renders exactly as before, at the tool's
+  // placement, contained.
   const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
-  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:QUESTION_CARD_FRAME_CENTER.x+'%',top:QUESTION_CARD_FRAME_CENTER.y+'%',width:QUESTION_CARD_FRAME_CENTER.width+'%',height:QUESTION_CARD_FRAME_CENTER.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:'contain',zIndex:50}}/>;
+  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:QUESTION_CARD_FRAME_CENTER.x+'%',top:QUESTION_CARD_FRAME_CENTER.y+'%',width:QUESTION_CARD_FRAME_CENTER.width+'%',height:QUESTION_CARD_FRAME_CENTER.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:frame?.url?'cover':'contain',zIndex:50}}/>;
   if(!frame?.url)return img;
   return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}
 

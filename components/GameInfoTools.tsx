@@ -8,7 +8,7 @@ import {toolStyle,overlayToolPlacement,toolShowsTitle,toolTitle} from '../lib/to
 export function GameEntriesEditor({tool,project,onChange}:{tool:GameTool;project?:Project;onChange:(entries:unknown[])=>void}){
  const entries=gameEntries(tool),gift=tool.type==='game-tool-list',strikes=strikeScoreboard(tool);
  return <section className="simple-tool-section"><h4>{gift?'Gifts and game actions':tool.type==='scoreboard'?'Players or teams':'Prizes'}</h4><p>{gift?'Add the gift viewers can send and explain what it does. The host carries out the action.':tool.type==='scoreboard'?(strikes?'Add team names and starting strikes. Each Add strike press increases that team’s tally during the game.':'Add names and starting scores. Change scores from the host dashboard during play.'):'Add prizes here. Mark each one awarded from the host dashboard.'}</p>
- {entries.map((entry,index)=><fieldset key={entry.id}><legend>{gift?'Gift':tool.type==='scoreboard'?'Player or team':'Prize'} {index+1}</legend><label>Name<input value={entry.name} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,name:e.target.value}:x))}/></label>{gift&&<label>What does this gift do?<input placeholder="For example: Skip the current question" value={entry.meaning||''} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,meaning:e.target.value}:x))}/></label>}{tool.type==='scoreboard'?<label>{strikes?'Starting strikes':'Starting score'}<input type="number" min={strikes?0:undefined} value={entry.score||0} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,score:strikes?Math.max(0,Math.trunc(Number(e.target.value)||0)):Math.trunc(Number(e.target.value)||0)}:x))}/></label>:<label>Picture (optional)<select value={entry.imageKey||''} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,imageKey:e.target.value}:x))}><option value="">No picture</option>{project?.assets.filter(a=>a.url&&a.type.toLowerCase().includes('image')).map(a=><option key={a.storageKey||a.name} value={a.storageKey||a.name}>{a.name}</option>)}</select></label>}<button type="button" onClick={()=>onChange(entries.filter(x=>x.id!==entry.id))}>Remove this entry</button></fieldset>)}
+ {entries.map((entry,index)=><fieldset key={entry.id}><legend>{gift?'Gift':tool.type==='scoreboard'?'Player or team':'Prize'} {index+1}</legend><label>Name<input value={entry.name} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,name:e.target.value}:x))}/></label>{gift&&<label>What does this gift do?<input placeholder="For example: Skip the current question" value={entry.meaning||''} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,meaning:e.target.value}:x))}/></label>}{tool.type==='scoreboard'?<><label>{strikes?'Starting strikes':'Starting score'}<input type="number" min={strikes?0:undefined} value={entry.score||0} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,score:strikes?Math.max(0,Math.trunc(Number(e.target.value)||0)):Math.trunc(Number(e.target.value)||0)}:x))}/></label>{strikes&&<label>Starting immunities<input type="number" min={0} value={entry.immunities||0} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,immunities:Math.max(0,Math.trunc(Number(e.target.value)||0))}:x))}/></label>}</>:<label>Picture (optional)<select value={entry.imageKey||''} onChange={e=>onChange(entries.map(x=>x.id===entry.id?{...x,imageKey:e.target.value}:x))}><option value="">No picture</option>{project?.assets.filter(a=>a.url&&a.type.toLowerCase().includes('image')).map(a=><option key={a.storageKey||a.name} value={a.storageKey||a.name}>{a.name}</option>)}</select></label>}<button type="button" onClick={()=>onChange(entries.filter(x=>x.id!==entry.id))}>Remove this entry</button></fieldset>)}
  <button type="button" onClick={()=>onChange([...entries,{id:crypto.randomUUID(),name:gift?'New gift':tool.type==='scoreboard'?'New player':'New prize',score:0}])}>{gift?'Add gift and action':tool.type==='scoreboard'?'Add player or team':'Add prize'}</button></section>;
 }
 
@@ -150,32 +150,40 @@ export function GameInfoOverlay({tool,project,state,frameVisible=true}:{tool:Gam
  const entries=gameEntries(tool);
  // A strikes scoreboard is only the MARKS on the picture (Jessica,
  // 2026-12-17): the boxes themselves come from her image, never from
- // code. When the question-card frame is up, the marks land inside
- // the frame's baked-in squares and IMMUNITY plates. When the frame
- // is not up (idle / after a clip, the animated backdrop), the
- // tactical-status board is the visual base and the marks land
- // inside its squares and plates. The timer never shows here — it
- // lives only on the frame's dynamite box. Only the first four
- // teams have squares in the picture, so only they get marks. The
- // immunity tally stays empty until a count exists — the immunity
- // counter itself is a separate decision, not built here — so nothing
- // is invented. The marks read the scoreboard's live state, so a
- // strike added or removed on the dashboard fills or empties a
- // square at once. The section is the whole overlay, transparent and
- // click-through, above the question card (so the marks stay visible
- // on the rails when a card fills the overlay) and below the timer.
+ // code. The marks ALWAYS land in the frame's baked-in squares and
+ // IMMUNITY plates — the four corner boards — in every state (idle,
+ // card drawn, after Reset). The staging test (2026-12-17) rejected
+ // the tactical-status board's full-screen 2x2 grid of large boards
+ // as not her layout, and her idle state is the animated background
+ // with the scoreboard in four corners — so the tactical board never
+ // renders and the marks never move to its grid. The frame image
+ // itself is rendered by QuestionCards whenever the frame card is
+ // drawn; the marks stay in the four corners whether the frame image
+ // is up or not. The timer never shows here — it lives only on the
+ // frame's dynamite box. Only the first four teams have squares in
+ // the picture, so only they get marks. The immunity tally reads the
+ // live immunity count (added on the dashboard, stored in the card
+ // state) and stays empty until a count exists. The marks read the
+ // scoreboard's live state, so a strike added or removed on the
+ // dashboard fills or empties a square at once. The section is the
+ // whole overlay, transparent and click-through, above the question
+ // card (so the marks stay visible on the rails when a card fills
+ // the overlay) and below the timer.
+ void frameVisible;
  if(tool.type==='scoreboard'&&strikeScoreboard(tool)&&entries.length>0){
   const shown=entries.slice(0,SCOREBOARD_MAX_TEAMS);
-  const strikeCenters=frameVisible?FRAME_STRIKE_CENTERS:TACTICAL_STRIKE_CENTERS;
-  const strikeSize=frameVisible?FRAME_STRIKE_MARK_SIZE:TACTICAL_STRIKE_MARK_SIZE;
-  const immunityCenters=frameVisible?FRAME_IMMUNITY_CENTERS:TACTICAL_IMMUNITY_CENTERS;
-  const immunitySize=frameVisible?FRAME_IMMUNITY_SIZE:TACTICAL_IMMUNITY_SIZE;
+  const strikeCenters=FRAME_STRIKE_CENTERS;
+  const strikeSize=FRAME_STRIKE_MARK_SIZE;
+  const immunityCenters=FRAME_IMMUNITY_CENTERS;
+  const immunitySize=FRAME_IMMUNITY_SIZE;
   return <section aria-label={tool.name} className="score-marks">
-   {!frameVisible&&<img className="score-tactical-board" src={TACTICAL_BOARD_SRC} alt="" aria-hidden="true"/>}
    {shown.map((entry,index)=>{
     const strikes=Math.max(0,Math.trunc(state.scores?.[entry.id]??entry.score??0));
     const filled=Math.min(strikes,SCOREBOARD_MAX_STRIKES);
-    const immunities=(entry as {immunities?:unknown}).immunities;
+    // The immunity count is live state first (added on the dashboard),
+    // falling back to the entry's starting immunities — so a host-added
+    // immunity appears as chalk tally marks in the IMMUNITY plate at once.
+    const immunities=state.immunities?.[entry.id]??entry.immunities;
     const immunityCount=typeof immunities==='number'&&Number.isFinite(immunities)?Math.max(0,Math.trunc(immunities)):null;
     const centers=strikeCenters[index];
     const immunity=immunityCenters[index];
@@ -198,6 +206,6 @@ export function GameInfoHostPanel({tool,state,onCommand}:{tool:GameTool;state?:C
  const [points,setPoints]=useState(1),[prize,setPrize]=useState(''),[winner,setWinner]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reset,setReset]=useState(false);
  const entries=gameEntries(tool),strikes=strikeScoreboard(tool);if(tool.type==='game-tool-list')return null;
  async function run(action:CardAction,text=''){setBusy(true);setError('');try{await onCommand(tool.id,action,text);if(action==='award'){setPrize('');setWinner('');}setReset(false);}catch(e){setError(e instanceof Error?e.message:'The update could not be saved.');}finally{setBusy(false);}}
- return <section className="card-host" aria-label={`${tool.name} controls`}><h3>{tool.name}</h3>{!entries.length?<p>Add entries in Workshop or ask Jewel to add them.</p>:tool.type==='scoreboard'?<>{!strikes&&<label>Points to add or subtract<input type="number" min={1} max={100000} value={points} onChange={e=>setPoints(Math.max(1,Math.min(100000,Math.trunc(Number(e.target.value)||1))))}/></label>}{entries.map(entry=><div key={entry.id} className="game-info-row"><strong>{entry.name}: {state?.scores?.[entry.id]??entry.score??0}{strikes?' strikes':''}</strong><button disabled={busy} onClick={()=>void run('score',JSON.stringify({id:entry.id,delta:strikes?1:points}))}>{strikes?'Add strike':`Add ${points}`}</button><button disabled={busy||(strikes&&(state?.scores?.[entry.id]??entry.score??0)<=0)} onClick={()=>void run('score',JSON.stringify({id:entry.id,delta:strikes?-1:-points}))}>{strikes?'Remove strike':`Subtract ${points}`}</button></div>)}</>:<><label>Choose a prize<select value={prize} onChange={e=>setPrize(e.target.value)}><option value="">Choose an available prize</option>{entries.filter(e=>!state?.awarded?.[e.id]).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label>Winner’s name<input value={winner} onChange={e=>setWinner(e.target.value)}/></label><button disabled={busy||!prize||!winner.trim()} onClick={()=>void run('award',JSON.stringify({id:prize,recipient:winner}))}>Mark awarded</button>{entries.filter(e=>state?.awarded?.[e.id]).map(e=><p key={e.id}>{e.name} → {state?.awarded?.[e.id]}</p>)}</>}
+ return <section className="card-host" aria-label={`${tool.name} controls`}><h3>{tool.name}</h3>{!entries.length?<p>Add entries in Workshop or ask Jewel to add them.</p>:tool.type==='scoreboard'?<>{!strikes&&<label>Points to add or subtract<input type="number" min={1} max={100000} value={points} onChange={e=>setPoints(Math.max(1,Math.min(100000,Math.trunc(Number(e.target.value)||1))))}/></label>}{entries.map(entry=>{const immunityCount=strikes?Math.max(0,Math.trunc(state?.immunities?.[entry.id]??entry.immunities??0)):0;return <div key={entry.id} className="game-info-row"><strong>{entry.name}: {state?.scores?.[entry.id]??entry.score??0}{strikes?' strikes':''}{strikes?`, ${immunityCount} ${immunityCount===1?'immunity':'immunities'}`:''}</strong><button disabled={busy} onClick={()=>void run('score',JSON.stringify({id:entry.id,delta:strikes?1:points}))}>{strikes?'Add strike':`Add ${points}`}</button><button disabled={busy||(strikes&&(state?.scores?.[entry.id]??entry.score??0)<=0)} onClick={()=>void run('score',JSON.stringify({id:entry.id,delta:strikes?-1:-points}))}>{strikes?'Remove strike':`Subtract ${points}`}</button>{strikes&&<><button disabled={busy} onClick={()=>void run('immunity',JSON.stringify({id:entry.id,delta:1}))}>Add immunity</button><button disabled={busy||immunityCount<=0} onClick={()=>void run('immunity',JSON.stringify({id:entry.id,delta:-1}))}>Remove immunity</button><button disabled={busy||immunityCount<=0} onClick={()=>void run('use-immunity',JSON.stringify({id:entry.id}))}>Use Immunity</button></>}</div>;})}</>:<><label>Choose a prize<select value={prize} onChange={e=>setPrize(e.target.value)}><option value="">Choose an available prize</option>{entries.filter(e=>!state?.awarded?.[e.id]).map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label>Winner’s name<input value={winner} onChange={e=>setWinner(e.target.value)}/></label><button disabled={busy||!prize||!winner.trim()} onClick={()=>void run('award',JSON.stringify({id:prize,recipient:winner}))}>Mark awarded</button>{entries.filter(e=>state?.awarded?.[e.id]).map(e=><p key={e.id}>{e.name} → {state?.awarded?.[e.id]}</p>)}</>}
  <button disabled={busy} onClick={()=>setReset(true)}>Start new game</button>{reset&&<div role="alert"><p>Reset {tool.type==='scoreboard'?(strikes?'strikes to their starting values':'scores to their starting values'):'awarded prizes'} for a new game?</p><button disabled={busy} onClick={()=>void run('new-game')}>Yes, start new game</button><button onClick={()=>setReset(false)}>Keep current game</button></div>}{error&&<p role="alert">{error}</p>}</section>;
 }

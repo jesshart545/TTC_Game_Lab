@@ -5,7 +5,7 @@ import {runSequence,type SequenceProgress} from "../lib/sequences";
 import type { Project, ProjectEvent, GameTool, ProjectAsset } from "../lib/project";
 import {controlConnectionError} from "../lib/control-connections";
 import {mediaKind} from "../lib/board-design";
-import {WheelDisplay,DiceDisplay,CoinDisplay,PlinkoDisplay,HigherLowerDisplay,CliffhangerDisplay,wheelColors} from "./ChanceTools";
+import {WheelDisplay,DiceDisplay,CoinDisplay,PlinkoDisplay,HigherLowerDisplay,CliffhangerDisplay,wheelColors,wheelVariant} from "./ChanceTools";
 import CityCrimeSceneOverlay from "./CityCrimeSceneOverlay";
 import {nextCoinPhase,type CoinPhase} from "../lib/coin-cycle";
 import {timerAction,timerTransition,type TimerState} from "../lib/timer-controls";
@@ -129,7 +129,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const config = tool.config;
       const choices = (Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : ["Winner"]).map(String);
       let result = "";
-      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[Math.floor(Math.random() * choices.length)]; }
+      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; }
       if (tool.type === "coin-toss") result = chosen?.result || coinOutcome(crypto.getRandomValues(new Uint32Array(1))[0]);
       if (tool.type === "dice") result = String(1 + Math.floor(Math.random() * Math.min(100,Math.max(2, Math.floor(Number(config.sides) || 6)))));
       if (tool.type === "trivia-list") {
@@ -145,7 +145,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
     if (control.action === "wheel.spin" && p.wheel?.enabled) {
       const legacy: GameTool = { id: "legacy-wheel", type: "wheel", name: p.wheel.title, enabled: true, config: { title: p.wheel.title, segments: p.wheel.segments } };
-      add({ tool: legacy, result: p.wheel.segments[Math.floor(Math.random() * p.wheel.segments.length)] }, 12);
+      add({ tool: legacy, result: p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length] }, 12);
     }
     (control.toolIds || []).forEach(playTool);
     if (control.compositionId && p.compositions?.some(c => c.id === control.compositionId && c.inProject)) {
@@ -201,7 +201,7 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
-function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean }) {
+function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true, spinCount = 0 }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean; spinCount?: number }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
@@ -267,7 +267,7 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   if(tool.type==='blank-board')return null;
   return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
     {!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
-    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}
+    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
     {tool.type === "random-picker" && <><div>{(Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : []).map(String).join(" · ")}</div><strong role="status">{revealResult ? run.result : "Choosing…"}</strong></>}
     {tool.type === "coin-toss" && <CoinDisplay result={run.result} elapsed={now-run.at} preview={run.id===0} ready={run.coinPhase==='show'} faceColor={String(config.faceColor||"#ffd166")} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#382608")}/>}
     {tool.type === "dice" && <DiceDisplay faceColor={String(config.faceColor||"#f5faff")} pipColor={String(config.pipColor||"#102132")} result={Number(run.result)||1} sides={Math.min(100,Math.max(2,Math.floor(Number(config.sides)||6)))} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}
@@ -281,12 +281,16 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   </section>;
 }
 
-export function ControlAppearancePreview({control,project,state}:{control:ProjectEvent;project:Project;state?:CardState}) {
+export function ControlAppearancePreview({control,project,state,states}:{control:ProjectEvent;project:Project;state?:CardState;states?:Record<string,CardState>}) {
  const tool=project.gameTools.find(t=>control.toolIds?.includes(t.id)&&t.type!=="youtube");
  const asset=control.action.startsWith('asset.show.')?project.assets.find(a=>(a.storageKey||a.name)===control.action.slice(11)):undefined;
  if(asset){const r=control.overlayResult||defaultOverlayResult;return <div aria-label="Appearance preview only" style={{position:'absolute',left:r.x+'%',top:r.y+'%',width:r.width+'%',height:r.height+'%',pointerEvents:'none'}}>{mediaKind(asset)==='video'?<video src={asset.url} muted style={{width:'100%',height:'100%',objectFit:'contain'}}/>:mediaKind(asset)==='audio'?<p>{asset.name} · audio</p>:<img src={asset.url} alt={asset.name} style={{width:'100%',height:'100%',objectFit:'contain'}}/>}</div>;}
  if(!tool)return null;
- if(infoTypes.includes(tool.type))return <GameInfoOverlay tool={tool} project={project} state={state||freshCardState()}/>;
+ // The scoreboard marks always land in the frame's four corner
+ // boards (Jessica, 2026-12-17) — the preview uses the same frame
+ // visibility as the live overlay, so a preview of the scoreboard
+ // matches what the audience sees.
+ if(infoTypes.includes(tool.type))return <GameInfoOverlay tool={tool} project={project} state={state||freshCardState()} frameVisible={isQuestionCardFrameVisible(project,states||(state?{[tool.id]:state}:{}))}/>;
  // Card tools preview as the REAL card (FittedCard, positioned by the
  // card design) — never the generic tool run, which positions by
  // overlayResult, a field the card renderer does not read. A preview
@@ -345,7 +349,7 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   // 2026-12-17): it lives on the frame's dynamite box, so with no
   // frame there is no box for it to sit on and no timer on screen.
   const frameVisible=isQuestionCardFrameVisible(project,runtime.cardStates);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} spinCount={run.tool?.type==='wheel'?toolRuns.slice(0,index+1).filter(r=>r.tool?.type==='wheel'&&r.tool?.id===run.tool?.id).length:0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it

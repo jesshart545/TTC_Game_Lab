@@ -119,5 +119,30 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
  assert.equal(ambResult.project,ambiguous);
  assert.equal(ambResult.repaired.length,0);
  assert.equal(ambResult.unrepaired.length,1);
+ // A step whose label names the tool but carries no operation still
+ // repairs by position in the standard pattern (Jessica, 2026-12-17):
+ // a 3-step Trivia cycle with vague labels is show, reveal, clear.
+ const vague={...yippeeProject(),controls:[{id:'seq-trivia',label:'Trivia',action:'sequence',detail:'',buttonMode:'chain',sequenceMode:'per-press',chain:[
+  {id:'s-v1',kind:'control',refId:'gone-1',label:'Trivia',timing:{mode:'immediate'}},
+  {id:'s-v2',kind:'control',refId:'gone-2',label:'Trivia',timing:{mode:'immediate'}},
+  {id:'s-v3',kind:'control',refId:'gone-3',label:'Trivia',timing:{mode:'immediate'}}]},
+  {id:'seq-pick5',label:'Pick Five',action:'sequence',detail:'',buttonMode:'chain',sequenceMode:'per-press',chain:[
+  {id:'s-v4',kind:'control',refId:'gone-4',label:'Pick Five',timing:{mode:'immediate'}},
+  {id:'s-v5',kind:'control',refId:'gone-5',label:'Pick Five',timing:{mode:'immediate'}}]},
+  {id:'seq-wheel',label:'Wheel',action:'sequence',detail:'',buttonMode:'chain',sequenceMode:'per-press',chain:[
+  {id:'s-v6',kind:'control',refId:'gone-6',label:'Wheel',timing:{mode:'immediate'}},
+  {id:'s-v7',kind:'control',refId:'gone-7',label:'Wheel',timing:{mode:'immediate'}},
+  {id:'s-v8',kind:'control',refId:'gone-8',label:'Wheel',timing:{mode:'immediate'}}]}]};
+ const vagueResult=repairSequenceTargets(vague);
+ assert.equal(vagueResult.unrepaired.length,0,'vague steps in the standard pattern all resolve');
+ const vagueRepaired=vagueResult.project;
+ assert.deepEqual(sequenceControls(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-trivia')).map(s=>s.control.action),['cards.show.trivia-1','cards.reveal.trivia-1','cards.clear.trivia-1'],'a vague 3-step Trivia cycle is show, reveal, clear by position');
+ assert.deepEqual(sequenceControls(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-pick5')).map(s=>s.control.action),['cards.toggle.pick5','cards.toggle.pick5'],'a vague 2-step Pick Five cycle shares one toggle by position');
+ const vagueWheel=sequenceControls(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-wheel'));
+ assert.equal(vagueWheel[0].control.action,'tool.wheel-1');
+ assert.equal(vagueWheel[1].control.action,'tool.wheel-1');
+ assert.equal(vagueWheel[2].control.action,'result.hide.'+vagueWheel[0].control.id,'a vague 3-step Wheel cycle is show, spin, hide by position');
+ assert.equal(controlConnectionError(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-trivia')),null);
+ assert.equal(controlConnectionError(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-wheel')),null);
  console.log('PASS: deleted cycle targets are recreated from the step labels and re-pointed, so Trivia, Pick Five and Wheel fire again; healthy and unresolvable steps are left alone.');
 })().catch(e=>{console.error(e);process.exitCode=1});

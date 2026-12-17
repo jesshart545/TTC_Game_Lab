@@ -1,7 +1,7 @@
 import type {GameTool,GameToolType,ProjectEvent,Project} from './project';
 import {cityCrimeSceneDefaults} from './city-crime-scene';
 import type {CardState} from './question-cards';
-export type GameEntry={id:string;name:string;imageKey?:string;meaning?:string;score?:number};
+export type GameEntry={id:string;name:string;imageKey?:string;meaning?:string;score?:number;immunities?:number};
 export function strikeScoreboard(tool:GameTool){return tool.type==='scoreboard'&&tool.config.scoreMode==='strikes';}
 export const infoTypes=['scoreboard','game-tool-list'];
 export function gameEntries(tool:GameTool):GameEntry[]{

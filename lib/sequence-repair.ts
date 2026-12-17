@@ -135,10 +135,48 @@ function actionForOperation(working: Project, tool: GameTool, operation: string)
 
 type ResolvedStep = { action: string; detail: string };
 
+/** The standard press pattern for a tool type, by step position —
+ *  the locked shape of the Trivia / Pick Five / Wheel cycles
+ *  (Jessica, 2026-12-17): a question card is 3 steps (draw, reveal,
+ *  hide), a random picker is 2 steps (draw, hide — one shared toggle),
+ *  a wheel is 3 steps (show, spin, hide). Used only when a step's
+ *  label carries no operation of its own, so a vague step still
+ *  repairs to the action its position means. A hide step hangs off
+ *  the primary button, so it returns null until that button exists —
+ *  the repair runs hide steps in a second pass, after the show/spin
+ *  steps recreated it. */
+function standardPatternAction(working: Project, tool: GameTool, index: number, count: number): string | null {
+  if (tool.type === 'question-card' && count === 3) {
+    return [`cards.show.${tool.id}`, `cards.reveal.${tool.id}`, `cards.clear.${tool.id}`][index] ?? null;
+  }
+  if (tool.type === 'random-picker' && count === 2) return `cards.toggle.${tool.id}`;
+  if (tool.type === 'wheel' && count === 3) {
+    if (index < 2) return `tool.${tool.id}`;
+    return hideForPrimary(working, `tool.${tool.id}`);
+  }
+  return null;
+}
+
+/** Whether a step is the hide step of its sequence's standard
+ *  pattern (the last step of a question-card 3-step, random-picker
+ *  2-step, or wheel 3-step cycle). Used when the step's label
+ *  carries no hide word of its own, so a vague last step still
+ *  repairs in the second pass, after its primary button exists. */
+function isStandardHideStep(working: Project, sequence: ProjectEvent, index: number, count: number): boolean {
+  const tool = findNamedTool(working, sequence.label || '');
+  if (!tool) return false;
+  if (tool.type === 'question-card' && count === 3) return index === 2;
+  if (tool.type === 'random-picker' && count === 2) return index === 1;
+  if (tool.type === 'wheel' && count === 3) return index === 2;
+  return false;
+}
+
 /** The single-action button a dangling step pointed at, derived from
  *  the step's surviving label. Returns null when the label does not
- *  identify exactly one action. */
-export function resolveStepAction(working: Project, sequence: ProjectEvent, step: ChainStep): ResolvedStep | null {
+ *  identify exactly one action. When stepIndex/stepCount are given
+ *  and the label carries no operation, the action is inferred from
+ *  the step's position in the tool's standard press pattern. */
+export function resolveStepAction(working: Project, sequence: ProjectEvent, step: ChainStep, stepIndex?: number, stepCount?: number): ResolvedStep | null {
   const parsed = parseStepLabel(step.label || '');
   const targets = dashboardTargets(working, sequence.id);
   const findTarget = (name: string) => {
@@ -182,15 +220,28 @@ export function resolveStepAction(working: Project, sequence: ProjectEvent, step
       if (action) return { action, detail: '' };
     }
   }
+  // A step whose label names the tool but carries no operation still
+  // means the action its position in the standard pattern means —
+  // the locked Trivia / Pick Five / Wheel shape, not a guess. Only
+  // when the step count matches the pattern exactly.
+  if (stepIndex !== undefined && stepCount !== undefined) {
+    const sequenceTool = findNamedTool(working, sequence.label || '');
+    if (sequenceTool) {
+      const action = standardPatternAction(working, sequenceTool, stepIndex, stepCount);
+      if (action) return { action, detail: '' };
+    }
+  }
   return null;
 }
 
-function isHideStep(step: ChainStep): boolean {
+function isHideStep(working: Project, sequence: ProjectEvent, step: ChainStep, index: number, count: number): boolean {
   if (step.cardAction === 'clear') return true;
   const parsed = parseStepLabel(step.label || '');
   if (parsed.format === 'build') return HIDE_OPS.has(parsed.operation);
   if (parsed.format === 'editor') return /^(stop|hide|remove|clear)\b/i.test(parsed.actionLabel) || /\b(remove|hide|clear)\b/i.test(parsed.actionLabel);
-  return HIDE_OPS.has(operationFromText(step.label || '') || '');
+  if (HIDE_OPS.has(operationFromText(step.label || '') || '')) return true;
+  // A vague step in the standard pattern hides at the last position.
+  return isStandardHideStep(working, sequence, index, count);
 }
 
 /** The label the recreated button carries: the editor's "<tool> ·
@@ -229,12 +280,14 @@ export function repairSequenceTargets(project: Project): SequenceRepairResult {
   // go first and recreate the primary the hide then points at.
   for (const pass of [1, 2]) {
     for (const sequence of sequences) {
-      for (const step of (sequence.chain || [])) {
-        if (isHideStep(step) !== (pass === 2)) continue;
+      const chain = sequence.chain || [];
+      for (let index = 0; index < chain.length; index++) {
+        const step = chain[index];
+        if (isHideStep(working, sequence, step, index, chain.length) !== (pass === 2)) continue;
         if (!stepTargetMissing(working, sequence, step)) continue;
         const live = cloneSequence(sequence);
         const liveStep = (live.chain || []).find(s => s.id === step.id)!;
-        const resolved = resolveStepAction(working, live, liveStep);
+        const resolved = resolveStepAction(working, live, liveStep, index, chain.length);
         if (!resolved) {
           if (pass === 2) unrepaired.push({ controlId: sequence.id, stepId: step.id, label: step.label });
           continue;

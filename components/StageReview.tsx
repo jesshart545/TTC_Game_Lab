@@ -9,7 +9,7 @@ import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
 import { cardControl, cardDesignPlacement, isCardTool, withCardDesignPlacement } from "../lib/question-cards";
 import type { YouTubeState } from "../lib/youtube";
-import { safeYoutubePlacement } from "../lib/youtube";
+import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
 import { countdownDragPlacement, stageFitWidth } from "../lib/build-controls";
@@ -150,9 +150,6 @@ type Props = {
   overlay: ReactNode;
   onTrigger: (control: ProjectEvent) => void;
   onWorkshop: () => void;
-  youtubeOpen: boolean;
-  onOpenYoutube: () => void;
-  onCloseYoutube: () => void;
   onYoutubeCommand: (command: Record<string, unknown>) => Promise<YouTubeState>;
   youtubeState: YouTubeState | null;
   youtubeFeedback: { playbackId: string; status: string; errorCode?: number } | null;
@@ -163,7 +160,7 @@ type Props = {
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, youtubeOpen, onOpenYoutube, onCloseYoutube, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -245,12 +242,16 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const youtube = (project.gameTools || []).find(t => t.type === "youtube" && t.enabled);
   // The remote's second zone: the tool panels (host panels from
   // the page's extras, wheel panels, the YouTube module). The zone
-  // caption renders only when at least one panel will.
+  // caption renders only when at least one panel will. The YouTube
+  // module is always on the dashboard while an enabled YouTube tool
+  // exists (Jessica, 2026-12-17): the video card lives on the
+  // dashboard all the time, to be pushed to the overlay every time
+  // a video is added — it is never gated behind opening it.
   const hasToolPanels = (project.gameTools || []).some(t => t.enabled && (
     (t.inOverlayBuild && (infoTypes.includes(t.type) || t.type === "random-picker"))
     || t.type === "question-card" || t.type === "blank-card"
     || (t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t))
-  )) || Boolean(youtubeOpen && youtube);
+  )) || Boolean(youtube);
 
   // The save paths are the existing ones (the same helpers the old
   // Build Space inspector used): every update spreads the current
@@ -332,7 +333,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   }
   function buttonPointerCancel() { buttonDrag.current = null; setDraggingId(null); setDragOver(null); }
 
-  const placedAssets = (project.assets || []).filter(a => assetPlaced(a) && a.url && a.role !== "background" && mediaKind(a) !== "audio");
+  const placedAssets = (project.assets || []).filter(a => assetPlaced(a) && a.url && a.role !== "background" && mediaKind(a) !== "audio" && !isYoutubePackageArt(a.url));
   const placedBoards = (project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && (t.type === "blank-board" || t.type === "trivia-board"));
   // Standing games get their own drag frames, always present like
   // the boards' and assets' — before this they could only be
@@ -369,10 +370,10 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             <BuildOverlayPreview>
               {overlay}
               {tool && !control && !(infoTypes.includes(tool.type) && cardStates[tool.id] && !cardStates[tool.id].cleared) && !['question-card', 'blank-card', 'card-list', 'youtube', 'random-picker'].includes(tool.type) && !standsOnOverlay(tool) && (
-                <ControlAppearancePreview state={cardStates[tool.id]} control={{ id: 'editing-' + tool.id, label: tool.name, detail: 'Editing preview', action: `tool.${tool.id}`, toolIds: [tool.id], overlayResult: { ...defaultOverlayResult, ...(tool.config.placement as Partial<typeof defaultOverlayResult> || {}) } }} project={project} />
+                <ControlAppearancePreview state={cardStates[tool.id]} states={cardStates} control={{ id: 'editing-' + tool.id, label: tool.name, detail: 'Editing preview', action: `tool.${tool.id}`, toolIds: [tool.id], overlayResult: { ...defaultOverlayResult, ...(tool.config.placement as Partial<typeof defaultOverlayResult> || {}) } }} project={project} />
               )}
               {control && hasVisualResult && !liveControlIds?.includes(control.id) && !(tool && infoTypes.includes(tool.type) && cardStates[tool.id] && !cardStates[tool.id].cleared) && (!cardControl(control.action) || (tool && infoTypes.includes(tool.type))) && (
-                <ControlAppearancePreview state={tool ? cardStates[tool.id] : undefined} control={{ ...control, overlayResult: control.overlayResult || defaultOverlayResult }} project={project} />
+                <ControlAppearancePreview state={tool ? cardStates[tool.id] : undefined} states={cardStates} control={{ ...control, overlayResult: control.overlayResult || defaultOverlayResult }} project={project} />
               )}
             </BuildOverlayPreview>
             <div ref={stageFrameRef} className="sr-draglayer">
@@ -477,6 +478,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       // result's drag frame is there waiting — the way
                       // a result is picked up and moved, now that no
                       // edit buttons or inspectors do the pointing.
+                      // (The flip was missing: the comment said it
+                      // happened, the code only selected the button —
+                      // so a draw sat live in state while the tester
+                      // was still looking at the Dashboard side, and
+                      // only appeared later. Jessica, 2026-12-17.)
+                      setReviewSide("overlay");
                       setSelection({ kind: "control", id: c.id });
                       onTrigger(c);
                     }}>
@@ -487,9 +494,8 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
-            {youtubeOpen && youtube && (
+            {youtube && (
               <div className="youtube-draft-testing">
-                <button type="button" className="outline-btn" onClick={onCloseYoutube}>Close YouTube search</button>
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
                 <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} />
               </div>

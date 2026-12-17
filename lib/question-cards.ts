@@ -1,9 +1,9 @@
 import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import type { GameTool, Project, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
-export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
+export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
 const record=(value:unknown):Record<string,unknown> => value && typeof value==='object' ? value as Record<string,unknown> : {};
 const choiceText=(value:unknown):string=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,160):'';
@@ -50,13 +50,17 @@ export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:numb
  *  its black center, and the timer sits in the dynamite box below. */
 export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
 /** The frame's black center, where a framed image draw sits: measured
- *  from the frame art itself (image_9c05f11a.jpg, 1152x864 — the black
- *  panel runs about x 13–87%, y 22–78%), so the drawn image lands
- *  inside the black panel and never on the steel border or the
- *  dynamite bundle below. A framed image draw uses this box, never
- *  the tool's staged placement — that placement is the standing slot
- *  the picker occupies before a draw. */
-export const QUESTION_CARD_FRAME_CENTER={x:15,y:20,width:70,height:60};
+ *  from the CLEAN definitive frame now used as the question-card
+ *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
+ *  1344x756 — pure-black scan: the panel runs about x 22–78%,
+ *  y 21–79%). The old box (x 15–85%) was measured from the earlier
+ *  frame art (image_9c05f11a.jpg) and overhangs this panel onto the
+ *  steel rails and the inner edges of the TEAM boards. A framed image
+ *  draw uses this box, never the tool's staged placement — that
+ *  placement is the standing slot the picker occupies before a draw.
+ *  The box is very nearly 16:9, so a 16:9 card image fills it with
+ *  almost no crop (objectFit cover in QuestionCards). */
+export const QUESTION_CARD_FRAME_CENTER={x:22,y:21,width:56,height:58};
 /** Tools whose draws render as question cards: the one Question Cards
  *  tool (owner ruling, one per project) and every random picker — a
  *  picker draw renders through FittedCard (text cards) or as the
@@ -66,26 +70,28 @@ export const QUESTION_CARD_FRAME_CENTER={x:15,y:20,width:70,height:60};
 export function questionCardFrameTargets(project:Project):GameTool[]{
  return (project.gameTools||[]).filter(t=>t.enabled&&(t.type==='question-card'||t.type==='random-picker'));
 }
-/** The question-card frame is on the overlay only while a drawn card
- *  is showing on it (Jessica, 2026-12-17): the frame is the card's
- *  background, so it is visible exactly when a question-card or
- *  random-picker tool — the only tools the frame is set on — is
- *  staged, has a card drawn (not hidden), and the current phase's
- *  design carries a background image that resolves to an asset.
- *  The countdown timer lives on the frame's dynamite box, so it
- *  exists only while the frame is visible: no frame, no timer. */
+/** The question-card frame is ONE persistent card (Jessica,
+ *  2026-12-17): once drawn it stays — a new question lands on it,
+ *  it is not redrawn. So the frame is visible while a card is
+ *  showing OR after it has been drawn (frameDrawn), even with no
+ *  question currently on it (idle, after Reset, after hiding a
+ *  card — hiding a card removes the question from the frame, it
+ *  does not undraw the frame; only "Background only" hides the
+ *  overlay). The countdown timer lives on the frame's dynamite box,
+ *  so it exists only while the frame is visible: no frame, no timer. */
 export function isQuestionCardFrameVisible(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
  return questionCardFrameTargets(project).some(tool=>{
   if(!tool.inOverlayBuild)return false;
   const state=states[tool.id];
   if(!state)return false;
   const phase=cardPhase(project,tool,state,now);
-  if(phase==='hidden')return false;
   const design=cardDesign(tool,phase==='answer');
   const key=design.backgroundKey;
   if(typeof key!=='string'||!key)return false;
   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
-  return Boolean(asset?.url);
+  if(!asset?.url)return false;
+  if(state.frameDrawn)return true;
+  return phase!=='hidden';
  });
 }
 /** Set an image as the background of every question card in the
@@ -117,7 +123,20 @@ export function cardPhase(project:Project,tool:GameTool,state:CardState,now=Date
 }
 export function cardTransition(project:Project,tool:GameTool,previous:CardState,action:CardAction,now=Date.now(),random=randomFraction,text=''):CardState{
  const state={...previous,used:[...previous.used],version:previous.version+1};
- if(action==='new-game')return {...freshCardState(),version:state.version,gameId:'game-'+now};
+ if(action==='new-game'){
+  const fresh={...freshCardState(),version:state.version,gameId:'game-'+now};
+  if(infoTypes.includes(tool.type)){
+   // A Reset restarts the scoreboard SHOWN (Jessica, 2026-12-17):
+   // the scoreboard stays on the backdrop all the time, so after a
+   // Reset it is visible with scores back to their starting values —
+   // it never vanishes and a strike added after a Reset shows at once.
+   return {...fresh,cleared:false,blankText:tool.name};
+  }
+  // The frame card persists through a Reset (Jessica, 2026-12-17):
+  // the frame is one card, a new question lands on it — Reset zeroes
+  // the scores, it does not undraw the frame.
+  return {...fresh,frameDrawn:state.frameDrawn};
+ }
  if(infoTypes.includes(tool.type)){
   if(action==='clear')return {...state,cleared:true};
   if(action==='toggle')return {...state,cleared:!state.cleared,blankText:tool.name};
@@ -129,6 +148,22 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
    const value=tool.config.scoreMode==='strikes'?Math.max(0,sum):sum;
    if(!Number.isSafeInteger(value))throw new Error('That score is too large.');
    return {...state,scores:{...state.scores,[entry.id]:value}};
+  }
+  if(action==='immunity'&&tool.type==='scoreboard'){
+   if(!Number.isSafeInteger(data.delta)||Math.abs(data.delta)>100000)throw new Error('Enter a whole number of immunities.');
+   const current=state.immunities?.[entry.id]??Number(entry.immunities||0);
+   const value=Math.max(0,current+data.delta);
+   if(!Number.isSafeInteger(value))throw new Error('That immunity count is too large.');
+   return {...state,immunities:{...state.immunities,[entry.id]:value}};
+  }
+  if(action==='use-immunity'&&tool.type==='scoreboard'){
+   const current=state.immunities?.[entry.id]??Number(entry.immunities||0);
+   // Use Immunity removes one immunity AND one strike, only if an
+   // immunity is banked — if none is banked it does nothing (Jessica,
+   // 2026-12-17). A no-op returns the previous state untouched.
+   if(current<1)return previous;
+   const strikes=state.scores?.[entry.id]??Number(entry.score||0);
+   return {...state,immunities:{...state.immunities,[entry.id]:current-1},scores:{...state.scores,[entry.id]:Math.max(0,strikes-1)}};
   }
   throw new Error('That action is unavailable for this tool.');
  }
@@ -154,7 +189,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   if(!state.cleared)throw new Error('Remove the current item before drawing another.');
   const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
-  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null};
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
  if(action==='manual'){
   // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
@@ -166,7 +201,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   if(!state.cleared)throw new Error('Remove the current item before showing another.');
   const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
   if(!chosen)throw new Error('Choose an entry from this picker first.');
-  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null};
+  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
  if(tool.type==='random-picker')throw new Error('Use Draw random card, Remove card, or Start new game.');
  if(action==='show'){
@@ -175,7 +210,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const available=questionPool(project,tool).filter(q=>!state.used.includes(q.id));
   if(!available.length)throw new Error('No unused questions remain. Start a new game explicitly to reset the question history.');
   const question=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
-  return {...state,used:[...state.used,question.id],question,blankText:undefined,shownAt:now,revealAt:null,cleared:false};
+  return {...state,used:[...state.used,question.id],question,blankText:undefined,shownAt:now,revealAt:null,cleared:false,frameDrawn:true};
  }
  if(!state.question||state.cleared)throw new Error('Show a question first.');
  if(action==='reveal')return {...state,revealAt:now};
@@ -196,7 +231,7 @@ export function cardDisplayText(question:CardQuestion|null|undefined,phase:'hidd
  return question.question;
 }
 export function cardControl(action:string):{toolId:string;action:CardAction}|null{
- const m=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank|manual)\.(.+)$/);return m?{action:m[1] as CardAction,toolId:m[2]}:null;
+ const m=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank|manual|immunity|use-immunity)\.(.+)$/);return m?{action:m[1] as CardAction,toolId:m[2]}:null;
 }
 export function createCardSystem(project:Project,backgroundKey?:string,kind:'question'|'answer'|'blank'='question',options?:{fileOnly?:boolean}):Project{
  // One Question Cards tool per project (owner ruling, 2026-11-12). Every

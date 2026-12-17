@@ -20,6 +20,15 @@ export function wheelRotation(winner:number,count:number,progress:number){return
 // like it. A wheel with no custom colours of its own uses this palette;
 // a creator's own slot colours still win when they set them.
 export const WHEEL_COLORS=["#e63946","#f4842c","#ffd166","#2a9d5c","#2b6cb0","#7b2fbe","#ef476f","#06a77d"];
+// The wheel's look (Jessica, 2026-12-17, from the Yippee Ki Yay wheel
+// video): 'classic' is the bright Wheel of Fortune wheel (2026-12-13
+// lock) and 'hazard' is the Die Hard wheel — black segments, red spoke
+// dividers, a yellow/black hazard-stripe rim, red lights, a dark
+// industrial backboard. The style is the wheel tool's own config
+// (wheelStyle), so one game's wheel never restyles another's.
+export function wheelVariant(config:Record<string,unknown>):'classic'|'hazard'{
+ return config.wheelStyle==='hazard'?'hazard':'classic';
+}
 export function wheelColors(config:Record<string,unknown>):string[]{
  const slot=typeof config.slotColor==="string"&&config.slotColor?config.slotColor:"";
  const alt=typeof config.alternateSlotColor==="string"&&config.alternateSlotColor?config.alternateSlotColor:"";
@@ -33,7 +42,7 @@ export function wheelColors(config:Record<string,unknown>):string[]{
 // the labels — is still drawn by the code above it, unchanged, because
 // the artwork never carries labels. Without artSrc the wheel renders
 // exactly as it always has.
-export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string}) {
+export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc,spinCount=0,variant="classic"}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string;spinCount?:number;variant?:'classic'|'hazard'}) {
  const winner=Math.max(0,entries.indexOf(result));
  const slice=360/Math.max(1,entries.length);
  const progress=preview?0:Math.min(1,Math.max(0,elapsed/duration));
@@ -41,22 +50,25 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  const rotation=wheelRotation(winner,entries.length,progress);
  const point=(angle:number)=>[100+92*Math.cos((angle-90)*Math.PI/180),100+92*Math.sin((angle-90)*Math.PI/180)];
  const bulbs=Array.from({length:24},(_,i)=>{const a=i*15*Math.PI/180;return {x:100+96.3*Math.cos(a),y:100+96.3*Math.sin(a),alt:i%2===0};});
- return <div className="chance-tool"><div className={"chance-wheel"+(spinning?" is-spinning":preview?" is-idle":"")} style={artSrc?{backgroundImage:`url("${artSrc}")`,backgroundSize:"cover",backgroundPosition:"center",borderRadius:22}:undefined}><svg viewBox="0 0 200 200" role="img" aria-label={preview?'Wheel design':progress<1?'Wheel spinning':`Wheel landed on ${result}`}>
+ const hazard=variant==='hazard';
+ return <div className="chance-tool"><div className={"chance-wheel"+(spinning?" is-spinning":preview?" is-idle":"")} style={artSrc?{backgroundImage:`url("${artSrc}")`,backgroundSize:"cover",backgroundPosition:"center",borderRadius:22}:hazard?{background:"radial-gradient(ellipse at 50% 40%, #2a2a33 0%, #141419 70%, #0a0a0d 100%)",borderRadius:22}:undefined}><svg viewBox="0 0 200 200" role="img" aria-label={preview?'Wheel design':progress<1?'Wheel spinning':`Wheel landed on ${result}`}>
  <defs>
   <radialGradient id="wheel-rim" cx="50%" cy="42%" r="68%"><stop offset="0%" stopColor="#ffe9a8"/><stop offset="55%" stopColor="#e8a93d"/><stop offset="100%" stopColor="#9a6414"/></radialGradient>
   <radialGradient id="wheel-shade" cx="50%" cy="50%" r="50%"><stop offset="60%" stopColor="#000000" stopOpacity="0"/><stop offset="88%" stopColor="#000000" stopOpacity=".10"/><stop offset="100%" stopColor="#000000" stopOpacity=".30"/></radialGradient>
   <radialGradient id="wheel-hub" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#7ddba3"/><stop offset="55%" stopColor="#2a9d5c"/><stop offset="100%" stopColor="#1e7a3c"/></radialGradient>
   <linearGradient id="wheel-flapper" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff7a6b"/><stop offset="100%" stopColor="#c21430"/></linearGradient>
+  <pattern id="wheel-hazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#f7c948"/><rect width="6" height="12" fill="#141414"/></pattern>
+  <radialGradient id="wheel-hub-hazard" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#ff6b5e"/><stop offset="55%" stopColor="#a1121f"/><stop offset="100%" stopColor="#5f0a12"/></radialGradient>
  </defs>
- <circle cx="100" cy="100" r="99" fill="url(#wheel-rim)"/>
- <circle cx="100" cy="100" r="98.4" fill="none" stroke="#7a520d" strokeWidth=".8"/>
- <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={colors[i%colors.length]} stroke="white" strokeWidth=".7"/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text></g>;})}</g>
+ <circle cx="100" cy="100" r="99" fill={hazard?"url(#wheel-hazard)":"url(#wheel-rim)"}/>
+ <circle cx="100" cy="100" r="98.4" fill="none" stroke={hazard?"#000000":"#7a520d"} strokeWidth=".8"/>
+ <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={hazard?"#111111":colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={hazard?"#111111":colors[i%colors.length]} stroke={hazard?"#c21430":"white"} strokeWidth={hazard?1.2:.7}/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={hazard?"#ffffff":textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text><text transform={`rotate(${center} 100 100)`} x="100" y="44" textAnchor="middle" fill={hazard?"#f7c948":"#ffffff"} fontSize="11" fontWeight="800">{i+1}</text></g>;})}</g>
  <circle cx="100" cy="100" r="92" fill="url(#wheel-shade)" pointerEvents="none"/>
- {bulbs.map((b,i)=><circle key={i} className={b.alt?"chance-bulb a":"chance-bulb b"} cx={b.x} cy={b.y} r="2.1" fill={b.alt?"#ffd166":"#fff6da"} stroke="#8a5f0e" strokeWidth=".4"/>)}
- <circle cx="100" cy="100" r="15" fill="url(#wheel-hub)" stroke="#7a520d"/>
+ {bulbs.map((b,i)=><circle key={i} className={b.alt?"chance-bulb a":"chance-bulb b"} cx={b.x} cy={b.y} r="2.1" fill={hazard?(b.alt?"#e63946":"#ff6b5e"):(b.alt?"#ffd166":"#fff6da")} stroke={hazard?"#5f0a12":"#8a5f0e"} strokeWidth=".4"/>)}
+ <circle cx="100" cy="100" r="15" fill={hazard?"url(#wheel-hub-hazard)":"url(#wheel-hub)"} stroke={hazard?"#000000":"#7a520d"}/>
  <circle cx="100" cy="100" r="6.5" fill="#14213a" stroke="#fff3c4"/>
  <g className="chance-wheel-flapper"><path d="M92 0 L108 0 L100 17 Z" fill="url(#wheel-flapper)" stroke="#ffffff" strokeWidth="1.2"/></g></svg></div>
- {!entries.length?<p role="alert">Add entries in Workshop.</p>:<strong role="status" className="chance-status">{preview?'Ready to spin':progress<1?'Spinning…':result}</strong>}</div>;
+ {!entries.length?<p role="alert">Add entries in Workshop.</p>:<><strong role="status" className="chance-status">{preview?'Ready to spin':progress<1?'Spinning…':result}</strong>{landed&&<p className="chance-status">LANDED CATEGORY #{winner+1} {result.toUpperCase()}</p>}{landed&&spinCount>0&&<p className="chance-status">Total spins: {spinCount}</p>}</>}</div>;
 }
 const pips:Record<number,number[]>={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 // The die's OWN face artwork (artSrc: the character portrait Jewel

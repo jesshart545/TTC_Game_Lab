@@ -358,9 +358,21 @@ function legacyProject() {
   const effectButton = [...container.querySelectorAll('.sr-buttonwrap > button:first-child')].find(b => b.textContent.includes('TRIGGER EFFECT'));
   await React.act(async () => effectButton.click());
   assert(fired.some(c => c.id === 'c-effect'), 'TRIGGER EFFECT stays present and fires through the runtime like any control — not deleted, not "fixed"');
+  // Firing a dashboard button points the review at its result: the
+  // spot flips to the Overlay side, so the result is seen at once
+  // (a draw used to sit live in state while the tester was still
+  // looking at the Dashboard side — Jessica, 2026-12-17).
+  assert(container.querySelector('[aria-label="Overlay review"]'), 'firing a dashboard button flips the review to the Overlay side, where its result shows');
+  assert(!container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review leaves the spot when the flip happens');
+  const dashboardToggle = [...container.querySelectorAll('.sr-review-toggle button')].find(b => b.textContent === 'Dashboard');
+  await React.act(async () => dashboardToggle.click());
+  assert(container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review returns on its toggle');
   const winnerButton = [...container.querySelectorAll('.sr-buttonwrap > button:first-child')].find(b => b.textContent.includes('SHOW WINNER'));
   await React.act(async () => winnerButton.click());
   assert(fired.some(c => c.id === 'c-winner'), 'a wired legacy control fires');
+  assert(container.querySelector('[aria-label="Overlay review"]'), 'firing flips to the Overlay side again');
+  await React.act(async () => dashboardToggle.click());
+  assert(container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review returns for the drag test');
 
   // Dashboard drag-to-reorder: stub the buttons' geometry, press the
   // first button, carry it past the third, release. The drag must

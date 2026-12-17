@@ -16,6 +16,15 @@ assert(bow.width>0 && bow.height>0 && bow.x+bow.width<=100 && bow.y+bow.height<=
 assert(Math.abs(bow.width*16/(bow.height*9)-1434/856)<0.05,'default bow sticker keeps the bow art shape');
 assert.deepEqual(youtube.safeYoutubeSticker(null),bow,'no sticker placement means the default');
 assert.deepEqual(JSON.parse(JSON.stringify(youtube.safeYoutubeSticker({x:-10,y:200,width:500,height:0}))),{x:0,y:95,width:100,height:5},'sticker placement is clamped inside the clip box');
+// The frame and the bow sticker are a package with the clip — never
+// always-on overlay layers (staging test, 2026-12-17): a placed copy
+// of either in the project must not render as a standing layer.
+assert.equal(youtube.isYoutubePackageArt('/game-art/yippee-ki-yay-youtube-frame.png'),true,'the YouTube frame art is package art');
+assert.equal(youtube.isYoutubePackageArt('/game-art/die-hard-gift-bow-sticker.png'),true,'the bow sticker art is package art');
+assert.equal(youtube.isYoutubePackageArt('https://cdn.example.test/yippee-ki-yay-youtube-frame.png'),true,'a hosted copy of the frame art is package art too');
+assert.equal(youtube.isYoutubePackageArt('/game-art/yippee-ki-yay-frame-with-scoreboards.jpg'),false,'the question-card frame is not YouTube package art');
+assert.equal(youtube.isYoutubePackageArt('/videos/backdrop.mp4'),false,'the looping backdrop is not YouTube package art');
+assert.equal(youtube.isYoutubePackageArt(null),false,'a missing url is not package art');
 
 // The live route stages the package (a pause state, not a new action kind)
 // and stores the sticker; the overlay clears the package when it ends.
@@ -25,9 +34,43 @@ assert(liveRoute.includes('safeYoutubeSticker(body.youtube.sticker)'),'live rout
 assert(liveRoute.includes('action === "stage" ? "pause" : "play"'),'a staged package lands paused');
 const overlayPage=fs.readFileSync('app/published/[slug]/overlay/page.tsx','utf8');
 assert(overlayPage.includes('onStatus={(feedback)=>{ if (feedback.status === "ended") setYoutubeState(null); }}'),'overlay clears the YouTube package when the clip ends, reverting to the looping backdrop');
+assert(overlayPage.includes('isYoutubePackageArt(asset.url)'),'the published overlay never renders YouTube package art as a standing layer asset');
+const stageReview=fs.readFileSync('components/StageReview.tsx','utf8');
+assert(stageReview.includes('isYoutubePackageArt(a.url)'),'the staging overlay never renders YouTube package art as a standing layer asset');
+// The video card lives on the dashboard all the time (Jessica,
+// 2026-12-17): the host finds the video there and pushes it, every
+// time a video is added — it is never gated behind opening it, and
+// it can never be dismissed from the host dashboard.
+assert(stageReview.includes('{youtube && ('),'the rehearsal dashboard always shows the YouTube panel while an enabled YouTube tool exists');
+assert(!stageReview.includes('youtubeOpen'),'the rehearsal dashboard no longer gates the YouTube panel behind opening it');
+const publishedDash=fs.readFileSync('app/published/[slug]/page.tsx','utf8');
+assert(publishedDash.includes('{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <section className="dash-remote-module">'),'the live host dashboard always shows the YouTube panel while an enabled YouTube tool exists');
+assert(!publishedDash.includes('showYoutube'),'the live host dashboard no longer gates the YouTube panel behind opening it');
+assert(!publishedDash.includes('Close dashboard panel'),'the live host dashboard cannot dismiss the video card');
 const playerSource=fs.readFileSync('components/YouTubeOverlayPlayer.tsx','utf8');
 assert(playerSource.includes('YOUTUBE_FRAME_ART') && playerSource.includes('YOUTUBE_BOW_STICKER_ART'),'overlay player renders the frame and the bow sticker');
 assert(!playerSource.includes('Scoreboard') && !playerSource.includes('type==="scoreboard"'),'no scoreboard rides with the YouTube frame');
+// Autoplay with sound is blocked by the browser when the overlay page
+// itself has had no user gesture (the host's clicks land on the
+// dashboard, a different page) — so the player tries with sound first
+// and falls back to muted playback the moment the browser blocks it
+// (staging test, 2026-12-17: "blocked playback", clip stuck paused
+// at 0:00). What it NEVER does is unmute programmatically: Chrome
+// pauses a video unmuted without a user gesture
+// (developer.chrome.com/blog/autoplay-2/), so an on-playing unmute
+// would stop the clip it just started — the first version of this
+// fix did exactly that and had to be corrected.
+assert(playerSource.includes('autoplay: 1'),'the player tries autoplay, so the clip can begin');
+assert(playerSource.includes('mute: latest.current?.startMuted === true ? 1 : 0'),'the player tries with sound when the host asked for it, muted only when asked');
+const blockedHandler=playerSource.slice(playerSource.indexOf('onAutoplayBlocked'));
+assert(blockedHandler.includes('player.current?.mute()') && blockedHandler.includes('player.current?.playVideo()') && blockedHandler.includes('report("playing-muted")'),'a blocked audible start falls back to muted playback at once, honestly reported — never a frozen clip');
+const stateChangeHandler=playerSource.slice(playerSource.indexOf('onStateChange'),playerSource.indexOf('onAutoplayBlocked'));
+assert(!stateChangeHandler.includes('unMute'),'playing never unmutes programmatically — that would pause the clip');
+const unmuteUses=(playerSource.match(/\.unMute\(\)/g)||[]).length;
+assert.equal(unmuteUses,1,'the only programmatic unmute left is the dashboard monitor private control, inside the host\'s own click (a real gesture in the dashboard document)');
+const hostPanel=fs.readFileSync('components/YouTubeHostPanel.tsx','utf8');
+assert(!hostPanel.includes('browser source playback permission'),'the blocked status no longer points at a permission that does not exist');
+assert(hostPanel.includes('Sound cannot be switched on from this dashboard'),'the muted status says plainly that sound cannot be switched on from the dashboard');
 
 // ---- Part B: dashboard preview, sticker adjust, push-all-at-once, play ---
 const cache={};
@@ -66,11 +109,11 @@ await React.act(async()=>root.unmount());
 // ---- Part C: overlay player — frame + sticker only while a clip plays ---
 const players=[];
 class FakePlayer{
-  constructor(element,options){this.options=options;this._state=-1;players.push(this);setTimeout(()=>options.events.onReady(),0);}
-  playVideo(){this._state=1;this.options.events.onStateChange({data:1});}
+  constructor(element,options){this.options=options;this._state=-1;this.muted=false;this.playCalls=0;players.push(this);setTimeout(()=>options.events.onReady(),0);}
+  playVideo(){this.playCalls++;this._state=1;this.options.events.onStateChange({data:1});}
   pauseVideo(){this._state=2;this.options.events.onStateChange({data:2});}
   stopVideo(){this._state=0;this.options.events.onStateChange({data:0});}
-  mute(){} unMute(){} isMuted(){return false;} setVolume(){} getCurrentTime(){return 0;} getPlayerState(){return this._state;} seekTo(){} loadVideoById(){} cueVideoById(){} destroy(){}
+  mute(){this.muted=true;} unMute(){this.muted=false;} isMuted(){return this.muted;} setVolume(){} getCurrentTime(){return 0;} getPlayerState(){return this._state;} seekTo(){} loadVideoById(){} cueVideoById(){} destroy(){}
 }
 dom.window.YT={Player:FakePlayer};
 const Player=compile('components/YouTubeOverlayPlayer.tsx').default;
@@ -89,6 +132,14 @@ assert.equal(overlaySticker.style.top,'58.4%');
 assert.equal(overlaySticker.style.width,'25.6%');
 assert(!/scoreboard|timer/i.test(section.textContent),'no timer or scoreboard with the YouTube frame');
 assert(statuses.includes('playing'),'clip reports playing');
+// A blocked audible start falls back to muted playback at once:
+// the browser refuses sound, the player mutes and plays, and the
+// dashboard hears "playing-muted" — never a clip frozen at 0:00.
+const playCallsBefore=players[0].playCalls;
+await React.act(async()=>{players[0].options.events.onAutoplayBlocked();});
+assert.equal(players[0].muted,true,'the blocked fallback mutes the player');
+assert(players[0].playCalls>playCallsBefore,'the blocked fallback plays the muted clip');
+assert(statuses.includes('playing-muted'),'the blocked fallback reports muted playback, honestly');
 // The clip finishes: the whole package hides, the backdrop shows again.
 await React.act(async()=>{players[0].options.events.onStateChange({data:0});});
 assert.equal(section.style.display,'none','frame and sticker hide the moment the clip finishes');

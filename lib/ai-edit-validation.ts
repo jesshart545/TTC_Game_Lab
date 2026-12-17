@@ -84,7 +84,7 @@ export function validateSavedReferences(project:any,input:unknown) {
   validateOverlayResult(item.overlayResult);
   if(typeof item.action==='string') {
    const action=item.action;
-   const grammar=/^(?:timer\.(?:show|toggle|reset|hide)\..+|coin\.cycle\..+|asset\.show\..+|result\.hide\..+|cards\.(?:toggle|show|draw|reveal|clear|blank|score|award|new-game)\..+|tool\..+|background\.show\..+|composition\.play\..+|alert\.[a-z0-9._-]+|effect\.trigger|wheel\.spin|sequence)$/i;
+   const grammar=/^(?:timer\.(?:show|toggle|reset|hide)\..+|coin\.cycle\..+|asset\.show\..+|result\.hide\..+|cards\.(?:toggle|show|draw|reveal|clear|blank|score|award|new-game|immunity|use-immunity)\..+|tool\..+|background\.show\..+|composition\.play\..+|alert\.[a-z0-9._-]+|effect\.trigger|wheel\.spin|sequence)$/i;
    if(!grammar.test(action))throw new Error('The requested control action cannot execute. Use supported saved actions, not invented functions such as sequence.ID; new sequence controls are created by changes.sequences.');
    if(action.startsWith('background.show.')&&!project.assets?.some((a:any)=>(a.storageKey||a.name)===action.slice(16)))throw new Error('The background action references an unknown saved asset.');
    if(action.startsWith('composition.play.')&&!project.compositions?.some((c:any)=>c.id===action.slice(17)&&c.inProject))throw new Error('The composition action references an unavailable saved composition.');
