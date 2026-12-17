@@ -14,6 +14,21 @@ const markup=renderToStaticMarkup(React.createElement(component.GameInfoOverlay,
 const host=renderToStaticMarkup(React.createElement(component.GameInfoHostPanel,{tool,state,onCommand:()=>{}}));assert.equal((host.match(/Add strike/g)||[]).length,2);assert.equal((host.match(/Remove strike/g)||[]).length,2);assert(!host.includes('Points to add'));assert(host.includes('disabled=""'));
 const ordinary={...tool,config:{...tool.config,scoreMode:'points'}};const points=cardTransition(project,ordinary,freshCardState(),'score',1,()=>0,'{"id":"red","delta":-2}');assert.equal(points.scores.red,-2);
 state=cardTransition(built.project,tool,state,'new-game');assert.equal(state.scores,undefined);
+// Immunity (Jessica, 2026-12-17): Add/Remove immunity per team, and
+// Use Immunity removes one immunity AND one strike, only if an
+// immunity is banked — at zero it does nothing. A Reset restarts the
+// scoreboard SHOWN (never vanished) with immunities back to start.
+let imm=freshCardState();
+const immunity=(id,delta)=>imm=cardTransition(built.project,tool,JSON.parse(JSON.stringify(imm)),'immunity',1,()=>0,JSON.stringify({id,delta}));
+immunity('red',1);immunity('red',1);immunity('blue',1);assert.equal(imm.immunities.red,2);assert.equal(imm.immunities.blue,1);
+immunity('red',-1);assert.equal(imm.immunities.red,1);
+immunity('blue',-5);assert.equal(imm.immunities.blue,0);
+const hostImm=renderToStaticMarkup(React.createElement(component.GameInfoHostPanel,{tool,state:imm,onCommand:()=>{}}));assert.equal((hostImm.match(/Add immunity/g)||[]).length,2,'each team gets an Add immunity control');assert.equal((hostImm.match(/Remove immunity/g)||[]).length,2,'each team gets a Remove immunity control');assert.equal((hostImm.match(/Use Immunity/g)||[]).length,2,'each team gets a Use Immunity control');
+imm=cardTransition(built.project,tool,imm,'score',1,()=>0,JSON.stringify({id:'red',delta:2}));assert.equal(imm.scores.red,2);
+imm=cardTransition(built.project,tool,imm,'use-immunity',1,()=>0,JSON.stringify({id:'red'}));assert.equal(imm.immunities.red,0);assert.equal(imm.scores.red,1);
+const immBefore=JSON.stringify(imm);
+imm=cardTransition(built.project,tool,imm,'use-immunity',1,()=>0,JSON.stringify({id:'red'}));assert.equal(JSON.stringify(imm),immBefore,'Use Immunity with no immunity banked does nothing');
+imm=cardTransition(built.project,tool,imm,'new-game');assert.equal(imm.immunities,undefined);assert.equal(imm.cleared,false);assert.equal(imm.blankText,tool.name,'a Reset restarts the scoreboard shown, never vanished');
 console.log('PASS: AI strike mode validation, tool creation and connection, independent accumulating team tallies, hide/show and serialization retention, nonnegative strike corrections, X tally overlay and host controls, explicit new game reset, unchanged points scoring.');
 const {JSDOM}=require('jsdom');const dom=new JSDOM('<!doctype html><html><body><main id="root"></main></body></html>',{url:'https://example.test'});global.window=dom.window;global.document=dom.window.document;global.HTMLElement=dom.window.HTMLElement;global.IS_REACT_ACT_ENVIRONMENT=true;dom.window.HTMLElement.prototype.scrollIntoView=function(){};
 const {createRoot}=require('react-dom/client');const buildExports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/BuildSpace.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports:buildExports,require:id=>id==='react'?React:id==='react/jsx-runtime'?require(id):id.startsWith('../lib/')?load('lib/'+id.split('/').pop()+'.ts'):id==='./RuntimeActionLayers'?{ControlAppearancePreview:()=>null}:id==='./CompositionPlayer'?{defaultOverlayResult:{x:15,y:20,width:70,height:60}}:{default:()=>null},crypto:require('node:crypto').webcrypto,console});

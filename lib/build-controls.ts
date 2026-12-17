@@ -190,7 +190,7 @@ function factObject(label:string):string{return label.replace(/^(show|hide|stop|
 export function buttonFacts(control:ProjectEvent,project:Project):ButtonFacts{
  const action=control.action||'';
  const tool=control.toolIds?.length===1?project.gameTools.find(t=>t.id===control.toolIds![0]):undefined;
- const card=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank)\.(.+)$/);
+ const card=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank|immunity|use-immunity)\.(.+)$/);
  if(action==='sequence')return {does:'Runs its steps',clicks:control.sequenceMode==='per-press'?'One step per click':'One click runs all its steps',effect:false};
  if(action.startsWith('result.hide.')){const stop=/^stop/i.test(control.label);return {does:(stop?'Stops: ':'Hides: ')+factObject(control.label),clicks:stop?'One click stops it':'One click hides it',effect:false};}
  if(action.startsWith('coin.cycle.'))return {does:'Coin: show, flip, hide',clicks:'One step per click',effect:false};

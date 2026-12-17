@@ -16,6 +16,15 @@ assert(bow.width>0 && bow.height>0 && bow.x+bow.width<=100 && bow.y+bow.height<=
 assert(Math.abs(bow.width*16/(bow.height*9)-1434/856)<0.05,'default bow sticker keeps the bow art shape');
 assert.deepEqual(youtube.safeYoutubeSticker(null),bow,'no sticker placement means the default');
 assert.deepEqual(JSON.parse(JSON.stringify(youtube.safeYoutubeSticker({x:-10,y:200,width:500,height:0}))),{x:0,y:95,width:100,height:5},'sticker placement is clamped inside the clip box');
+// The frame and the bow sticker are a package with the clip — never
+// always-on overlay layers (staging test, 2026-12-17): a placed copy
+// of either in the project must not render as a standing layer.
+assert.equal(youtube.isYoutubePackageArt('/game-art/yippee-ki-yay-youtube-frame.png'),true,'the YouTube frame art is package art');
+assert.equal(youtube.isYoutubePackageArt('/game-art/die-hard-gift-bow-sticker.png'),true,'the bow sticker art is package art');
+assert.equal(youtube.isYoutubePackageArt('https://cdn.example.test/yippee-ki-yay-youtube-frame.png'),true,'a hosted copy of the frame art is package art too');
+assert.equal(youtube.isYoutubePackageArt('/game-art/yippee-ki-yay-frame-with-scoreboards.jpg'),false,'the question-card frame is not YouTube package art');
+assert.equal(youtube.isYoutubePackageArt('/videos/backdrop.mp4'),false,'the looping backdrop is not YouTube package art');
+assert.equal(youtube.isYoutubePackageArt(null),false,'a missing url is not package art');
 
 // The live route stages the package (a pause state, not a new action kind)
 // and stores the sticker; the overlay clears the package when it ends.
@@ -25,9 +34,19 @@ assert(liveRoute.includes('safeYoutubeSticker(body.youtube.sticker)'),'live rout
 assert(liveRoute.includes('action === "stage" ? "pause" : "play"'),'a staged package lands paused');
 const overlayPage=fs.readFileSync('app/published/[slug]/overlay/page.tsx','utf8');
 assert(overlayPage.includes('onStatus={(feedback)=>{ if (feedback.status === "ended") setYoutubeState(null); }}'),'overlay clears the YouTube package when the clip ends, reverting to the looping backdrop');
+assert(overlayPage.includes('isYoutubePackageArt(asset.url)'),'the published overlay never renders YouTube package art as a standing layer asset');
+const stageReview=fs.readFileSync('components/StageReview.tsx','utf8');
+assert(stageReview.includes('isYoutubePackageArt(a.url)'),'the staging overlay never renders YouTube package art as a standing layer asset');
 const playerSource=fs.readFileSync('components/YouTubeOverlayPlayer.tsx','utf8');
 assert(playerSource.includes('YOUTUBE_FRAME_ART') && playerSource.includes('YOUTUBE_BOW_STICKER_ART'),'overlay player renders the frame and the bow sticker');
 assert(!playerSource.includes('Scoreboard') && !playerSource.includes('type==="scoreboard"'),'no scoreboard rides with the YouTube frame');
+// Autoplay with sound is blocked by the browser when the overlay page
+// itself has had no user gesture (the host's clicks land on the
+// dashboard, a different page) — so the player starts muted with
+// autoplay on, and unmutes the moment it is playing (staging test,
+// 2026-12-17: "blocked playback", clip stuck paused at 0:00).
+assert(playerSource.includes('autoplay: 1, mute: 1'),'the player starts muted with autoplay on, so the clip can begin');
+assert(playerSource.includes('unMute()'),'the player unmutes once it is playing');
 
 // ---- Part B: dashboard preview, sticker adjust, push-all-at-once, play ---
 const cache={};

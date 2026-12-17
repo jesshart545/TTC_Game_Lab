@@ -1029,10 +1029,27 @@ export default function ProjectWorkspace() {
   function enqueueSave(next: Project, opts?: { publish?: boolean; hostKey?: string }): Promise<{ ok: boolean; hostKey?: string } | undefined> {
     const revision = ++saveRevision.current;
     queuedSaveRevisions.current.set(next.id, revision);
-    const storedNext: Project = {
+    // Heal dangling cycle steps on every save (site-wide,
+    // lib/sequence-repair): a per-press cycle button whose steps point
+    // at single-action buttons that no longer exist shows nothing when
+    // pressed, and the live server resolves a posted controlId against
+    // the SAVED project — so the repair must land in the saved
+    // document, not just in memory. The published snapshot is healed
+    // the same way so the next publish carries the restored buttons.
+    // A project that needs no repair comes back unchanged.
+    const healSequences = (project: Project): Project => {
+      const repaired = repairSequenceTargets(project);
+      const healedProject = repaired.project;
+      const snapshot = healedProject.publishedSnapshot;
+      if (!snapshot) return healedProject;
+      const repairedSnapshot = repairSequenceTargets(snapshot);
+      if (repairedSnapshot.project === snapshot) return healedProject;
+      return { ...healedProject, publishedSnapshot: repairedSnapshot.project };
+    };
+    const storedNext: Project = healSequences({
       ...next,
       assets: next.assets.map(asset => asset.storageKey?.startsWith("projects/") ? asset : asset.storageKey ? { ...asset, url: undefined } : asset),
-    };
+    });
     let settle: { resolve: (value: { ok: boolean; hostKey?: string } | undefined) => void; reject: (error: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
     const written = new Promise<{ ok: boolean; hostKey?: string } | undefined>((resolve, reject) => { settle = { resolve, reject }; });
     // Fire-and-forget callers (persist) never await this promise; mark

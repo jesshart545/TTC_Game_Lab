@@ -9,7 +9,7 @@ import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
 import { cardControl, cardDesignPlacement, isCardTool, withCardDesignPlacement } from "../lib/question-cards";
 import type { YouTubeState } from "../lib/youtube";
-import { safeYoutubePlacement } from "../lib/youtube";
+import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
 import { countdownDragPlacement, stageFitWidth } from "../lib/build-controls";
@@ -332,7 +332,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   }
   function buttonPointerCancel() { buttonDrag.current = null; setDraggingId(null); setDragOver(null); }
 
-  const placedAssets = (project.assets || []).filter(a => assetPlaced(a) && a.url && a.role !== "background" && mediaKind(a) !== "audio");
+  const placedAssets = (project.assets || []).filter(a => assetPlaced(a) && a.url && a.role !== "background" && mediaKind(a) !== "audio" && !isYoutubePackageArt(a.url));
   const placedBoards = (project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && (t.type === "blank-board" || t.type === "trivia-board"));
   // Standing games get their own drag frames, always present like
   // the boards' and assets' — before this they could only be
@@ -369,10 +369,10 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             <BuildOverlayPreview>
               {overlay}
               {tool && !control && !(infoTypes.includes(tool.type) && cardStates[tool.id] && !cardStates[tool.id].cleared) && !['question-card', 'blank-card', 'card-list', 'youtube', 'random-picker'].includes(tool.type) && !standsOnOverlay(tool) && (
-                <ControlAppearancePreview state={cardStates[tool.id]} control={{ id: 'editing-' + tool.id, label: tool.name, detail: 'Editing preview', action: `tool.${tool.id}`, toolIds: [tool.id], overlayResult: { ...defaultOverlayResult, ...(tool.config.placement as Partial<typeof defaultOverlayResult> || {}) } }} project={project} />
+                <ControlAppearancePreview state={cardStates[tool.id]} states={cardStates} control={{ id: 'editing-' + tool.id, label: tool.name, detail: 'Editing preview', action: `tool.${tool.id}`, toolIds: [tool.id], overlayResult: { ...defaultOverlayResult, ...(tool.config.placement as Partial<typeof defaultOverlayResult> || {}) } }} project={project} />
               )}
               {control && hasVisualResult && !liveControlIds?.includes(control.id) && !(tool && infoTypes.includes(tool.type) && cardStates[tool.id] && !cardStates[tool.id].cleared) && (!cardControl(control.action) || (tool && infoTypes.includes(tool.type))) && (
-                <ControlAppearancePreview state={tool ? cardStates[tool.id] : undefined} control={{ ...control, overlayResult: control.overlayResult || defaultOverlayResult }} project={project} />
+                <ControlAppearancePreview state={tool ? cardStates[tool.id] : undefined} states={cardStates} control={{ ...control, overlayResult: control.overlayResult || defaultOverlayResult }} project={project} />
               )}
             </BuildOverlayPreview>
             <div ref={stageFrameRef} className="sr-draglayer">

@@ -6,6 +6,15 @@ export type YouTubeVideo = { id: string; title: string; channel: string; thumbna
 // the movie clip titles. Neither is ever an always-on overlay layer.
 export const YOUTUBE_FRAME_ART = "/game-art/yippee-ki-yay-youtube-frame.png";
 export const YOUTUBE_BOW_STICKER_ART = "/game-art/die-hard-gift-bow-sticker.png";
+/** The frame and the bow sticker are a package with the clip — they
+ *  render only while a clip plays, via the YouTube overlay player.
+ *  They are never always-on overlay layers: a placed copy of either
+ *  in the project must not render as a standing layer asset, or the
+ *  frame sits on the overlay before any clip is pushed and after it
+ *  is stopped (staging test, 2026-12-17). */
+export function isYoutubePackageArt(url: unknown): boolean {
+  return typeof url === "string" && (url === YOUTUBE_FRAME_ART || url === YOUTUBE_BOW_STICKER_ART || url.endsWith("/yippee-ki-yay-youtube-frame.png") || url.endsWith("/die-hard-gift-bow-sticker.png"));
+}
 // Bow sticker placement, as percentages of the clip box on the overlay.
 // Default sits bottom-left of the clip, where YouTube puts the video title.
 // The bow is 1434x856, so a 32%-wide sticker is ~34% tall on a 16:9 clip.
