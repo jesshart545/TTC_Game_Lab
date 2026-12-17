@@ -49,7 +49,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const sequenceProgress=useRef<SequenceProgress>({});
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
-  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};setRuns([]);setBackgroundKey(null);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now());}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
+  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now());}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
@@ -58,6 +58,14 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const [runs, setRuns] = useState<Run[]>([]);
   const [backgroundKey, setBackgroundKey] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
+  // Background only (Jessica, 2026-12-17): when true, the overlay
+  // shows ONLY the looping background video — every other overlay
+  // element (scoreboard, timer, question card/frame, YouTube frame,
+  // wheel, dice, layers, compositions) is hidden, not removed. The
+  // flag only suppresses rendering; no visibility state is cleared,
+  // so turning it off brings back exactly what was showing. It is a
+  // hide-only view, never a clear-all: nothing is deleted.
+  const [backgroundOnly, setBackgroundOnly] = useState(false);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const remove = useCallback((id: number) => setRuns(items => items.filter(item => item.id !== id)), []);
   const fire = useCallback(function fire(control: ProjectEvent,outcomes?:Record<string,{result:string;segments?:string[];phase?:CoinPhase;timer?:TimerState;bank?:BankState;audio?:DjState|SoundBoardState}>) {
@@ -80,6 +88,12 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const shown=p.controls.find(c=>c.id===target),seconds=shown?.overlayResult?.exitSeconds||0;
       const timer=setTimeout(()=>{timers.current=timers.current.filter(t=>t!==timer);setRuns(items=>items.filter(item=>item.control.id!==target||!item.exitingAt));},Math.max(0,Math.min(5,seconds))*1000);timers.current.push(timer);return;
     }
+    // Background only (Jessica, 2026-12-17): hide everything on the
+    // overlay except the looping background video, or bring back what
+    // was showing. These only flip the render flag — no visibility
+    // state is cleared, so restore shows exactly what was showing.
+    if(control.action==='overlay.background-only'){setBackgroundOnly(true);return;}
+    if(control.action==='overlay.background-only.restore'){setBackgroundOnly(false);return;}
     const connectionError=controlConnectionError(p,control);if(connectionError)throw new Error(connectionError);
     const legacyPicker=p.gameTools.find(t=>t.type==='random-picker'&&control.action===`tool.${t.id}`);if(legacyPicker){cardCommand(legacyPicker.id,'draw');return;}
     const card=cardControl(control.action);if(card){cardCommand(card.toolId,card.action,String(p.gameTools.find(t=>t.id===card.toolId)?.config.text||""));return;}
@@ -157,7 +171,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     }
     if (!control.toolIds?.length && !control.compositionId && !control.chain?.length) { setFlash(true); later(() => setFlash(false), 700); }
   }, [remove,cardCommand]);
-  return { runs, backgroundKey, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId) };
+  return { runs, backgroundKey, backgroundOnly, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId) };
 }
 
 

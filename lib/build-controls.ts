@@ -52,6 +52,53 @@ export function placementForNewControl(project: Project, tool?: GameTool): Overl
  const shift = (n % 6) * 8;
  return { ...initialResult, x: Math.min(75, initialResult.x + shift), y: Math.min(70, initialResult.y + shift) };
 }
+/** Background only (Jessica, 2026-12-17): a dashboard button that
+ *  hides everything on the overlay except the looping background
+ *  video. Press 1 hides every overlay element (scoreboard, timer,
+ *  question card/frame, YouTube frame, wheel, dice, and the rest);
+ *  press 2 brings back exactly what was showing. It is a hide-only
+ *  view — nothing is removed, cleared or deleted, and the background
+ *  video keeps looping. Built as a per-press sequence over two hidden
+ *  single-action controls (the same multi-press model as the Trivia /
+ *  Pick Five / Wheel cycle buttons): step 1 hides, step 2 restores,
+ *  then it repeats from the beginning. The hide/restore themselves
+ *  only flip a render flag (components/RuntimeActionLayers), so no
+ *  visibility state is cleared and restore is exact. Idempotent:
+ *  calling it again returns the existing button instead of adding
+ *  another one. */
+export function addBackgroundOnlyControl(project: Project): { project: Project; controlId: string } {
+  const hideAction = 'overlay.background-only';
+  const restoreAction = 'overlay.background-only.restore';
+  const controls = [...project.controls];
+  let hide = controls.find(c => c.action === hideAction);
+  if (!hide) {
+    hide = { id: crypto.randomUUID(), label: 'Hide everything but the background', action: hideAction, detail: 'Hide every overlay element and leave only the looping background video.', sequenceOnly: true };
+    controls.push(hide);
+  }
+  let restore = controls.find(c => c.action === restoreAction);
+  if (!restore) {
+    restore = { id: crypto.randomUUID(), label: 'Bring everything back', action: restoreAction, detail: 'Bring back what was showing on the overlay.', sequenceOnly: true };
+    controls.push(restore);
+  }
+  const hideControl = hide, restoreControl = restore;
+  let button = controls.find(c => c.action === 'sequence' && c.sequenceMode === 'per-press' && (c.chain || []).length === 2 && c.chain![0].refId === hideControl.id && c.chain![1].refId === restoreControl.id);
+  if (!button) {
+    button = {
+      id: crypto.randomUUID(),
+      label: 'Background only',
+      action: 'sequence',
+      detail: 'Press once to show only the looping background video. Press again to bring back what was showing.',
+      sequenceMode: 'per-press',
+      buttonMode: 'chain',
+      chain: [
+        { id: crypto.randomUUID(), kind: 'control', refId: hideControl.id, label: hideControl.label, timing: { mode: 'immediate' } },
+        { id: crypto.randomUUID(), kind: 'control', refId: restoreControl.id, label: restoreControl.label, timing: { mode: 'immediate' } },
+      ],
+    };
+    controls.push(button);
+  }
+  return { project: { ...project, controls }, controlId: button.id };
+}
 export function clarifyYoutubeSearch(project:Project):Project {
  const youtubeIds=new Set(project.gameTools.filter(t=>t.type==='youtube').map(t=>t.id));
  return {...project,gameTools:project.gameTools.map(t=>t.type==='youtube'&&['YouTube','YouTube Clip','YouTube clip'].includes(t.name)?{...t,name:'YouTube search'}:t),controls:project.controls.map(c=>youtubeIds.has(c.action.replace(/^tool\./,''))?{...c,label:['Open YouTube','Open YouTube Clip','Open YouTube clip','Open YouTube search'].includes(c.label)?'Open YouTube search':c.label,detail:'Open YouTube search in the host dashboard. Choose a video, then send it to the overlay when ready.'}:c)};
@@ -162,6 +209,8 @@ export function buttonFacts(control:ProjectEvent,project:Project):ButtonFacts{
  if(action.startsWith('asset.show.')){const asset=project.assets.find(a=>(a.storageKey||a.name)===action.slice(11));const plays=!!asset&&['audio','video'].includes(mediaKind(asset));return {does:(plays?'Plays: ':'Shows: ')+(asset?.name||factObject(control.label)),clicks:plays?'One click plays it':'One click shows it',effect:!!asset&&mediaKind(asset)!=='audio'};}
  if(control.compositionId||action.startsWith('composition.play.')){const composition=project.compositions?.find(c=>c.id===control.compositionId||action===`composition.play.${c.id}`);return {does:'Plays: '+(composition?.name||factObject(control.label)),clicks:'One click plays it',effect:true};}
  if(action.startsWith('background.show.'))return {does:'Changes the background',clicks:'One click changes it',effect:false};
+ if(action==='overlay.background-only')return {does:'Shows only the looping background video',clicks:'Press once to hide everything else',effect:false};
+ if(action==='overlay.background-only.restore')return {does:'Brings back what was showing',clicks:'Press once to restore',effect:false};
  if(action.startsWith('tool.')&&tool){
   if(tool.type==='youtube')return {does:'Opens YouTube search',clicks:'Search stays on the dashboard',effect:false};
   if(tool.type==='dice')return {does:'Rolls the dice',clicks:'Every click rolls again',effect:true};
