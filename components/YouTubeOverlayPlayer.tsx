@@ -54,28 +54,39 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
         // Autoplay with sound is blocked by the browser when the
         // overlay page itself has had no user gesture (the host's
         // clicks land on the dashboard, a different page) — so the
-        // player ALWAYS starts muted with autoplay on: a muted clip
-        // is allowed to start, and it is unmuted the moment it is
-        // playing (below). A clip that starts muted and never
-        // unmutes would be the staging failure "blocked playback"
-        // (2026-12-17); starting muted is what lets it play at all.
-        playerVars: { autoplay: 1, mute: 1, start: latest.current?.position ?? 0, ...(latest.current?.end != null ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
+        // player tries with sound first when the host asked for it,
+        // and if the browser blocks it, onAutoplayBlocked (below)
+        // falls back to muted playback: the clip visibly plays either
+        // way, never frozen at 0:00 (staging failure, 2026-12-17).
+        // What the player NEVER does is unmute programmatically:
+        // Chrome pauses a video that is unmuted without a user
+        // gesture (developer.chrome.com/blog/autoplay-2/), so an
+        // on-playing unmute would stop the clip it just started.
+        // Sound on the broadcast overlay is therefore only possible
+        // when the browser allows autoplay with sound for this site
+        // (Media Engagement Index on the browser-source machine);
+        // otherwise the clip plays muted, honestly reported.
+        playerVars: { autoplay: 1, mute: latest.current?.startMuted === true ? 1 : 0, start: latest.current?.position ?? 0, ...(latest.current?.end != null ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
         events: {
           onReady: () => { clearInterval(readinessTimer);if (!cancelled && !failed.current) { setReady(true); if (monitor && player.current) {const p=player.current;privateCallback.current?.({play:(volume)=>{p.setVolume(volume);p.unMute();p.playVideo();},pause:()=>p.pauseVideo()});} } },
           onStateChange: (event: { data: number }) => {
             if (cancelled) return;
             if (failed.current) return;
-            if (event.data === 1) { autoplayBlocked.current=false; // The clip started muted so autoplay was allowed; once it is
-              // playing, unmute it (the host's clip plays with sound) —
-              // unmuting a playing video needs no gesture, starting one
-              // with sound does. Only when the host asked for sound.
-              if (latest.current?.startMuted !== true && player.current?.isMuted()) { player.current.unMute(); }
+            if (event.data === 1) { autoplayBlocked.current=false; // Never unmute here: unmuting a playing video without a
+              // user gesture pauses it (Chrome autoplay policy), and
+              // no gesture can ever reach the overlay document. Report
+              // what is actually happening — playing, or playing-muted.
               soundMuted.current=player.current?.isMuted() ?? true;  report(soundMuted.current ? "playing-muted" : "playing"); }
             if (event.data === 3) report("buffering");
             if (event.data === 2) report("paused");
             if (event.data === 0) { if (!monitor) setHidden(true); report("ended"); }
           },
-          onAutoplayBlocked: () => { if (!cancelled && !failed.current) { autoplayBlocked.current=true; report("blocked"); } },
+          onAutoplayBlocked: () => { if (!cancelled && !failed.current) { autoplayBlocked.current=true; // The browser refused autoplay with sound — fall back
+            // to muted playback at once, instead of leaving the clip
+            // frozen at 0:00 (staging failure, 2026-12-17). Muted
+            // autoplay is always allowed, so the clip visibly plays;
+            // the dashboard is told honestly that it is muted.
+            soundMuted.current=true; player.current?.mute(); player.current?.playVideo(); report("playing-muted"); } },
           onError: (event: {data:number}) => { clearInterval(readinessTimer);if (!cancelled) { failed.current=true; setHidden(!monitor); setError([100,101,150].includes(event.data) ? "YouTube does not allow this video to play here. Choose another video in the host dashboard." : "The YouTube player could not play this video. Check the browser playback settings or choose another video."); report("error",event.data); } },
         },
       });
@@ -90,11 +101,11 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     p.setVolume(state.volume);
     if (loadedId.current !== state.playbackId) {
       loadedId.current = state.playbackId;
-      // Start muted: unmuting before play is what the browser blocks
-      // (no gesture on the overlay page). The player autoplays muted
-      // and unmutes itself the moment it is playing (onStateChange).
-      p.mute();
-      soundMuted.current=p.isMuted(); 
+      // Start muted only when the host asked for muted: otherwise the
+      // clip tries with sound, and a block is handled by
+      // onAutoplayBlocked (mute + play). Never force mute here — and
+      // never unmute anywhere on this path (see playerVars above).
+      if (state.startMuted === true) { p.mute(); soundMuted.current = true; }
       if (state.action === "pause") p.pauseVideo(); else p.playVideo();
     } else if (state.action === "pause") p.pauseVideo();
     else if (state.action === "resume" || state.action === "play") { p.seekTo(youtubePosition(state), true); p.playVideo(); }
@@ -111,7 +122,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     }, 200);
     return () => clearInterval(timer);
   }, [ready, state?.playbackId, state?.action, state?.at, active]);
-  useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true)player.current.mute();/* Never unmute here: unmuting before the clip is playing is what the browser blocks (no gesture on the overlay page). The player unmutes itself the moment it is playing (onStateChange). */}},[ready,state?.volume,state?.startMuted]);
+  useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true)player.current.mute();/* Never unmute here: unmuting without a user gesture pauses the video (Chrome autoplay policy), and no gesture can ever reach the overlay page. Muted playback is the fallback, not a state to escape from. */}},[ready,state?.volume,state?.startMuted]);
   if (!active || !state) return null;
   // The YouTube frame and the bow sticker are a package with the clip, not
   // layers of their own: they render only while a clip is active, and the

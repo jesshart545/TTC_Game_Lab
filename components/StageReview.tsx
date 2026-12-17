@@ -150,9 +150,6 @@ type Props = {
   overlay: ReactNode;
   onTrigger: (control: ProjectEvent) => void;
   onWorkshop: () => void;
-  youtubeOpen: boolean;
-  onOpenYoutube: () => void;
-  onCloseYoutube: () => void;
   onYoutubeCommand: (command: Record<string, unknown>) => Promise<YouTubeState>;
   youtubeState: YouTubeState | null;
   youtubeFeedback: { playbackId: string; status: string; errorCode?: number } | null;
@@ -163,7 +160,7 @@ type Props = {
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, youtubeOpen, onOpenYoutube, onCloseYoutube, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -245,12 +242,16 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const youtube = (project.gameTools || []).find(t => t.type === "youtube" && t.enabled);
   // The remote's second zone: the tool panels (host panels from
   // the page's extras, wheel panels, the YouTube module). The zone
-  // caption renders only when at least one panel will.
+  // caption renders only when at least one panel will. The YouTube
+  // module is always on the dashboard while an enabled YouTube tool
+  // exists (Jessica, 2026-12-17): the video card lives on the
+  // dashboard all the time, to be pushed to the overlay every time
+  // a video is added — it is never gated behind opening it.
   const hasToolPanels = (project.gameTools || []).some(t => t.enabled && (
     (t.inOverlayBuild && (infoTypes.includes(t.type) || t.type === "random-picker"))
     || t.type === "question-card" || t.type === "blank-card"
     || (t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t))
-  )) || Boolean(youtubeOpen && youtube);
+  )) || Boolean(youtube);
 
   // The save paths are the existing ones (the same helpers the old
   // Build Space inspector used): every update spreads the current
@@ -477,6 +478,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       // result's drag frame is there waiting — the way
                       // a result is picked up and moved, now that no
                       // edit buttons or inspectors do the pointing.
+                      // (The flip was missing: the comment said it
+                      // happened, the code only selected the button —
+                      // so a draw sat live in state while the tester
+                      // was still looking at the Dashboard side, and
+                      // only appeared later. Jessica, 2026-12-17.)
+                      setReviewSide("overlay");
                       setSelection({ kind: "control", id: c.id });
                       onTrigger(c);
                     }}>
@@ -487,9 +494,8 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
-            {youtubeOpen && youtube && (
+            {youtube && (
               <div className="youtube-draft-testing">
-                <button type="button" className="outline-btn" onClick={onCloseYoutube}>Close YouTube search</button>
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
                 <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} />
               </div>

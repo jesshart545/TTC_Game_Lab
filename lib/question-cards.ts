@@ -50,13 +50,17 @@ export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:numb
  *  its black center, and the timer sits in the dynamite box below. */
 export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
 /** The frame's black center, where a framed image draw sits: measured
- *  from the frame art itself (image_9c05f11a.jpg, 1152x864 — the black
- *  panel runs about x 13–87%, y 22–78%), so the drawn image lands
- *  inside the black panel and never on the steel border or the
- *  dynamite bundle below. A framed image draw uses this box, never
- *  the tool's staged placement — that placement is the standing slot
- *  the picker occupies before a draw. */
-export const QUESTION_CARD_FRAME_CENTER={x:15,y:20,width:70,height:60};
+ *  from the CLEAN definitive frame now used as the question-card
+ *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
+ *  1344x756 — pure-black scan: the panel runs about x 22–78%,
+ *  y 21–79%). The old box (x 15–85%) was measured from the earlier
+ *  frame art (image_9c05f11a.jpg) and overhangs this panel onto the
+ *  steel rails and the inner edges of the TEAM boards. A framed image
+ *  draw uses this box, never the tool's staged placement — that
+ *  placement is the standing slot the picker occupies before a draw.
+ *  The box is very nearly 16:9, so a 16:9 card image fills it with
+ *  almost no crop (objectFit cover in QuestionCards). */
+export const QUESTION_CARD_FRAME_CENTER={x:22,y:21,width:56,height:58};
 /** Tools whose draws render as question cards: the one Question Cards
  *  tool (owner ruling, one per project) and every random picker — a
  *  picker draw renders through FittedCard (text cards) or as the

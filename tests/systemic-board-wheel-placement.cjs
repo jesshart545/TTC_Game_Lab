@@ -643,12 +643,12 @@ console.log('PASS: shown tools render bare — transparent, borderless, content-
 {
   const published = fs.readFileSync(path.resolve('app/published/[slug]/page.tsx'), 'utf8');
   const controlsAt = published.indexOf('className="published-controls"');
-  const youtubeAt = published.indexOf('{showYoutube && <section className="dash-remote-module">');
+  const youtubeAt = published.indexOf('{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <section className="dash-remote-module">');
   const resetAt = published.indexOf('className="published-reset"');
   assert.ok(controlsAt > -1 && youtubeAt > controlsAt, 'the YouTube module renders directly after the controls grid on the published dashboard');
   assert.ok(resetAt > youtubeAt, 'the YouTube module sits before the reset chrome, with the controls');
   const stage = fs.readFileSync(path.resolve('components/StageReview.tsx'), 'utf8');
-  const stageYoutubeAt = stage.indexOf('{youtubeOpen && youtube && (');
+  const stageYoutubeAt = stage.indexOf('{youtube && (');
   const stageExtrasAt = stage.indexOf('{dashboardExtras?.()}');
   assert.ok(stageYoutubeAt > -1 && stageYoutubeAt < stageExtrasAt, 'in the rehearsal dashboard the YouTube panel renders before the tool panels, with the controls');
 }
