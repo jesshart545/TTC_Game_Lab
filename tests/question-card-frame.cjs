@@ -15,7 +15,7 @@ const { createRoot } = require('react-dom/client');
 // them stops.
 
 const qc = load('lib/question-cards.ts');
-const { withQuestionCardFrame, questionCardFrameTargets, QUESTION_CARD_FRAME_BOX } = qc;
+const { withQuestionCardFrame, questionCardFrameTargets, QUESTION_CARD_FRAME_BOX, QUESTION_CARD_FRAME_CENTER } = qc;
 
 function projectWith(tools) {
   return { id: 'frame-test', assets: [], assetPools: [], compositions: [], controls: [], gameTools: tools, overlay: {} };
@@ -39,6 +39,7 @@ const pickerTool = (id, overrides = {}) => ({
 // compare through JSON (the existing tests do the same for
 // vm-created values) rather than by prototype.
 assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 15, y: 20, width: 70, height: 60 }, 'the black-center box is the frame art\'s black panel, inside its border and above its dynamite bundle');
 
 const base = projectWith([
   cardTool('cards'),
@@ -130,12 +131,12 @@ function compileQuestionCards() {
     await React.act(async () => root.render(element));
     return { container, root, unmount: async () => { await React.act(async () => root.unmount()); container.remove(); } };
   }
-  function pickerProject(questionCard) {
+  function pickerProject(questionCard, placement) {
     return {
       id: 'frame-render', name: 'Frame render', kind: 'talk', status: 'Draft', updatedAt: 'now',
       assets: [frameAsset, wyrAsset], assetPools: [], compositions: [], controls: [],
       gameTools: [
-        { id: 'picker1', type: 'random-picker', name: 'Pick Five Draw', enabled: true, inToolbox: true, inOverlayBuild: true, config: { source: 'cards', listId: 'list1', questionCard } },
+        { id: 'picker1', type: 'random-picker', name: 'Pick Five Draw', enabled: true, inToolbox: true, inOverlayBuild: true, config: { source: 'cards', listId: 'list1', questionCard, ...(placement ? { placement } : {}) } },
         { id: 'list1', type: 'card-list', name: 'Pick Five Challenges', enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: [{ id: 'c1', text: 'Give five examples', design: {} }] } },
       ],
       wheel: { segments: [], spinning: false, visible: false, enabled: false, title: '' },
@@ -184,6 +185,54 @@ function compileQuestionCards() {
     const img = container.querySelector('img[src*="wyr.png"]');
     assert(img, 'an image draw without a frame still renders the picked image');
     assert(!container.querySelector('div[style*="frame.png"]'), 'with no frame set, no frame layer is added');
+    await unmount();
+  }
+  // A framed image draw sits in the frame's black center even when
+  // the tool itself is staged in a slot on the side (the Would You
+  // Rather draw slot on the right, Jessica 2026-12-17): the staged
+  // placement is where the picker stands before a draw, not where a
+  // drawn image goes — the draw goes full-screen on the frame, the
+  // image in its black center.
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 }, { x: 72, y: 20, width: 25, height: 60 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
+    const img = container.querySelector('img[src*="wyr.png"]');
+    assert(img, 'a framed image draw renders the picked image');
+    assert.equal(img.style.left, '15%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.top, '20%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.width, '70%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.height, '60%', 'the framed image sits in the black center, not the staged slot');
+    const frame = img.closest('div[style*="frame.png"]');
+    assert(frame, 'the frame fills the overlay behind the picked image');
+    assert.match(frame.getAttribute('style') || '', /inset:\s*0/, 'the frame layer covers the whole overlay');
+    await unmount();
+  }
+  // Without a frame, an image draw keeps the tool's staged placement —
+  // the old behavior, unchanged.
+  {
+    const project = pickerProject({}, { x: 72, y: 20, width: 25, height: 60 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
+    const img = container.querySelector('img[src*="wyr.png"]');
+    assert(img, 'an unframed image draw still renders the picked image');
+    assert.equal(img.style.left, '72%', 'without a frame the image keeps the tool placement');
+    assert.equal(img.style.top, '20%', 'without a frame the image keeps the tool placement');
+    assert.equal(img.style.width, '25%', 'without a frame the image keeps the tool placement');
+    assert.equal(img.style.height, '60%', 'without a frame the image keeps the tool placement');
+    await unmount();
+  }
+  // The frame only ever shows when a card is drawn, never on its own:
+  // no draw state, and a cleared draw, both leave the overlay frameless.
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: {} }));
+    assert(!container.querySelector('div[style*="frame.png"]'), 'with no draw, the frame stays off the overlay');
+    await unmount();
+  }
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img', cleared: true }) } }));
+    assert(!container.querySelector('div[style*="frame.png"]'), 'with the draw cleared, the frame stays off the overlay');
+    assert(!container.querySelector('img[src*="wyr.png"]'), 'with the draw cleared, the image stays off the overlay');
     await unmount();
   }
   // The countdown timer renders exactly at its saved placement — the
@@ -329,5 +378,5 @@ function compileQuestionCards() {
     await React.act(async () => runtimeApi.reset());
     await unmount();
   }
-  console.log('PASS: picker draws sit on the tool frame (or keep their own background), image draws sit on the frame behind the image, the timer renders at its saved placement, and a positioned timer control wins over the tool placement at runtime.');
+  console.log('PASS: picker draws sit on the tool frame (or keep their own background), framed image draws sit in the frame\'s black center whatever slot the tool is staged in, unframed image draws keep the tool placement, the frame shows only on a draw, the timer renders at its saved placement, and a positioned timer control wins over the tool placement at runtime.');
 })().catch(error => { console.error(error); process.exit(1); });
