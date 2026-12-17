@@ -307,7 +307,17 @@ export default function ProjectWorkspace() {
   const libraryDrawerElement = libraryDrawerOpen && project ? (
     <ProjectLibraryDrawer project={project} area={workflowStep as 0 | 1 | 2}
       onClose={() => setLibraryDrawerOpen(false)}
-      onViewAsset={key => { setSelectedAssetKey(key); setLibraryDrawerOpen(false); openSavedWorkshop(1); }}
+      // Opening an asset (Jessica, 2026-12-17): the drawer shows the
+      // asset details box itself, in any area — it no longer hands the
+      // asset to the workshop library, whose details panel does not
+      // render on the step View used to navigate to (so View closed the
+      // drawer and opened nothing).
+      onEditAsset={index => { setLibraryDrawerOpen(false); setEditingAssetIndex(index); }}
+      onMakeVariation={makeVariation}
+      onRenameAsset={renameProjectAsset}
+      onDeleteAsset={handleDeleteAsset}
+      onPoolsChange={saveAssetPools}
+      onPersist={persist}
       onPlaceAsset={(asset, role) => {
         const index = (projectRef.current || project).assets.findIndex(item => (item.storageKey || item.name) === (asset.storageKey || asset.name));
         setLibraryDrawerOpen(false);

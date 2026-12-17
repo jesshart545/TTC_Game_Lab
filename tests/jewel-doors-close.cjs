@@ -48,10 +48,15 @@ for (const gone of ['Generate media', 'Create background artwork', 'Generate tri
 }
 // Non-generation creation/selection in the same folder survives untouched.
 for (const kept of ['Upload assets', 'Upload from your device', 'Create an interactive game board',
-  'openWorkshopTool("tools")', 'openWorkshopTool("boards")', 'Create list and cards', 'Asset Composer',
-  'Make a variation']) {
+  'openWorkshopTool("tools")', 'openWorkshopTool("boards")', 'Create list and cards', 'Asset Composer']) {
   assert.ok(assetsPanel.includes(kept), `WorkshopAssetsPanel keeps ${kept}`);
 }
+// "Make a variation" moved into the shared asset details box
+// (AssetDetailsContent, Jessica 2026-12-17 — the Library drawer opens
+// the same box), which the workshop panel renders for a selected asset.
+const detailsContent = fs.readFileSync('components/AssetDetailsContent.tsx', 'utf8');
+assert.ok(assetsPanel.includes('AssetDetailsContent'), 'WorkshopAssetsPanel renders the shared asset details box');
+assert.ok(detailsContent.includes('Make a variation'), 'the shared asset details box keeps Make a variation');
 
 // Templates are a creation-start choice, never library contents (Jessica, 2026-12-12, hard rule).
 for (const gone of ['Game Templates', '<TemplateBrowser', 'workshop-game-templates']) {

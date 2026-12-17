@@ -109,19 +109,22 @@ console.log('PASS: no blank potential cards — empty pools, scenes, and tools a
 console.log('PASS: the Library button counts everything actually filed — media, real tools, pools holding files, scenes with clips.');
 
 // --- Rule 4: the file view shows library actions only ----------------------
-// The file view under Imagine and Create is the asset details dialog in
-// the workshop panel. Slice it exactly: staging controls live elsewhere
-// in the same file (boards, scenes), so a whole-file check would lie.
-const dialogStart = panel.indexOf('{selectedAsset && <AssetDetailsDialog');
-assert.ok(dialogStart >= 0, 'the asset details dialog exists in the workshop panel');
-const dialogEnd = panel.indexOf('</section></AssetDetailsDialog>', dialogStart);
-assert.ok(dialogEnd > dialogStart, 'the asset details dialog closes');
-const dialog = panel.slice(dialogStart, dialogEnd);
+// The file view under Imagine and Create is the asset details dialog.
+// Its content is one shared box (AssetDetailsContent, Jessica
+// 2026-12-17 — the Library drawer opens the same box), rendered by the
+// workshop panel and by the drawer. Slice the shared box exactly:
+// staging controls live elsewhere in the same files (boards, scenes),
+// so a whole-file check would lie.
+const details = fs.readFileSync('components/AssetDetailsContent.tsx', 'utf8');
+assert.ok(panel.includes('{selectedAsset && <AssetDetailsDialog'), 'the asset details dialog exists in the workshop panel');
+assert.ok(panel.includes('<AssetDetailsContent'), 'the workshop panel renders the shared asset details box');
+assert.ok(drawer.includes('{viewAsset && <AssetDetailsDialog'), 'the asset details dialog exists in the Library drawer');
+assert.ok(drawer.includes('<AssetDetailsContent'), 'the Library drawer renders the shared asset details box');
 for (const action of ['Download to your device', 'Rename', 'Delete asset', 'AssetPoolAssignment', 'Make a variation']) {
-  assert.ok(dialog.includes(action), `the file view offers the library action: ${action}`);
+  assert.ok(details.includes(action), `the file view offers the library action: ${action}`);
 }
 for (const staging of ['Set as background', 'Add as layer', 'Stage it', 'place it on the overlay', 'Add to Overlay Build', 'Add to Preview', 'Assign button', 'toggleAssetInProject', 'pushWorkspaceCreation']) {
-  assert.ok(!dialog.includes(staging), `the file view carries no staging control or question: ${staging}`);
+  assert.ok(!details.includes(staging), `the file view carries no staging control or question: ${staging}`);
 }
 assert.ok(!panel.includes('place it on the overlay'),
   'the library upload note no longer points at the overlay — staging belongs in Set the Stage');
@@ -132,7 +135,7 @@ assert.ok(!panel.includes('place it on the overlay'),
 // like Imagine and Create does.
 assert.ok(!drawer.includes('Stage it'), 'the Library drawer carries no "Stage it" button in any area');
 assert.ok(!drawer.includes('area === 2'), 'no Showtime!-only staging branch remains in the drawer');
-assert.ok(drawer.includes('onClick={() => onViewAsset(key)}>View</button>'), 'every library tile offers View');
+assert.ok(drawer.includes('onClick={() => setViewAssetKey(key)}>View</button>'), 'every library tile offers View');
 assert.ok(drawer.includes('Set as background') && drawer.includes('Add as layer'),
   'Set the Stage keeps its place buttons — placing belongs there, and only there');
 console.log('PASS: opening a file in the Library shows library actions only — never staging questions or controls.');

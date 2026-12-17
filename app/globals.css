@@ -113,4 +113,7 @@
 .library-drawer-search input,.library-drawer-search select{margin-left:6px;padding:6px 8px;border-radius:8px;border:1px solid #3a3f6e;background:#0f1230;color:#f2f3ff}
 .library-drawer-asset{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid #3a3f6e;border-radius:10px;background:#0f1230}
 .library-drawer-asset small{color:#c6c9e8}
+.library-drawer-asset-open{display:flex;flex-direction:column;gap:4px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.library-drawer-asset-open:hover .workshop-asset-name{text-decoration:underline}
+.library-drawer-asset-open:focus-visible{outline:3px solid #f77bed;outline-offset:2px}
 .library-drawer ul{margin:6px 0;padding-left:20px}
