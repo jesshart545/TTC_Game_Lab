@@ -197,7 +197,20 @@ function compileQuestionCards() {
     assert.equal(section.style.top, '87%', 'the timer sits at the dynamite box top edge');
     assert.equal(section.style.width, '8%', 'the timer is as wide as the dynamite box');
     assert.equal(section.style.height, '7%', 'the timer is as tall as the dynamite box');
-    assert.equal(section.textContent.includes('20'), true, 'the timer still shows its count');
+    assert.equal(section.textContent.includes('00:20'), true, 'the timer shows its count as a digital clock, MM:SS');
+    const timer = container.querySelector('[role="timer"]');
+    assert(timer, 'the timer number renders');
+    assert.equal(timer.textContent, '00:20', '20 seconds remaining reads 00:20');
+    await unmount();
+  }
+  // The timer reads as MM:SS for any duration: 30 seconds is 00:30,
+  // the digital-clock look Jessica asked for (2026-12-17).
+  {
+    const tool = { id: 'timer2', type: 'countdown', name: 'Timer', config: { seconds: 30, placement: { x: 46, y: 87, width: 8, height: 7 }, appearance: { textColor: '#ff453a', accentColor: '#ff453a' } } };
+    const { container, unmount } = await render(React.createElement(StyledTimer, { tool, remaining: 30, total: 30 }));
+    const timer = container.querySelector('[role="timer"]');
+    assert(timer, 'the timer number renders');
+    assert.equal(timer.textContent, '00:30', '30 seconds remaining reads 00:30');
     await unmount();
   }
   // The timer honors its placed position at runtime: a positioned
