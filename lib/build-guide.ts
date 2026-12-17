@@ -18,6 +18,8 @@ export const additionTypes = [
   { id: 'cliffhanger', label: 'Cliffhanger', help: 'Price-is-Right style mountain climber. Guess item prices; each dollar off moves the climber closer to the cliff. 25 steps and he falls!' },
   { id: 'countdown', label: 'Timers', help: 'Choose a standalone timer, set its duration and look, then connect its host controls.' },
   { id: 'poll', label: 'Polls', help: 'Choose a poll, review its options and placement, then connect Show and Hide buttons.' },
+  { id: 'sound-board', label: 'Sound Board', help: 'Add a grid of sound pads — intros, stings, applause, effects. Tap a pad on your dashboard and the audience hears the sound from the overlay.' },
+  { id: 'dj-deck', label: 'DJ Deck', help: 'Add a deck that plays your own music from the dashboard — play, pause, skip, and merge one song into the next with a crossfade.' },
   {id:'scoreboard',label:'Scoreboard',help:'Add players or teams, choose a look, then test showing the scores and changing points.'},
   {id:'game-tool-list',label:'TikTok gift guide',help:'Add gift names or pictures and explain each game action. This guide displays the rules; the host performs the action.'},
   { id: 'youtube', label: 'YouTube search', help: 'Add a private YouTube search panel to your host dashboard. Search for videos during the game, choose a clip, then send it to the overlay when you are ready. Only the chosen video appears on the overlay; search stays private.' },
@@ -25,6 +27,23 @@ export const additionTypes = [
 ] as const;
 export type AdditionType = typeof additionTypes[number]['id'];
 export type BuildCreation = { kind: 'asset'|'tool'|'composition'; id: string; name: string };
+/** Whether the project already has a finished sound board — a board
+ * with pads, i.e. real content (lib/tool-content). Jessica,
+ * 2026-12-17: the "Create sound board" button is temporary (a
+ * stopgap while Jewel is down) and must not linger once the board
+ * is in place, or a creator could make a second board by accident.
+ * An empty board (no pads yet) is not finished, so the button stays
+ * until the board is filled. */
+export function hasFinishedSoundBoard(project: Project): boolean {
+  return project.gameTools.some(t => t.type === 'sound-board' && toolHasRealContent(project, t));
+}
+/** The addition types a project may still add in Set the Stage.
+ * Sound Board drops out once the project already has a finished
+ * board; every other type is unchanged, and a project with no board
+ * still gets it. */
+export function availableAdditionTypes(project: Project) {
+  return additionTypes.filter(t => t.id !== 'sound-board' || !hasFinishedSoundBoard(project));
+}
 export function creationsForType(project: Project, type: AdditionType): BuildCreation[] {
   if (type === 'image' || type === 'video' || type === 'audio') return project.assets
     .filter(a => mediaKind(a) === type && !(a.role === 'background' && assetPlaced(a)))

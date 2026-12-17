@@ -21,7 +21,7 @@ import {assignControlAction} from "../lib/control-connections";
 import { toolHasRealContent, libraryItemCount } from "../lib/tool-content";
 import {assetPlaced} from "../lib/asset-filing";
 import {addCreationControl,buttonFacts,controlEffectResult,stageFitWidth} from "../lib/build-controls";
-import {additionTypes,creationsForType,creationControls,type AdditionType,type BuildCreation} from "../lib/build-guide";
+import {additionTypes,availableAdditionTypes,creationsForType,creationControls,type AdditionType,type BuildCreation} from "../lib/build-guide";
 import {mediaKind} from "../lib/board-design";
 import {assetCategory} from "../lib/asset-folders";
 import {buildReadiness} from "../lib/build-readiness";
@@ -63,6 +63,14 @@ export default function BuildSpace({onAskAi,entryRequest,onEntryHandled,focusCon
  const [resetWipe,setResetWipe]=useState(true);
  useEffect(()=>setPositionYoutube(false),[selection?.id,testing]);
  const [additionType,setAdditionType]=useState<AdditionType>("image");
+ // The add list is per-project: Sound Board is a temporary stopgap
+ // while Jewel is down, and it leaves the list once this project has
+ // a finished board (lib/build-guide availableAdditionTypes), so the
+ // button cannot make a second board or linger after the board is in
+ // place. A selected Sound Board type moves to a type that is still
+ // available instead of pointing at a button that no longer exists.
+ const availableTypes=useMemo(()=>availableAdditionTypes(project),[project.assets,project.gameTools,project.compositions]);
+ useEffect(()=>{if(!availableTypes.some(t=>t.id===additionType))setAdditionType(availableTypes[0]?.id??"image");},[availableTypes,additionType]);
  const [stageSide,setStageSide]=useState<"overlay"|"dashboard">("overlay");
  const overlayCanvasRef=useRef<HTMLElement>(null);
  const [fittedStageWidth,setFittedStageWidth]=useState<number|null>(null);
@@ -143,7 +151,7 @@ export default function BuildSpace({onAskAi,entryRequest,onEntryHandled,focusCon
  const soundCreations=useMemo(()=>creations.audio.filter(c=>{const a=assetsByKey.get(c.id);return !!a&&assetCategory(a)==="sfx";}),[creations,assetsByKey]);
  const featureCreations=useMemo(()=>additionTypes.filter(t=>!["image","video","audio","youtube"].includes(t.id)).flatMap(t=>creations[t.id]),[creations]);
  const poolCreations=useMemo<BuildCreation[]>(()=>project.gameTools.filter(t=>t.enabled&&t.type==="card-list"&&toolHasRealContent(project,t)).map(t=>({kind:"tool",id:t.id,name:t.name})),[project.gameTools]);
- const creatableTypes=additionTypes.filter(t=>!["image","video","audio","composition","question-card","blank-card","youtube"].includes(t.id));
+ const creatableTypes=availableTypes.filter(t=>!["image","video","audio","composition","question-card","blank-card","youtube"].includes(t.id));
  const fxResult=control?.overlayResult||defaultOverlayResult;
  const canFx=!!control&&control.toolIds?.length!==1&&!control.action.startsWith("result.hide.");
  const facts=control?buttonFacts(control,project):null;
@@ -207,11 +215,11 @@ export default function BuildSpace({onAskAi,entryRequest,onEntryHandled,focusCon
     {step===4&&<section className="build-readiness" aria-label="Game readiness"><h3>{issues.length?`${issues.length} connection issues to fix`:'No connection issues detected'}</h3>{issues.length?issues.map(issue=><div key={issue.id}><p>{issue.message}</p><button type="button" onClick={()=>{goStep(2);setSelection({kind:issue.kind,id:issue.targetId});setFixFlashRequest(request=>request+1);}}>Fix connection</button></div>):<p>Check your game's rules, media playback, and complete round in rehearsal before publishing.</p>}<button type="button" onClick={()=>goStep(3)}>Rehearse game</button><button type="button" disabled={issues.length>0} onClick={onPublishStep}>Continue to Publish</button></section>}
   {!testing&&(step===1||step===2&&!selection)&&<section className="addition-guide" aria-label="Additions guide">
 
-   <label className="build-item-type">What would you like to add?<select aria-label="Addition type" value={additionType} onChange={e=>{const v=e.target.value as AdditionType;setAdditionType(v);setLibraryFamily(v==="image"?"pictures":v==="video"?"video":v==="audio"?"music":v==="question-card"?"pools":"features");setStep(1);setSelection(null);setActiveCreation(null);}}>{additionTypes.map(item=><option key={item.id} value={item.id}>{item.label} · {creations[item.id].length} available</option>)}</select></label>
+   <label className="build-item-type">What would you like to add?<select aria-label="Addition type" value={availableTypes.some(t=>t.id===additionType)?additionType:availableTypes[0]?.id??"image"} onChange={e=>{const v=e.target.value as AdditionType;setAdditionType(v);setLibraryFamily(v==="image"?"pictures":v==="video"?"video":v==="audio"?"music":v==="question-card"?"pools":"features");setStep(1);setSelection(null);setActiveCreation(null);}}>{availableTypes.map(item=><option key={item.id} value={item.id}>{item.label} · {creations[item.id].length} available</option>)}</select></label>
    <h4>{guide.label}</h4>
 
    {!pendingAddition&&(step===1||!selection)&&<p className="build-library-pointer">Pick from the <strong>Library</strong> beside the stage — everything you made in Imagine and Create is there, organized and ready to add in.</p>}
-   {!pendingAddition&&!['image','video','audio','composition','question-card','blank-card'].includes(additionType)&&<button type="button" onClick={()=>{const id=crypto.randomUUID(),t:GameTool={id,type:additionType as GameTool['type'],name:guide.label,enabled:true,inToolbox:true,config:toolDefaults(additionType as GameTool['type'])};reviewCreation('tool',id,t);}}>{additionType==='youtube'?'Add YouTube search to dashboard':`Create ${guide.label.toLowerCase()}`}</button>}
+   {!pendingAddition&&availableTypes.some(t=>t.id===additionType)&&!['image','video','audio','composition','question-card','blank-card'].includes(additionType)&&<button type="button" onClick={()=>{const id=crypto.randomUUID(),t:GameTool={id,type:additionType as GameTool['type'],name:guide.label,enabled:true,inToolbox:true,config:toolDefaults(additionType as GameTool['type'])};reviewCreation('tool',id,t);}}>{additionType==='youtube'?'Add YouTube search to dashboard':`Create ${guide.label.toLowerCase()}`}</button>}
    {pendingAddition&&<DashboardButtonReview key={pendingAddition.creation.id} name={pendingAddition.creation.name} controls={pendingAddition.controls} existingIds={new Set(project.controls.map(c=>c.id))} onAdd={confirmButtons} onCancel={()=>setPendingAddition(null)}/> }
    {step===2&&activeCreation&&<section aria-label="Connected dashboard buttons"><h4>{activeCreation.name}</h4><p>The controls are connected. Choose a button to customize its name, look, or overlay result.</p><div className="placed-items">{connected.filter(c=>!c.sequenceOnly).map(c=><button type="button" key={c.id} aria-pressed={control?.id===c.id} onClick={()=>setSelection({kind:'control',id:c.id})}>{c.label}</button>)}</div></section>}
    <div className="addition-actions"><button type="button" onClick={onWorkshop}>Create in Imagine and Create</button>{step===2&&<><button type="button" onClick={()=>goStep(3)}>Test this addition</button><button type="button" onClick={()=>{setStep(1);setSelection(null);}}>Add another {guide.label.toLowerCase()}</button></>}<button type="button" onClick={nextType}>Finish adding — test dashboard</button><button type="button" onClick={()=>{setActiveCreation(null);goStep(3);}}>Review the whole game</button></div>
