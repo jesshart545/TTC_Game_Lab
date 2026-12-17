@@ -213,6 +213,23 @@ function compileQuestionCards() {
     assert.equal(timer.textContent, '00:30', '30 seconds remaining reads 00:30');
     await unmount();
   }
+  // The timer never shows its tool name (Jessica, 2026-12-17): a
+  // timer named "Trivia Timer" shows only the time — no "Trivia
+  // Timer" anywhere on it — so it fits the small display box on the
+  // dynamite bundle.
+  {
+    const tool = { id: 'timer3', type: 'countdown', name: 'Trivia Timer', config: { seconds: 20, placement: { x: 46, y: 87, width: 8, height: 7 }, appearance: { textColor: '#ff453a', accentColor: '#ff453a' } } };
+    const { container, unmount } = await render(React.createElement(StyledTimer, { tool, remaining: 20, total: 20 }));
+    const section = container.querySelector('section.styled-timer');
+    assert(section, 'the timer renders');
+    assert.equal(section.textContent, '00:20', 'the timer shows only the time, no tool name');
+    assert.equal(section.textContent.includes('Trivia'), false, 'no "Trivia Timer" text anywhere on the timer');
+    assert.equal(section.querySelector('strong'), null, 'no title element renders on the timer');
+    const timer = container.querySelector('[role="timer"]');
+    assert(timer, 'the timer number renders');
+    assert.equal(timer.textContent, '00:20', '20 seconds remaining reads 00:20');
+    await unmount();
+  }
   // The timer honors its placed position at runtime: a positioned
   // control wins, and a control left at the default stamp defers to
   // the tool's own saved placement. This is the position the Build
