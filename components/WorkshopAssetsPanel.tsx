@@ -4,8 +4,6 @@ import { Dispatch, SetStateAction, useState } from "react";
 import GameToolEditor from "./GameToolEditor";
 import { isImage } from "../lib/workshop-libraries";
 import { assetCategory } from "../lib/asset-folders";
-import { assetPlaced } from "../lib/asset-filing";
-import { assetDownloadHref, assetFileName, downloadAssetToDevice } from "../lib/download-asset";
 import { savedListEntries } from "../lib/card-lists";
 import type { Project, ProjectAsset, AssetPool, GameTool } from "../lib/project";
 import { titleFromToolSave } from "../lib/project";
@@ -14,10 +12,9 @@ import CollapsibleFolder from "./CollapsibleFolder";
 import { UPLOAD_CAPTION } from "../lib/upload-caption";
 import AssetFolders from "./AssetFolders";
 import AssetPoolManager from "./AssetPoolManager";
-import AssetPoolAssignment from "./AssetPoolAssignment";
 import AssetDetailsDialog from "./AssetDetailsDialog";
+import AssetDetailsContent from "./AssetDetailsContent";
 import AssetThumbnail from "./AssetThumbnail";
-import { isAudio, isVideo } from "../lib/workshop-libraries";
 import { TALK_TOOL_TYPES } from "../lib/talkshow-path";
 import { assetOccurrence } from "../lib/asset-deletion";
 import { characterRoster, removeCharacter } from "../lib/characters";
@@ -128,7 +125,6 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     BackgroundDestination,
   } = props;
 
-  const [renameDraft, setRenameDraft] = useState<string | null>(null);
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(null);
   const roster = characterRoster(project);
   const selectedCharacter = roster.find(entry => entry.character.id === selectedCharacterId) || null;
@@ -175,13 +171,6 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
     tools: visibleTools.filter(tool => toolMatchesSearch(tool) && (group.types.length ? group.types.includes(tool.type) : !TOOL_GROUPS.some(other => other.types.includes(tool.type)))),
   })).filter(group => group.tools.length > 0);
   const [showAllRecent, setShowAllRecent] = useState(false);
-  const [downloadNote, setDownloadNote] = useState("");
-  async function downloadSelectedAsset() {
-    if (!selectedAsset) return;
-    setDownloadNote("");
-    const ok = await downloadAssetToDevice(selectedAsset);
-    if (!ok) setDownloadNote("The download could not be completed. Please try again.");
-  }
 
   return (
 <aside className="assets-panel" hidden={workflowStep === 0 && workshopStep === 0}>
@@ -263,23 +252,16 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
         </button>;
       }}
     /> : <p className="empty-note">{project.assets.length===0?"Your saved assets will appear here. Create or upload something to get started.":"No assets match that search. Try a different name or media type."}</p>}
-    {selectedAsset && <AssetDetailsDialog key={`${selectedAsset.storageKey||selectedAsset.name}:${selectedAssetIndex}`} label={`Actions for ${selectedAsset.name}`} onClose={()=>onSelectAsset(null)}><section className="asset-detail-panel">
-      <header><AssetThumbnail key={selectedAsset.url||selectedAsset.name} asset={selectedAsset} kind={assetCategory(selectedAsset)}/><div><h3>{selectedAsset.name}</h3><p>{selectedAsset.type} · {assetPlaced(selectedAsset)?"On the overlay":selectedAsset.inProject?"Saved in your project":"In your library"}</p></div><button type="button" className="asset-detail-close" aria-label="Close asset details" onClick={()=>onSelectAsset(null)}>×</button></header>
-      <AssetPoolAssignment key={selectedAsset.storageKey||selectedAsset.name} asset={selectedAsset} pools={project.assetPools||[]} onChange={saveAssetPools}/>
-      <p role="status">{saveStatus}</p>
-      <div className="asset-detail-actions">
-        {assetDownloadHref(selectedAsset) ? <a className="build-btn asset-download-link" href={assetDownloadHref(selectedAsset) ?? undefined} download={assetFileName(selectedAsset)}>Download to your device</a> : (selectedAsset.url||selectedAsset.storageKey)&&<button type="button" className="build-btn" onClick={()=>void downloadSelectedAsset()}>Download to your device</button>}
-        {(isImage(selectedAsset)||isVideo(selectedAsset)||isAudio(selectedAsset))&&<button type="button" className="outline-btn" onClick={()=>{onSelectAsset(null);setEditingAssetIndex(selectedAssetIndex);}}>Edit {isImage(selectedAsset)?"image":isVideo(selectedAsset)?"video":"audio"}</button>}
-        {selectedAsset.generation?.prompt&&<p className="asset-dialog-prompt"><small>Generated from: “{selectedAsset.generation.prompt}”{selectedAsset.generation.voice ? ` · Voice: ${selectedAsset.generation.voice}` : ""}</small></p>}
-        {selectedAsset.generation&&<button type="button" className="outline-btn" onClick={()=>{onSelectAsset(null);setRenameDraft(null);onMakeVariation(selectedAsset);}}>Make a variation</button>}
-        
-        {renameDraft===null ? <button type="button" className="outline-btn" onClick={()=>setRenameDraft(selectedAsset.name)}>Rename</button> : <span className="asset-rename-row"><input aria-label="New asset name" value={renameDraft} onChange={e=>setRenameDraft(e.target.value)} /><button type="button" className="build-btn" onClick={()=>{onRenameAsset(selectedAssetIndex, renameDraft);setRenameDraft(null);}}>Save name</button><button type="button" className="outline-btn" onClick={()=>setRenameDraft(null)}>Cancel</button></span>}
-      </div>
-      {downloadNote&&<p role="status">{downloadNote}</p>}
-      {isAudio(selectedAsset)&&selectedAsset.url&&<audio controls src={selectedAsset.url} style={{width:"100%"}} aria-label={`Play ${selectedAsset.name}`}/>}
-      {(isVideo(selectedAsset)||isAudio(selectedAsset))&&<details className="asset-playback-options"><summary>Playback options</summary><label>Repeat this media<input type="checkbox" checked={selectedAsset.edits?.loop??isVideo(selectedAsset)} onChange={event=>persist({...project,assets:project.assets.map((asset,index)=>index===selectedAssetIndex?{...asset,edits:{...asset.edits,loop:event.target.checked}}:asset)})}/></label><label>Play sound<input type="checkbox" checked={selectedAsset.edits?.sound??isAudio(selectedAsset)} onChange={event=>persist({...project,assets:project.assets.map((asset,index)=>index===selectedAssetIndex?{...asset,edits:{...asset.edits,sound:event.target.checked}}:asset)})}/></label><label>Volume <span>{selectedAsset.edits?.volume??80}%</span><input type="range" min="0" max="100" value={selectedAsset.edits?.volume??80} onChange={event=>persist({...project,assets:project.assets.map((asset,index)=>index===selectedAssetIndex?{...asset,edits:{...asset.edits,volume:+event.target.value}}:asset)})}/></label></details>}
-      <button type="button" className="danger-btn asset-detail-delete" onClick={()=>handleDeleteAsset(selectedAsset, selectedAssetIndex)}>Delete asset</button>
-    </section></AssetDetailsDialog>}
+    {selectedAsset && <AssetDetailsDialog key={`${selectedAsset.storageKey || selectedAsset.name}:${selectedAssetIndex}`} label={`Actions for ${selectedAsset.name}`} onClose={()=>onSelectAsset(null)}>
+      <AssetDetailsContent project={project} asset={selectedAsset} assetIndex={selectedAssetIndex} status={saveStatus}
+        onClose={()=>onSelectAsset(null)}
+        onEdit={()=>{onSelectAsset(null);setEditingAssetIndex(selectedAssetIndex);}}
+        onMakeVariation={(asset)=>{onSelectAsset(null);onMakeVariation(asset);}}
+        onRename={onRenameAsset}
+        onDelete={(asset) => handleDeleteAsset(asset, selectedAssetIndex)}
+        onPoolsChange={saveAssetPools}
+        onPersist={persist} />
+    </AssetDetailsDialog>}
   </div>
   <CollapsibleFolder title="Published links & sharing" storageKey={`${project.id}:sharing`} keepMounted><div className="detail-block">
     <span>PROJECT URL</span>
