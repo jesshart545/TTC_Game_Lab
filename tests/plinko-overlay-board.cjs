@@ -80,9 +80,9 @@ assert.ok(fs.existsSync('public/game-art/plinko-board-default.webp'), 'the neutr
 
   const runtime = fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8');
   const toolRun = runtime.slice(runtime.indexOf('function ToolRun'), runtime.indexOf('export function ControlAppearancePreview'));
-  assert.ok(toolRun.includes('overflow:isPlinko?"hidden":"auto"'), 'the fired Plinko\u2019s overlay wrapper cannot scroll (other tools unchanged)');
-  assert.ok(toolRun.includes('...(isPlinko?{backgroundColor:"transparent",border:"none",padding:0}:{})'), 'the fired Plinko gets no panel background, border, or padding');
-  assert.ok(toolRun.includes('{!isPlinko && <ToolArtwork') && toolRun.includes('{!isPlinko && toolShowsTitle(tool) && <h3>'), 'no artwork strip and no heading slab around a fired Plinko — the only title is inside the board graphic');
+  assert.ok(toolRun.includes('overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto"'), 'the fired Plinko\u2019s overlay wrapper cannot scroll (other bare displays show their content instead of scrolling, the rest unchanged)');
+  assert.ok(toolRun.includes('...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{})'), 'a fired bare display gets no panel background, border, or padding and shrink-wraps to its content');
+  assert.ok(toolRun.includes('{!bareDisplay && <ToolArtwork') && toolRun.includes('{!bareDisplay && toolShowsTitle(tool) && <h3>'), 'no artwork strip and no heading slab around a fired bare display — the only title is inside the graphic itself');
   assert.ok(toolRun.includes('<PlinkoDisplay fill '), 'the fired Plinko renders in board-fill mode');
 
   const overlay = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');

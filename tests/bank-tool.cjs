@@ -139,7 +139,7 @@ console.log('PASS: roundSeconds clamps to 5-3600 and press value to 1-1000000, w
   assert.equal(shelfRoute(shelfBanks[0]), 'add', 'the Bank is a plain shelf add');
   assert(creatableTools.includes('bank'), 'Jewel can create the Bank');
   const standing = read('components/StandingToolFace.tsx');
-  assert(standing.includes('"countdown", "bank"]'), 'the Bank is a standing-face type');
+  assert(standing.includes('"random-picker", "bank"]'), 'the Bank is a standing-face type');
   assert(standing.includes('if (tool.type === "bank") return true;'), 'a placed Bank stands (its state\u2019s visible flag decides whether the face shows)');
   assert(standing.includes('<BankDisplay tool={tool} state={state} />'), 'the standing layer renders the Bank\u2019s real display from the shared state');
   console.log('PASS: the Bank is registered in defaults, the shelf (exactly once), and the creation list.');

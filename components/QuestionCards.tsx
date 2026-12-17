@@ -41,10 +41,18 @@ export function FittedCard({project,tool,text,answer=false,phase='question',show
 export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:number;total:number}){
  const a=(tool.config.appearance||{}) as Record<string,unknown>,p=(tool.config.placement||{x:15,y:78,width:20,height:12}) as Record<string,number>,mode=String(tool.config.display||'numbers');
  const fraction=Math.max(0,Math.min(1,remaining/total));
- return <section aria-label={String(tool.config.label||tool.name)} className="styled-timer" style={{left:bounded(p.x,15,0,95)+'%',top:bounded(p.y,78,0,95)+'%',width:bounded(p.width,20,1,100-bounded(p.x,15,0,95))+'%',height:bounded(p.height,12,1,100-bounded(p.y,78,0,95))+'%',color:String(a.textColor||'#ffffff'),background:a.transparentBackground===true?'transparent':String(a.backgroundColor||'#101827'),border:a.showBorder===false?'none':undefined,borderColor:String(a.accentColor||'#20e8ff'),borderRadius:a.shape==='rectangle'?0:a.shape==='circle'||a.shape==='oval'?'50%':bounded(a.borderRadius,12,0,200),fontFamily:String(a.fontFamily||'Arial, sans-serif')}}>
- {toolShowsTitle(tool)&&<strong style={{fontSize:Math.max(4,Number(a.fontSize)||28)/28*16+"cqh"}}>{toolTitle(tool)}</strong>}{mode.includes('numbers')&&<span role="timer" style={{fontSize:Math.max(4,Number(a.fontSize)||28)/28*32+"cqh"}}>{Math.max(0,Math.ceil(remaining))}</span>}
- {mode.includes('bar')&&<div className="countdown-bar"><div style={{width:fraction*100+'%',background:String(a.accentColor||'#20e8ff')}}/></div>}
- {mode.includes('circle')&&<svg viewBox="0 0 100 100" aria-label={`${Math.ceil(remaining)} seconds remaining`}><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" opacity=".2" strokeWidth="8"/><circle cx="50" cy="50" r="40" fill="none" stroke={String(a.accentColor||'#20e8ff')} strokeWidth="8" strokeDasharray="251.33" strokeDashoffset={251.33*(1-fraction)} transform="rotate(-90 50 50)"/></svg>}
+ // Detonation ticker (Yippee Ki Yay fix pass, 2026-12-17): a bomb
+ // timer reads as large tabular LED numerals on near-black, the
+ // accent as its glow — the creator's saved appearance still wins
+ // wherever it is set. The number stays the plain remaining count,
+ // and all three display modes (numbers / bar / circle) still render.
+ const text=String(a.textColor||'#ff453a'),accent=String(a.accentColor||'#ff453a');
+ const urgent=remaining<=5&&remaining>0;
+ const glow=urgent?`0 0 8px ${text}, 0 0 28px ${text}, 0 0 52px ${accent}`:`0 0 10px ${text}, 0 0 26px ${accent}`;
+ return <section aria-label={String(tool.config.label||tool.name)} className="styled-timer" style={{left:bounded(p.x,15,0,95)+'%',top:bounded(p.y,78,0,95)+'%',width:bounded(p.width,20,1,100-bounded(p.x,15,0,95))+'%',height:bounded(p.height,12,1,100-bounded(p.y,78,0,95))+'%',color:text,background:a.transparentBackground===true?'transparent':String(a.backgroundColor||'#0a0a0a'),border:a.showBorder===false?'none':undefined,borderColor:accent,borderWidth:3,borderRadius:a.shape==='rectangle'?0:a.shape==='circle'||a.shape==='oval'?'50%':bounded(a.borderRadius,12,0,200),fontFamily:String(a.fontFamily||'Arial, sans-serif'),boxShadow:`inset 0 0 22px ${accent}, 0 0 14px ${accent}`}}>
+ {toolShowsTitle(tool)&&<strong style={{fontSize:Math.max(4,Number(a.fontSize)||28)/28*16+"cqh",letterSpacing:'0.14em',textTransform:'uppercase'}}>{toolTitle(tool)}</strong>}{mode.includes('numbers')&&<span role="timer" style={{fontSize:Math.max(4,Number(a.fontSize)||28)/28*32+"cqh",fontFamily:'"Share Tech Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, "Courier New", monospace',fontVariantNumeric:'tabular-nums',fontWeight:700,letterSpacing:'0.08em',textShadow:glow}}>{Math.max(0,Math.ceil(remaining))}</span>}
+ {mode.includes('bar')&&<div className="countdown-bar"><div style={{width:fraction*100+'%',background:accent}}/></div>}
+ {mode.includes('circle')&&<svg viewBox="0 0 100 100" aria-label={`${Math.ceil(remaining)} seconds remaining`}><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" opacity=".2" strokeWidth="8"/><circle cx="50" cy="50" r="40" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="251.33" strokeDashoffset={251.33*(1-fraction)} transform="rotate(-90 50 50)"/></svg>}
  </section>;
 }
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){

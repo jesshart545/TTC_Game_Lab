@@ -1,7 +1,6 @@
 "use client";
 import type { GameTool, Project } from "../lib/project";
 import { PlinkoDisplay, HigherLowerDisplay, CliffhangerDisplay } from "./ChanceTools";
-import { StyledTimer } from "./QuestionCards";
 import { GameInfoOverlay } from "./GameInfoTools";
 import { ToolArtwork } from "./GameToolEditor";
 import { toolStyle, overlayToolPlacement } from "../lib/tool-style";
@@ -30,7 +29,7 @@ import { pickerCards } from "../lib/card-lists";
  * labels, or explanatory copy are added here (the site shows, it
  * doesn't tell).
  */
-export const standingToolTypes = ["sound-board", "dj-deck", "plinko", "higher-lower", "cliffhanger", "game-tool-list", "random-picker", "countdown", "bank"];
+export const standingToolTypes = ["sound-board", "dj-deck", "plinko", "higher-lower", "cliffhanger", "game-tool-list", "random-picker", "bank"];
 
 /** The three chance games. They are features of the whole gameshow
  *  live: the host brings one up on the overlay by firing it from the
@@ -42,15 +41,20 @@ export const standingToolTypes = ["sound-board", "dj-deck", "plinko", "higher-lo
 export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
 
 /** Would this tool stand on the overlay through StandingTools / the
- *  published overlay's standing branches? Countdown and the random
- *  picker stand as they always have; the gift guide follows the
+ *  published overlay's standing branches? The random picker stands
+ *  as it always has; the gift guide follows the
  *  blank-board/trivia precedent — a triggerOnly tool appears only
  *  when fired; the chance games stand only on the creator's explicit
- *  alwaysVisible opt-in. */
+ *  alwaysVisible opt-in. A countdown never stands: its standing copy
+ *  was a frozen StyledTimer at the full total, rendered alongside
+ *  the live fired copy (Yippee Ki Yay fix pass, 2026-12-17) — the
+ *  fired run in RuntimeActionLayers is the timer's single owner, so
+ *  a countdown appears only when a timer.show/timer.toggle control
+ *  fires it. */
 export function standsOnOverlay(tool: GameTool | undefined): boolean {
   if (!tool || !tool.enabled || !tool.inOverlayBuild || !standingToolTypes.includes(tool.type)) return false;
-  if (tool.type === "countdown" || tool.type === "random-picker") return true;
-  // A placed Bank is a standing candidate like the countdown; whether its
+  if (tool.type === "random-picker") return true;
+  // A placed Bank is a standing candidate; whether its
   // face actually shows is the shared bank state's visible flag, flipped
   // by the host's Show button (the scoreboard's show/remove model).
   if (tool.type === "bank") return true;
@@ -69,8 +73,8 @@ function appearanceTextColor(tool: GameTool): string {
 
 /** The standing face for the tools that render inside the standard
  *  placed-tool wrapper (toolStyle + overlayToolPlacement + artwork).
- *  Countdown and the gift guide position themselves, so they return
- *  null here and are rendered by the standing layer / overlay map. */
+ *  The gift guide positions itself, so it returns null here and is
+ *  rendered by the standing layer / overlay map. */
 export function StandingToolFace({ tool, project, fill = false }: { tool: GameTool; project: Project; fill?: boolean }) {
   const config = tool.config;
   const textColor = appearanceTextColor(tool);
@@ -117,10 +121,6 @@ function infoToolShown(project: Project, tool: GameTool, states?: Record<string,
 export default function StandingTools({ project, states, extraStates, bankStates, deckStates, soundStates }: { project: Project; states?: Record<string, CardState>; extraStates?: Record<string, CardState>; bankStates?: Record<string, BankState>; deckStates?: Record<string, DjState>; soundStates?: Record<string, SoundBoardState> }) {
   const placed = (project.gameTools || []).filter(tool => standsOnOverlay(tool));
   return <>{placed.map(tool => {
-    if (tool.type === "countdown") {
-      const total = Number(tool.config.seconds) || 10;
-      return <StyledTimer key={tool.id} tool={tool} remaining={total} total={total} />;
-    }
     if (tool.type === "bank") {
       const state = bankStates?.[tool.id];
       if (!state?.visible) return null;

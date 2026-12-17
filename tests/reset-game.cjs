@@ -11,7 +11,7 @@ const runtime = read('components/RuntimeActionLayers.tsx');
 assert(runtime.includes('const resetGame=useCallback('), 'runtime exposes resetGame');
 assert(runtime.includes('setRuns([]);setBackgroundKey(null)'), 'reset clears runs and background');
 assert(runtime.includes("cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now())"), 'reset restarts every card/info tool');
-assert(runtime.includes('resetGame };') || runtime.includes('resetGame }'), 'resetGame is returned from the hook');
+assert(/return \{[^}]*\bresetGame\b[^}]*\}/.test(runtime), 'resetGame is returned from the hook');
 
 // Draft: Build Space dashboard carries the button with an inline confirm,
 // and the project page wires it to the runtime plus the YouTube stop.
