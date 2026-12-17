@@ -25,6 +25,11 @@ export function dashboardTargets(project:Project,controlId:string):DashboardTarg
  });
  const assets=project.assets.filter(a=>a.url).map(asset=>{const key=asset.storageKey||asset.name,kind=mediaKind(asset),plays=kind==='audio'||kind==='video',value='asset.show.'+key;return {id:'asset:'+key,name:asset.name,group:'Media',actions:[action(value,plays?'Play media':'Show image',plays?'Play this saved media when pressed.':'Show this image as an overlay item.'),...hide(value),...(kind==='image'||kind==='video'?[action('background.show.'+key,'Use as background','Replace the current overlay background with this image or video.')]:[])]};});
  const scenes=(project.compositions||[]).map(scene=>({id:'scene:'+scene.id,name:scene.name,group:'Scenes',actions:[action('composition.play.'+scene.id,'Play scene','Play this saved scene and its connected effects.'),...hide('composition.play.'+scene.id)]}));
- return [...tools,...assets,...scenes];
+ // Background only (Jessica, 2026-12-17): the overlay itself as a
+ // target — hide everything except the looping background video, or
+ // bring back what was showing. These are the two steps of the
+ // "Background only" per-press button (lib/build-controls.ts).
+ const overlay:DashboardTarget={id:'overlay:background-only',name:'Overlay background',group:'Overlay',actions:[action('overlay.background-only','Show only the background','Hide every overlay element and leave only the looping background video.'),action('overlay.background-only.restore','Bring everything back','Bring back what was showing on the overlay.')]};
+ return [...tools,...assets,...scenes,overlay];
 }
 export function currentDashboardTarget(targets:DashboardTarget[],control:ProjectEvent){return targets.find(t=>t.actions.some(a=>a.value===control.action))?.id||'';}
