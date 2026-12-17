@@ -116,6 +116,8 @@ function propsFor(testProject, changes) {
     'Create cliffhanger',
     'Create timers',
     'Create polls',
+    'Create sound board',
+    'Create dj deck',
     'Create scoreboard',
     'Create tiktok gift guide',
   ]);
