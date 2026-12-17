@@ -31,7 +31,7 @@ assert(source.includes('>Add to overlay</button>'), 'Pop-up offers the simplifie
 assert(source.includes('>Add to dashboard</button>'), 'Pop-up offers the simplified "Add to dashboard" choice');
 
 const { JSDOM } = require('jsdom');
-const dom = new JSDOM('<!doctype html><html><body><main id="root"></main><div id="root2"></div><div id="root3"></div></body></html>', { url: 'https://example.test' });
+const dom = new JSDOM('<!doctype html><html><body><main id="root"></main><div id="root2"></div><div id="root3"></div><div id="root4"></div></body></html>', { url: 'https://example.test' });
 global.window = dom.window;
 global.document = dom.window.document;
 global.HTMLElement = dom.window.HTMLElement;
@@ -263,5 +263,30 @@ function propsFor(testProject, changes) {
   assert(!libraryText.includes('Fresh Pool') && !libraryText.includes('Song Pool') && !libraryText.includes('Connected Pool'), 'Features & scenes does not list any pool');
 
   await React.act(async () => root3.unmount());
+
+  // A project that already has a finished sound board does not show
+  // "Create sound board" in the Tools tab — the button is temporary
+  // and per-project (Jessica, 2026-12-17) — but the board itself
+  // still lists under Features & scenes so it can be edited, and
+  // "Create dj deck" is untouched.
+  const boardProject = {
+    id: 'library-board-test', assets: [], assetPools: [], compositions: [], overlay: {},
+    gameTools: [{ id: 'board-1', type: 'sound-board', name: 'Sound Board', enabled: true, inToolbox: true, inOverlayBuild: false, config: { title: 'Sound Board', pads: [{ id: 'p1', label: 'Yippee-ki-yay', assetKey: 'segment-01.mp3' }] } }],
+    controls: [],
+  };
+  const container4 = document.getElementById('root4');
+  const root4 = createRoot(container4);
+  const changes4 = [];
+  await React.act(async () => root4.render(React.createElement(BuildSpace, propsFor(boardProject, changes4))));
+
+  await clickButton('Tools', container4);
+  const boardCreateButtons = [...container4.querySelectorAll('.library-create-row button')].map(button => button.textContent);
+  assert(!boardCreateButtons.includes('Create sound board'), 'Tools tab hides Create sound board once a board exists');
+  assert(boardCreateButtons.includes('Create dj deck'), 'Tools tab still offers Create dj deck once a board exists');
+
+  await clickButton('Features & scenes', container4);
+  assert(container4.querySelector('.build-library').textContent.includes('Sound Board'), 'Features & scenes still lists the existing board so it can be edited');
+
+  await React.act(async () => root4.unmount());
   console.log('PASS: Library renders a Tools tab; creating a tool or using a Library item opens a two-choice pop-up ("Add to overlay" / "Add to dashboard") at the click; overlay wires the buttons and shows the item, dashboard wires without showing, and dismissing adds nothing.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict'), load = require('./load.cjs');
 const roundTrip = value => JSON.parse(JSON.stringify(value));
-const { additionTypes, creationsForType } = load('lib/build-guide.ts');
+const { additionTypes, availableAdditionTypes, hasFinishedSoundBoard, creationsForType } = load('lib/build-guide.ts');
 const { addCreationControl } = load('lib/build-controls.ts');
 const { toolDefaults } = load('lib/game-tools.ts');
 const { cleanSoundPads, MAX_SOUND_PADS } = load('lib/sound-board.ts');
@@ -23,13 +23,15 @@ assert.equal(additionTypes.find(t => t.id === 'sound-board').label, 'Sound Board
 assert.equal(additionTypes.find(t => t.id === 'dj-deck').label, 'DJ Deck');
 
 // The "Create a new tool" row in Set the Stage's Library Tools tab is
-// additionTypes minus the asset / card / composition / YouTube kinds —
-// both music tools survive that filter, so their Create buttons render.
-const creatable = additionTypes
+// the available addition types minus the asset / card / composition /
+// YouTube kinds. With no board, both music tools survive that filter,
+// so their Create buttons render.
+const creatableFor = project => availableAdditionTypes(project)
   .filter(t => !['image', 'video', 'audio', 'composition', 'question-card', 'blank-card', 'youtube'].includes(t.id))
   .map(t => t.id);
-assert(creatable.includes('sound-board'), 'Create sound board renders in the Tools tab');
-assert(creatable.includes('dj-deck'), 'Create dj deck renders in the Tools tab');
+const noBoard = { assets: [], gameTools: [], compositions: [], controls: [] };
+assert(creatableFor(noBoard).includes('sound-board'), 'Create sound board renders in the Tools tab');
+assert(creatableFor(noBoard).includes('dj-deck'), 'Create dj deck renders in the Tools tab');
 
 // A board with pads is a connectable creation; an empty one is not
 // (the Library's real-content rule is unchanged — an empty board is
@@ -41,6 +43,23 @@ const emptyDeck = { id: 'deck-2', type: 'dj-deck', name: 'DJ Deck', enabled: tru
 const p = { assets: [{ name: 'segment-01.mp3', type: 'audio/mpeg', url: 'https://example.test/segment-01.mp3' }, { name: 'song-1', type: 'audio/mpeg', url: 'https://example.test/song-1.mp3' }], gameTools: [board, emptyBoard, deck, emptyDeck], compositions: [], controls: [] };
 assert.deepEqual(creationsForType(p, 'sound-board').map(c => c.id), ['board-1']);
 assert.deepEqual(creationsForType(p, 'dj-deck').map(c => c.id), ['deck-1']);
+
+// The button is per-project and temporary (Jessica, 2026-12-17): once
+// a board with pads is in place, Sound Board leaves the add list — no
+// second board by accident, and the button does not linger. An empty
+// board is not finished, so the button stays while it is being filled.
+// The finished board still lists as a creation to edit (pinned above),
+// and DJ Deck is untouched by any of it.
+assert.equal(hasFinishedSoundBoard(noBoard), false);
+assert(availableAdditionTypes(noBoard).map(t => t.id).includes('sound-board'), 'no board: Sound Board is offered');
+const onlyEmpty = { assets: [], gameTools: [emptyBoard], compositions: [], controls: [] };
+assert.equal(hasFinishedSoundBoard(onlyEmpty), false, 'an empty board is not finished');
+assert(availableAdditionTypes(onlyEmpty).map(t => t.id).includes('sound-board'), 'empty board: Create sound board stays');
+assert.equal(hasFinishedSoundBoard(p), true, 'a board with pads is finished');
+assert(!availableAdditionTypes(p).map(t => t.id).includes('sound-board'), 'finished board: Sound Board leaves the add list');
+assert(availableAdditionTypes(p).map(t => t.id).includes('dj-deck'), 'finished board: DJ Deck is unchanged');
+assert(!creatableFor(p).includes('sound-board'), 'finished board: Tools tab hides Create sound board');
+assert(creatableFor(p).includes('dj-deck'), 'finished board: Tools tab still offers Create dj deck');
 
 // Seventeen pads fit the board: the Yippee Ki Yay board (15 iconic
 // lines + We are in charge + Ho-ho-ho) is under the 24-pad cap, and

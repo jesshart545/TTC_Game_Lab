@@ -27,6 +27,23 @@ export const additionTypes = [
 ] as const;
 export type AdditionType = typeof additionTypes[number]['id'];
 export type BuildCreation = { kind: 'asset'|'tool'|'composition'; id: string; name: string };
+/** Whether the project already has a finished sound board — a board
+ * with pads, i.e. real content (lib/tool-content). Jessica,
+ * 2026-12-17: the "Create sound board" button is temporary (a
+ * stopgap while Jewel is down) and must not linger once the board
+ * is in place, or a creator could make a second board by accident.
+ * An empty board (no pads yet) is not finished, so the button stays
+ * until the board is filled. */
+export function hasFinishedSoundBoard(project: Project): boolean {
+  return project.gameTools.some(t => t.type === 'sound-board' && toolHasRealContent(project, t));
+}
+/** The addition types a project may still add in Set the Stage.
+ * Sound Board drops out once the project already has a finished
+ * board; every other type is unchanged, and a project with no board
+ * still gets it. */
+export function availableAdditionTypes(project: Project) {
+  return additionTypes.filter(t => t.id !== 'sound-board' || !hasFinishedSoundBoard(project));
+}
 export function creationsForType(project: Project, type: AdditionType): BuildCreation[] {
   if (type === 'image' || type === 'video' || type === 'audio') return project.assets
     .filter(a => mediaKind(a) === type && !(a.role === 'background' && assetPlaced(a)))
