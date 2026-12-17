@@ -75,11 +75,16 @@ assert(home.includes('admin@ttcgamelab.com') && home.includes('901-501-6378'), '
 console.log('PASS: FAQs and Contact Us doors lead to /help.');
 
 // 6. The landing is NOT the projects grid, and carries no assistant:
-// no project fetching, no grid markup, no Jewel presence.
+// no project fetching, no grid markup, no Jewel panel. The one
+// exception (Jessica, 2026-12-17): the Jewel outage bulletin — a
+// service notice, not an assistant — is the only Jewel presence here.
 assert(!home.includes('/api/projects'), 'Home does not fetch the projects list');
 assert(!home.includes('Your projects'), 'Home does not render the Your projects grid heading');
 assert(!home.includes('rd-grid') && !home.includes('projectThumbnail'), 'Home renders no project cards');
-assert(!home.includes('Jewel'), 'no Jewel panel or presence on the landing Home page');
+const homeWithoutOutageBulletin = home
+  .replace('import JewelOutageBulletin from "../components/JewelOutageBulletin";', '')
+  .replace('<JewelOutageBulletin />', '');
+assert(!homeWithoutOutageBulletin.includes('Jewel'), 'the outage bulletin is the only Jewel presence on the landing Home page — no Jewel assistant panel');
 assert(!home.includes('$'), 'no dollar signs (or amounts) render on Home');
 console.log('PASS: Home is a front door, not the projects grid.');
 

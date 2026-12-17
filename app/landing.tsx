@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteHeader from "../components/SiteHeader";
+import JewelOutageBulletin from "../components/JewelOutageBulletin";
 import type { CSSProperties } from "react";
 
 /* Pre-signup landing page: explain the product, show what a creator builds,
@@ -158,6 +159,7 @@ export default function LandingPage() {
   return (
     <main style={page}>
       <div style={wrap}>
+        <JewelOutageBulletin />
         <SiteHeader />
 
         <section style={hero}>

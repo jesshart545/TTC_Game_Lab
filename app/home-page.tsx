@@ -6,6 +6,7 @@ import SignOutButton from "./sign-out-button";
 import { TipsCard } from "./workspace-home";
 import OwnerHealthNotice from "../components/OwnerHealthNotice";
 import BulletinCard from "../components/BulletinCard";
+import JewelOutageBulletin from "../components/JewelOutageBulletin";
 import type { Bulletin } from "../lib/bulletins";
 import "./home.css";
 
@@ -123,6 +124,8 @@ export default function HomePage() {
       </header>
 
       <div className="rd-main">
+        {/* The outage bulletin is always first — above every other bulletin. */}
+        <JewelOutageBulletin />
         {renderBulletins("top")}
         <div className="rd-hello">Welcome back.</div>
         <h1 className="rd-h1 display">TTC Game Lab</h1>

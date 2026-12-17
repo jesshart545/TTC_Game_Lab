@@ -243,7 +243,15 @@ test('bulletins render on the signed-in Home and never on the signed-out landing
   assert(admin.includes('BulletinCard'), 'the admin preview uses the same component as Home');
   assert(admin.includes("method:'PATCH'"), 'adjusting a live bulletin saves through PATCH');
   const landing = fs.readFileSync(path.join(root, 'app/landing.tsx'), 'utf8');
-  assert(!/bulletin/i.test(landing), 'the signed-out landing never mentions bulletins');
+  // Owner-posted bulletins still never reach the signed-out landing.
+  // The one exception (Jessica, 2026-12-17): the Jewel outage bulletin
+  // is a site-wide service notice in code, not an owner bulletin, so
+  // it shows there too — and it is the only bulletin that does.
+  const landingWithoutOutageBulletin = landing
+    .replace('import JewelOutageBulletin from "../components/JewelOutageBulletin";', '')
+    .replace('<JewelOutageBulletin />', '');
+  assert(!/bulletin/i.test(landingWithoutOutageBulletin), 'the signed-out landing never mentions owner bulletins — only the Jewel outage bulletin');
+  assert(!landing.includes('/api/admin/bulletins'), 'the signed-out landing never loads owner bulletins');
 });
 
 test('the Admin door renders only for admin accounts, in both signed-in headers', () => {
