@@ -84,6 +84,7 @@ import { isTriviaTextFileName, parseTriviaText, triviaListBaseName, type TriviaU
 import { cleanTriviaQuestions } from "../../../lib/quiz";
 import { unzipSync } from "fflate";
 import { removeLegacyCardTimers } from "../../../lib/control-connections";
+import { repairSequenceTargets } from "../../../lib/sequence-repair";
 import {createCardList,savedListEntries} from "../../../lib/card-lists";
 import GameToolEditor, { overlayToolPlacement } from "../../../components/GameToolEditor";
 import { useCityCrimeSceneBuilder } from "../../../components/CityCrimeSceneBuilder";
@@ -703,7 +704,17 @@ export default function ProjectWorkspace() {
       // deck heal above, a converted project is saved back once
       // through the guarded queue; an untouched project loads exactly
       // as before.
-      const converted = convertPrizeWheelTools(healed);
+      // A cycle button whose single-action targets were deleted
+      // (Jewel deleted them when she built the Trivia, Pick Five and
+      // Wheel cycles for Yippee Ki Yay, 2026-12-17) throws on every
+      // press and shows nothing. Recreate the missing buttons from
+      // the steps' labels and re-point the steps
+      // (lib/sequence-repair), here in the conversion step so the
+      // save-back below fires exactly when anything changed: a
+      // repaired project is saved once through the same guarded
+      // queue, an untouched project loads exactly as before, and the
+      // repair flows into the next publish.
+      const converted = repairSequenceTargets(convertPrizeWheelTools(healed)).project;
       const loadedProject = removeLegacyCardTimers({ ...clarifyYoutubeSearch(converted), gameTools: (clarifyYoutubeSearch(converted).gameTools || []).map(tool => tool.type !== "trivia-board" && tool.type !== "blank-board" ? { ...tool, inToolbox: true } : tool) });
       setProject(loadedProject);
       if (healed !== hydrated || converted !== healed) void enqueueSave(loadedProject);
