@@ -44,6 +44,34 @@ export function cardDesignPlacement(tool:GameTool){const cfg=cardDesign(tool);re
 export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:number;width:number;height:number}):GameTool{
  const place=(design:Record<string,unknown>)=>({...design,...placement,marginTop:0,marginBottom:0,marginLeft:0,marginRight:0});
  return {...tool,config:{...tool.config,questionCard:place(cardDesign(tool)),answerCard:place(cardDesign(tool,true))}};}
+/** The full-overlay box a question card takes when an image is set as
+ *  its background (the question-card frame, Jessica 2026-12-17): the
+ *  frame fills the whole 1920x1080 overlay, the question text sits in
+ *  its black center, and the timer sits in the dynamite box below. */
+export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
+/** Tools whose draws render as question cards: the one Question Cards
+ *  tool (owner ruling, one per project) and every random picker — a
+ *  picker draw renders through FittedCard (text cards) or as the
+ *  picked image itself, and the tool-level card design is the frame
+ *  those draws sit on. Blank cards are not included: each is designed
+ *  on its own. */
+export function questionCardFrameTargets(project:Project):GameTool[]{
+ return (project.gameTools||[]).filter(t=>t.enabled&&(t.type==='question-card'||t.type==='random-picker'));
+}
+/** Set an image as the background of every question card in the
+ *  project — the Library's "Use as question card background" action.
+ *  Writes the asset key as backgroundKey and the full-overlay box
+ *  into BOTH card designs (question and answer, so the frame stays up
+ *  through the reveal), preserving every other design field. Returns
+ *  the next project and how many tools were updated; with no card
+ *  tool to apply to, the project is returned unchanged. */
+export function withQuestionCardFrame(project:Project,assetKey:string):{project:Project,count:number}{
+ const targets=questionCardFrameTargets(project);
+ if(!targets.length||!assetKey)return {project,count:0};
+ const ids=new Set(targets.map(t=>t.id));
+ const apply=(design:Record<string,unknown>)=>({...design,backgroundKey:assetKey,...QUESTION_CARD_FRAME_BOX,marginTop:0,marginBottom:0,marginLeft:0,marginRight:0});
+ return {project:{...project,gameTools:project.gameTools.map(t=>ids.has(t.id)?{...t,config:{...t.config,questionCard:apply(cardDesign(t)),answerCard:apply(cardDesign(t,true))}}:t)},count:targets.length};
+}
 export function isCardTool(tool:GameTool|undefined):boolean{return tool?.type==='question-card'||tool?.type==='blank-card';}
 export function questionPool(project:Project,tool:GameTool):CardQuestion[]{
  const pool=project.gameTools.find(t=>t.id===(tool.config||{}).poolId&&t.enabled&&t.type==='trivia-list');
