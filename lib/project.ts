@@ -261,11 +261,49 @@ export function titleFromProjectTools(project: Project): string {
   return project.name;
 }
 
+// Yippee Ki Yay's Game Start opening sequence (Jessica, 2026-12-17):
+// ONE press runs it all — the countdown clip plays once, then the
+// library music plays behind the host's introductions while the
+// backdrop loops until a trigger changes it. Jewel built the control
+// as a per-press sequence instead (press 1 countdown, press 2 stop
+// countdown + music, press 3 stop/hide everything), so the host had
+// to press three times. This repair flips that one control — and only
+// that control — to sequenceMode "all" wherever a Yippee Ki Yay
+// project is loaded or saved, so a single press runs the whole
+// opening. Every other control, and every other project, passes
+// through untouched; a project that needs no repair comes back as
+// the same object it went in as. The stored chain steps and their
+// delays are never touched — only the mode.
+export const YIPPEE_KI_YAY_PROJECT_ID = "project-1794933069810";
+
+function repairGameStartControl(project: Project): Project {
+  const controls = project.controls || [];
+  const index = controls.findIndex(control =>
+    control.action === "sequence" &&
+    control.sequenceMode === "per-press" &&
+    typeof control.label === "string" &&
+    control.label.trim().toLowerCase() === "game start");
+  if (index === -1) return project;
+  const next = controls.slice();
+  next[index] = { ...controls[index], sequenceMode: "all", detail: "One press runs all actions in order." };
+  return { ...project, controls: next };
+}
+
+export function repairGameStartOnePress(project: Project): Project {
+  if (!project || project.id !== YIPPEE_KI_YAY_PROJECT_ID) return project;
+  const repaired = repairGameStartControl(project);
+  const snapshot = project.publishedSnapshot;
+  if (!snapshot) return repaired;
+  const repairedSnapshot = repairGameStartControl(snapshot);
+  if (repairedSnapshot === snapshot) return repaired;
+  return { ...repaired, publishedSnapshot: repairedSnapshot };
+}
+
 export async function saveProjectToServer(project: Project, publish = false, hostKey?: string): Promise<{ ok: boolean; hostKey?: string }> {
   const response = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project: { ...project, name: titleFromProjectTools(project), updatedAt: new Date().toISOString() }, publish, hostKey }),
+    body: JSON.stringify({ project: { ...repairGameStartOnePress(project), name: titleFromProjectTools(project), updatedAt: new Date().toISOString() }, publish, hostKey }),
   });
   if (!response.ok) throw new Error("Could not save project to Neon.");
   return response.json();
@@ -317,13 +355,13 @@ export async function loadProjectFromServer(idOrSlug: string): Promise<Project |
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load project from Neon.");
   const data = await response.json();
-  return data.project as Project;
+  return repairGameStartOnePress(data.project as Project);
 }
 
 export async function loadPublishedProjectFromServer(slug: string): Promise<Project | null> {
   const response = await fetch(`/api/published/${encodeURIComponent(slug)}`, { cache: "no-store" });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load the published experience.");
-  return (await response.json()).project as Project;
+  return repairGameStartOnePress((await response.json()).project as Project);
 }
 
