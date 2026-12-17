@@ -135,7 +135,7 @@ assert.ok(!panel.includes('place it on the overlay'),
 // like Imagine and Create does.
 assert.ok(!drawer.includes('Stage it'), 'the Library drawer carries no "Stage it" button in any area');
 assert.ok(!drawer.includes('area === 2'), 'no Showtime!-only staging branch remains in the drawer');
-assert.ok(drawer.includes('onClick={() => setViewAssetKey(key)}>View</button>'), 'every library tile offers View');
+assert.ok(drawer.includes('onClick={() => openViewAsset(asset)}>View</button>'), 'every library tile offers View — and names which copy of a file to open (openViewAsset records the occurrence from the tile\'s index), so the duplicate opens as itself, not as the first copy');
 assert.ok(drawer.includes('Set as background') && drawer.includes('Add as layer'),
   'Set the Stage keeps its place buttons — placing belongs there, and only there');
 console.log('PASS: opening a file in the Library shows library actions only — never staging questions or controls.');

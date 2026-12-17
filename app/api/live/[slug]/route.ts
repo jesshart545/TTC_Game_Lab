@@ -14,7 +14,7 @@ import { randomUUID, randomInt } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, accusationVerdict, readCityCrimeSceneLiveState, ccssProgress, ccssUnlocksForRevealedClues, ccssQuestioningOpen, ccssHelperAvailable, generalizedKeyEvidence } from "../../../../lib/city-crime-scene";
 import { verifyYoutube } from "../../../../lib/youtube-server";
 import { recordFailure } from "../../../../lib/failure-log";
-import { youtubeId, youtubePosition, safeYoutubePlacement } from "../../../../lib/youtube";
+import { youtubeId, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../../lib/youtube";
 import type { YouTubeState } from "../../../../lib/youtube";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -392,11 +392,11 @@ export async function POST(request: Request, context: Context) {
   if (body.youtube) {
     try {
       const action = body.youtube.action;
-      if (!["play","pause","resume","stop"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
+      if (!["play","pause","resume","stop","stage"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
       const latest = await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube' AND created_at > NOW() - INTERVAL '4 hours' ORDER BY id DESC LIMIT 1`;
       const previous = latest[0]?.payload as YouTubeState | undefined;
       let state: YouTubeState;
-      if (action === "play") {
+      if (action === "play" || action === "stage") {
         const id = youtubeId(body.youtube.videoId);
         const start = Number(body.youtube.start ?? 0);
         const end = body.youtube.end == null ? null : Number(body.youtube.end);
@@ -405,7 +405,11 @@ export async function POST(request: Request, context: Context) {
         const region = /^[A-Z]{2}$/.test(body.youtube.region || "") ? body.youtube.region : "US";
         const verified = await verifyYoutube(id, region);
         if (verified.durationSeconds && (start >= verified.durationSeconds || end !== null && end > verified.durationSeconds + 1)) return NextResponse.json({error:"Choose clip times within the video's length."},{status:400});
-        state = { action, videoId: id, title: verified.title, durationSeconds: verified.durationSeconds, startMuted: false, start, end, position: start, at: Date.now(), volume, placement: safeYoutubePlacement(body.youtube.placement), playbackId: randomUUID() };
+        // "stage" pushes the whole package — clip in its frame with the bow
+        // sticker placed — to the overlay all at once, and it lands PAUSED;
+        // the host starts it from the dashboard. It is a pause state, not
+        // a new action kind, so resume/pause/stop all work on it as usual.
+        state = { action: action === "stage" ? "pause" : "play", videoId: id, title: verified.title, durationSeconds: verified.durationSeconds, startMuted: false, start, end, position: start, at: Date.now(), volume, placement: safeYoutubePlacement(body.youtube.placement), sticker: safeYoutubeSticker(body.youtube.sticker), playbackId: randomUUID() };
       } else {
         if (!previous || previous.action === "stop") return NextResponse.json({ error: "No YouTube clip is active on the overlay." }, { status: 400 });
         const reports = await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube-feedback' AND payload->>'playbackId'=${previous.playbackId} ORDER BY id DESC LIMIT 1`;

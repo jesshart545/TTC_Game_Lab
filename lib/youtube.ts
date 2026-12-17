@@ -1,9 +1,33 @@
 export type YouTubePlacement = { x: number; y: number; width: number; height: number };
 export type YouTubeVideo = { id: string; title: string; channel: string; thumbnail: string; durationSeconds?: number | null; live?: boolean };
+// The YouTube frame (1920x1080) and the bow sticker are a package with the
+// clip: the frame only ever shows while a clip is playing, and the bow
+// sticker is the only thing that ever sits on top of the clip — it hides
+// the movie clip titles. Neither is ever an always-on overlay layer.
+export const YOUTUBE_FRAME_ART = "/game-art/yippee-ki-yay-youtube-frame.png";
+export const YOUTUBE_BOW_STICKER_ART = "/game-art/die-hard-gift-bow-sticker.png";
+// Bow sticker placement, as percentages of the clip box on the overlay.
+// Default sits bottom-left of the clip, where YouTube puts the video title.
+// The bow is 1434x856, so a 32%-wide sticker is ~34% tall on a 16:9 clip.
+export type YouTubeSticker = { x: number; y: number; width: number; height: number };
+export const defaultYoutubeSticker: YouTubeSticker = { x: 1, y: 64, width: 32, height: 34 };
+export function safeYoutubeSticker(value: unknown): YouTubeSticker {
+  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const number = (key: keyof YouTubeSticker, minimum: number, maximum: number) => {
+    const n = Number(input[key] ?? defaultYoutubeSticker[key]);
+    return Number.isFinite(n) ? Math.max(minimum, Math.min(maximum, n)) : defaultYoutubeSticker[key];
+  };
+  const width = number("width", 5, 100), height = number("height", 5, 100);
+  return { width, height, x: number("x", 0, 100-width), y: number("y", 0, 100-height) };
+}
 export type YouTubeState = {
   action: "play" | "pause" | "resume" | "stop"; videoId: string; title: string;
   start: number; end: number | null; position: number; at: number; volume: number;
   placement: YouTubePlacement; playbackId: string; durationSeconds?: number | null; startMuted?: boolean;
+  // The bow sticker, placed on the dashboard before the clip reaches the
+  // overlay. Undefined means the default bottom-left sticker; null means
+  // no sticker. A clip never reaches the overlay without its sticker.
+  sticker?: YouTubeSticker | null;
 };
 export function youtubeDuration(value: unknown): number | null {
   if (typeof value !== "string") return null;

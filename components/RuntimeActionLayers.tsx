@@ -17,7 +17,7 @@ import {plinkoBoardArtUrl} from '../lib/plinko-art';
 import {chanceArtUrl} from '../lib/chance-art';
 import {toolShowsTitle,toolTitle} from '../lib/tool-style';
 import QuestionCards,{FittedCard,StyledTimer} from './QuestionCards';
-import {cardControl,cardPhase,cardTransition,freshCardState,isCardTool,questionPool,type CardState,type CardAction} from '../lib/question-cards';
+import {cardControl,cardPhase,cardTransition,freshCardState,isCardTool,isQuestionCardFrameVisible,questionPool,type CardState,type CardAction} from '../lib/question-cards';
 import {bankTransition,freshBankState,type BankAction,type BankState} from '../lib/bank';
 import {djTransition,freshDjState,deckTrackKeys,type DjAction,type DjState} from '../lib/dj-deck';
 import {soundBoardTransition,freshSoundBoardState,type SoundBoardAction,type SoundBoardState} from '../lib/sound-board';
@@ -201,7 +201,7 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
-function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void }) {
+function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
@@ -212,15 +212,19 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   // Ki Yay fix pass, 2026-12-17). A shown-but-not-started timer
   // (timer.show) never fires: it is not running and its remaining is
   // the full total. Preview runs (id 0) never fire either.
+  // The expiry is also gated on the frame being visible (Jessica,
+  // 2026-12-17): a shown-but-gated timer counts down invisibly while
+  // the frame is down, and must not fire the steal trigger at zero
+  // with nothing on screen.
   const expiredRun = useRef(0);
   const timerRunning = run.timerState ? run.timerState.running : true;
   const onTimerExpiredRef = useRef(onTimerExpired); onTimerExpiredRef.current = onTimerExpired;
   useEffect(() => {
-    if (tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;
+    if (!frameVisible || tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;
     if (expiredRun.current === run.id) return;
     expiredRun.current = run.id;
     onTimerExpiredRef.current?.(tool.id);
-  }, [tool.type, tool.id, run.id, timerRunning, remaining]);
+  }, [frameVisible, tool.type, tool.id, run.id, timerRunning, remaining]);
   // A control stamped with the bare default never sat anywhere on
   // purpose — it is the "never positioned" marker. Ignore it here so
   // the tool's own saved placement (a template's designed spot) wins,
@@ -229,7 +233,14 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   // A control whose result differs from the default IS a deliberate
   // position (a drag, a named size) and keeps winning.
   const placement=run.control.overlayResult && !isDefaultOverlayResult(run.control.overlayResult) ? run.control.overlayResult : undefined;
-  if(tool.type==='countdown')return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;
+  // The countdown timer lives on the question-card frame's dynamite
+  // box (Jessica, 2026-12-17), so it exists only while the frame is
+  // visible: no frame, no timer. A timer shown before a question is
+  // drawn appears once the card (and its frame) is up; a timer whose
+  // card is cleared goes away with the frame. Show/Hide still
+  // creates/removes the run, so toggling within the frame context
+  // works as before.
+  if(tool.type==='countdown'){if(!frameVisible)return null;return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;}
   const revealResult = now - run.at >= 1800;
   // A fired Plinko shows THE BOARD ITSELF (Jessica, 2026-11-15): no
   // panel slab around it — no panel background, border or padding, no
@@ -329,7 +340,12 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   const shown=(run:Run):Run=>{ if(live)return run; const current=(project.controls||[]).find(c=>c.id===run.control.id); return current&&current!==run.control?{...run,control:current}:run; };
   const displayRuns=runtime.runs.map(shown);
   const toolRuns=displayRuns.filter(run=>run.tool);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  // The question-card frame is visible only while a drawn card sits
+  // on it — the countdown timer renders only then (Jessica,
+  // 2026-12-17): it lives on the frame's dynamite box, so with no
+  // frame there is no box for it to sit on and no timer on screen.
+  const frameVisible=isQuestionCardFrameVisible(project,runtime.cardStates);
+  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it
