@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { GameTool, Project } from '../lib/project';
 import {GameInfoOverlay} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
-import { bounded, cardDesign, cardDisplayText, cardPhase, QUESTION_CARD_FRAME_CENTER, type CardState } from '../lib/question-cards';
+import { bounded, cardDesign, cardDisplayText, cardPhase, isQuestionCardFrameVisible, QUESTION_CARD_FRAME_CENTER, type CardState } from '../lib/question-cards';
 import './question-cards.css';
 export function useCardClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[]);return now;}
 export function FittedCard({project,tool,text,answer=false,phase='question',shownAt=Date.now()}: {project:Project;tool:GameTool;text:string;answer?:boolean;phase?:string;shownAt?:number}){
@@ -61,7 +61,12 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
  </section>;
 }
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){
- const now=useCardClock();return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state}/>;
+ const now=useCardClock();
+ // The scoreboard marks land on the frame's baked-in squares while
+ // the question-card frame is up, and on the tactical-status board
+ // while it is not (idle / after a clip) — Jessica, 2026-12-17.
+ const frameVisible=isQuestionCardFrameVisible(project,states,now);
+ return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
  if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
   // An image draw sits on the tool's card frame when one is set (the
   // question-card frame, Jessica 2026-12-17): the frame fills the
