@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { formatYoutubeDuration, youtubePosition } from "../lib/youtube";
+import { formatYoutubeDuration, youtubePosition, YOUTUBE_BOW_STICKER_ART, YOUTUBE_FRAME_ART, defaultYoutubeSticker, safeYoutubeSticker } from "../lib/youtube";
 import type { YouTubeState } from "../lib/youtube";
 
 type Player = { destroy(): void; playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void; isMuted(): boolean; setVolume(n: number): void; getCurrentTime(): number; getPlayerState(): number; seekTo(n: number, allow: boolean): void; loadVideoById(options: Record<string, unknown>): void; cueVideoById(options: Record<string, unknown>): void };
@@ -97,9 +97,25 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   }, [ready, state?.playbackId, state?.action, state?.at, active]);
   useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true)player.current.mute();else player.current.unMute();}},[ready,state?.volume,state?.startMuted]);
   if (!active || !state) return null;
-  return <section aria-label={monitor ? "YouTube dashboard monitor" : "YouTube overlay player"} style={{ position: "absolute", left: state.placement.x+"%", top: state.placement.y+"%", width: state.placement.width+"%", height: state.placement.height+"%",  zIndex: 80, background: "#000", display: hidden ? "none" : "block" }}>
+  // The YouTube frame and the bow sticker are a package with the clip, not
+  // layers of their own: they render only while a clip is active, and the
+  // whole package hides again the moment the clip ends, errors, or stops —
+  // the looping animated backdrop underneath shows the rest of the time.
+  // No timer and no scoreboard ever ride with the YouTube frame.
+  // The dashboard's private monitor player stays bare: the framed preview
+  // lives in the placement preview on the dashboard, not in the monitor.
+  const sticker = monitor || state.sticker === null ? null : safeYoutubeSticker(state.sticker ?? defaultYoutubeSticker);
+  const stickerLeft = state.placement.x + (sticker ? sticker.x / 100 * state.placement.width : 0);
+  const stickerTop = state.placement.y + (sticker ? sticker.y / 100 * state.placement.height : 0);
+  const stickerWidth = sticker ? sticker.width / 100 * state.placement.width : 0;
+  const stickerHeight = sticker ? sticker.height / 100 * state.placement.height : 0;
+  return <section aria-label={monitor ? "YouTube dashboard monitor" : "YouTube overlay player"} style={monitor ? { position: "absolute", left: state.placement.x+"%", top: state.placement.y+"%", width: state.placement.width+"%", height: state.placement.height+"%", zIndex: 80, background: "#000", display: hidden ? "none" : "block" } : { position: "absolute", inset: 0, zIndex: 80, display: hidden ? "none" : "block" }}>
+    {!monitor && <img src={YOUTUBE_FRAME_ART} alt="" aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none" }} />}
+    <div style={monitor ? { width: "100%", height: "100%" } : { position: "absolute", left: state.placement.x+"%", top: state.placement.y+"%", width: state.placement.width+"%", height: state.placement.height+"%", background: "#000" }}>
     {state.durationSeconds != null && <span style={{position:"absolute",top:-24,right:0,color:"white",background:"#101827",padding:"2px 6px",fontSize:12}}>Video length: {formatYoutubeDuration(state.durationSeconds)}</span>}
     <div ref={root} style={{ width: "100%", height: "100%" }}/>
     {error && <p role="alert" style={{ position:"absolute",inset:0,padding:24,background:"#101827",color:"white" }}>{error}</p>}
+    </div>
+    {!monitor && sticker && <img src={YOUTUBE_BOW_STICKER_ART} alt="Gift bow sticker covering the video title" style={{ position: "absolute", left: stickerLeft+"%", top: stickerTop+"%", width: stickerWidth+"%", height: stickerHeight+"%", zIndex: 81, pointerEvents: "none" }} />}
   </section>;
 }

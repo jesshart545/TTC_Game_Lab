@@ -32,7 +32,7 @@ import { instantiateTemplateTools } from "../../../lib/game-templates";
 import { assetCategory, categoryMatchesFilter } from "../../../lib/asset-folders";
 import { assetPlaced, fileEditedCopy, fileGeneratedAsset, nextEditName } from "../../../lib/asset-filing";
 import YouTubeOverlayPlayer from "../../../components/YouTubeOverlayPlayer";
-import { youtubePlacement, youtubePosition, safeYoutubePlacement } from "../../../lib/youtube";
+import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../lib/youtube";
 import type { YouTubeState } from "../../../lib/youtube";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -727,20 +727,22 @@ export default function ProjectWorkspace() {
   }
 
   async function previewYoutube(command: Record<string, unknown>): Promise<YouTubeState> {
-    const action = command.action as YouTubeState["action"];
+    const action = command.action as YouTubeState["action"] | "stage";
     let next: YouTubeState;
-    if (action === "play") {
+    if (action === "play" || action === "stage") {
       const response = await fetch("/api/youtube?" + new URLSearchParams({video:String(command.videoId),region:String(command.region || "US")}), {cache:"no-store"});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Video is not embeddable.");
       if (data.video.durationSeconds && (Number(command.start) >= data.video.durationSeconds || command.end != null && Number(command.end) > data.video.durationSeconds + 1)) throw new Error("Choose clip times within the video's length.");
-      next = {action,videoId:data.video.id,title:data.video.title,durationSeconds:data.video.durationSeconds,startMuted:false,start:Number(command.start),end:command.end == null ? null : Number(command.end),position:Number(command.start),at:Date.now(),volume:Number(command.volume),placement:safeYoutubePlacement(command.placement),playbackId:crypto.randomUUID()};
+      // A staged package lands on the draft overlay PAUSED, in its frame
+      // with the bow sticker placed, exactly as it will land live.
+      next = {action: action === "stage" ? "pause" : "play",videoId:data.video.id,title:data.video.title,durationSeconds:data.video.durationSeconds,startMuted:false,start:Number(command.start),end:command.end == null ? null : Number(command.end),position:Number(command.start),at:Date.now(),volume:Number(command.volume),placement:safeYoutubePlacement(command.placement),sticker:safeYoutubeSticker(command.sticker),playbackId:crypto.randomUUID()};
     } else {
       if (!youtubePreview || youtubePreview.action === "stop") throw new Error("No preview clip is active.");
-      next = {...youtubePreview,action,position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
+      next = {...youtubePreview,action:action as YouTubeState["action"],position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
     }
     if (action === "play") youtubeActualPosition.current = Number(command.start);
-    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing.");
+    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it.");
     return next;
   }
   const builtWheels=useRef<{projectId:string;segments:Record<string,string[]>}|null>(null);
