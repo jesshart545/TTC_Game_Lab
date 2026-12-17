@@ -1,0 +1,303 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const load = require('./load.cjs');
+const { JSDOM } = require('jsdom');
+const React = require('react');
+const { createRoot } = require('react-dom/client');
+
+// The question-card frame (Jessica, 2026-12-17): one image set as the
+// background of every question card, filling the whole overlay, so no
+// draw ever shows up stacked on the backdrop. The Library action that
+// sets it, the render that shows it, and the timer that sits in its
+// dynamite box must all keep working — these tests fail if any of
+// them stops.
+
+const qc = load('lib/question-cards.ts');
+const { withQuestionCardFrame, questionCardFrameTargets, QUESTION_CARD_FRAME_BOX } = qc;
+
+function projectWith(tools) {
+  return { id: 'frame-test', assets: [], assetPools: [], compositions: [], controls: [], gameTools: tools, overlay: {} };
+}
+const cardTool = (id, overrides = {}) => ({
+  id, type: 'question-card', name: 'Question Cards', enabled: true, inToolbox: true, inOverlayBuild: true,
+  config: {
+    poolId: 'list1',
+    questionCard: { backgroundColor: '#101827', textColor: '#ffffff', fontSize: 48, x: 17.5, y: 30, width: 65, height: 25 },
+    answerCard: { backgroundColor: '#241139', textColor: '#ffffff', fontSize: 48, x: 17.5, y: 30, width: 65, height: 25 },
+    ...overrides,
+  },
+});
+const pickerTool = (id, overrides = {}) => ({
+  id, type: 'random-picker', name: 'Pick Five Draw', enabled: true, inToolbox: true, inOverlayBuild: true,
+  config: { source: 'cards', listId: 'list1', questionCard: { backgroundColor: '#101827', textColor: '#ffffff', fontSize: 48 }, ...overrides },
+});
+
+// ---------- Part A: the Library action's rule (pure lib) ----------
+// The box is created inside the loaded module's vm context, so
+// compare through JSON (the existing tests do the same for
+// vm-created values) rather than by prototype.
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
+
+const base = projectWith([
+  cardTool('cards'),
+  pickerTool('pick-five'),
+  { id: 'timer', type: 'countdown', name: 'Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20 } },
+  { id: 'board', type: 'scoreboard', name: 'Scoreboard', enabled: true, inToolbox: true, inOverlayBuild: true, config: { scoreMode: 'strikes', entries: [] } },
+  cardTool('disabled-cards', {}),
+]);
+base.gameTools[4].enabled = false;
+const before = JSON.stringify(base);
+const targets = questionCardFrameTargets(base);
+assert.deepEqual(targets.map(t => t.id), ['cards', 'pick-five'], 'the frame applies to the question-card tool and the random picker, not to timers, scoreboards, or disabled tools');
+const framed = withQuestionCardFrame(base, 'frame-key');
+assert.equal(framed.count, 2, 'two card tools take the frame');
+assert.equal(JSON.stringify(base), before, 'the input project is not mutated');
+const questionCard = framed.project.gameTools[0];
+assert.equal(questionCard.config.questionCard.backgroundKey, 'frame-key', 'the question card takes the frame as its background');
+assert.deepEqual(
+  { x: questionCard.config.questionCard.x, y: questionCard.config.questionCard.y, width: questionCard.config.questionCard.width, height: questionCard.config.questionCard.height },
+  { x: 0, y: 0, width: 100, height: 100 },
+  'the question card fills the whole overlay',
+);
+assert.equal(questionCard.config.questionCard.textColor, '#ffffff', 'the card keeps its own text colour');
+assert.equal(questionCard.config.questionCard.fontSize, 48, 'the card keeps its own font size');
+assert.equal(questionCard.config.answerCard.backgroundKey, 'frame-key', 'the answer side keeps the frame through the reveal');
+assert.deepEqual(
+  { x: questionCard.config.answerCard.x, y: questionCard.config.answerCard.y, width: questionCard.config.answerCard.width, height: questionCard.config.answerCard.height },
+  { x: 0, y: 0, width: 100, height: 100 },
+  'the answer card fills the whole overlay too',
+);
+const picker = framed.project.gameTools[1];
+assert.equal(picker.config.questionCard.backgroundKey, 'frame-key', 'the picker draw takes the frame as its card background');
+assert.equal(picker.config.questionCard.x, 0, 'the picker card fills the whole overlay');
+assert.equal(framed.project.gameTools[2], base.gameTools[2], 'the timer is untouched');
+assert.equal(framed.project.gameTools[3], base.gameTools[3], 'the scoreboard is untouched');
+assert.equal(framed.project.gameTools[4], base.gameTools[4], 'a disabled card tool is untouched');
+const empty = withQuestionCardFrame(projectWith([{ id: 'timer', type: 'countdown', name: 'Timer', enabled: true, config: { seconds: 20 } }]), 'frame-key');
+assert.equal(empty.count, 0, 'no card tool means nothing is applied');
+assert.equal(empty.project.gameTools.length, 1, 'the project is unchanged when there is nothing to apply to');
+const noKey = withQuestionCardFrame(base, '');
+assert.equal(noKey.count, 0, 'an empty asset key applies nothing');
+console.log('PASS: the Library frame action sets the image as the background of every question card, full-overlay, preserving the rest of the design.');
+
+// ---------- Shared jsdom + compile harness for the render tests ----------
+const Null = () => null;
+function compileQuestionCards() {
+  const exports = {};
+  const code = ts.transpileModule(fs.readFileSync('components/QuestionCards.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  vm.runInNewContext(code, {
+    exports,
+    require: id => {
+      if (id === 'react') return React;
+      if (id === 'react/jsx-runtime') return require('react/jsx-runtime');
+      if (id === './GameInfoTools') return { GameInfoOverlay: Null };
+      if (id.endsWith('.css')) return {};
+      if (id === '../lib/tool-style') return load('lib/tool-style.ts');
+      if (id === '../lib/game-tools') return load('lib/game-tools.ts');
+      if (id === '../lib/question-cards') return load('lib/question-cards.ts');
+      throw new Error('unstubbed import in QuestionCards harness: ' + id);
+    },
+    crypto: require('node:crypto').webcrypto,
+    console, setTimeout, clearTimeout, setInterval, clearInterval, Date, Math,
+    window: global.window, document: global.document,
+    ResizeObserver: global.ResizeObserver,
+  });
+  return exports;
+}
+
+(async () => {
+  const dom = new JSDOM('<!doctype html><html><body><main id="root"></main></body></html>', { url: 'https://example.test' });
+  global.window = dom.window;
+  global.document = dom.window.document;
+  global.HTMLElement = dom.window.HTMLElement;
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+  global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  Object.defineProperty(dom.window.document, 'fonts', { value: { load: async () => [] }, configurable: true });
+
+  const questionCardsExports = compileQuestionCards();
+  const { default: QuestionCards, StyledTimer } = questionCardsExports;
+  const frameAsset = { storageKey: 'frame-key', name: 'image_9c05f11a.jpg', type: 'image/jpeg', url: 'https://example.test/frame.png' };
+  const wyrAsset = { storageKey: 'wyr-img', name: 'wyr-1.png', type: 'image/png', url: 'https://example.test/wyr.png' };
+
+  async function render(element) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await React.act(async () => root.render(element));
+    return { container, root, unmount: async () => { await React.act(async () => root.unmount()); container.remove(); } };
+  }
+  function pickerProject(questionCard) {
+    return {
+      id: 'frame-render', name: 'Frame render', kind: 'talk', status: 'Draft', updatedAt: 'now',
+      assets: [frameAsset, wyrAsset], assetPools: [], compositions: [], controls: [],
+      gameTools: [
+        { id: 'picker1', type: 'random-picker', name: 'Pick Five Draw', enabled: true, inToolbox: true, inOverlayBuild: true, config: { source: 'cards', listId: 'list1', questionCard } },
+        { id: 'list1', type: 'card-list', name: 'Pick Five Challenges', enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: [{ id: 'c1', text: 'Give five examples', design: {} }] } },
+      ],
+      wheel: { segments: [], spinning: false, visible: false, enabled: false, title: '' },
+      gamePlan: {},
+    };
+  }
+  const drawState = (overrides = {}) => ({
+    version: 1, gameId: 'g1', used: ['q1'],
+    question: { id: 'q1', question: 'Give five examples of a heist movie.', answer: 'Any five.' },
+    shownAt: Date.now(), revealAt: null, cleared: false, selectedDesign: {}, ...overrides,
+  });
+
+  // A picker draw with no card of its own sits on the tool's frame.
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState() } }));
+    const card = container.querySelector('.fitted-card');
+    assert(card, 'a picker draw renders a card');
+    assert(card.style.backgroundImage.includes('frame.png'), 'the card shows the tool-level frame as its background');
+    await unmount();
+  }
+  // A picked card with its own background keeps it — the tool frame is
+  // the default, not an override.
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    project.assets.push({ storageKey: 'own-key', name: 'own.png', type: 'image/png', url: 'https://example.test/own.png' });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedDesign: { backgroundKey: 'own-key' } }) } }));
+    const card = container.querySelector('.fitted-card');
+    assert(card, 'a picker draw with its own design renders a card');
+    assert(card.style.backgroundImage.includes('own.png'), 'a picked card keeps its own background over the tool frame');
+    await unmount();
+  }
+  // An image draw sits on the frame when one is set, and alone when not.
+  {
+    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
+    const img = container.querySelector('img[src*="wyr.png"]');
+    assert(img, 'an image draw renders the picked image');
+    const frame = img.closest('div[style*="frame.png"]');
+    assert(frame, 'the frame fills the overlay behind the picked image');
+    await unmount();
+  }
+  {
+    const project = pickerProject({});
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
+    const img = container.querySelector('img[src*="wyr.png"]');
+    assert(img, 'an image draw without a frame still renders the picked image');
+    assert(!container.querySelector('div[style*="frame.png"]'), 'with no frame set, no frame layer is added');
+    await unmount();
+  }
+  // The countdown timer renders exactly at its saved placement — the
+  // dynamite display box on the frame (x 46, y 87, 8 by 7).
+  {
+    const tool = { id: 'timer1', type: 'countdown', name: 'Timer', config: { seconds: 20, placement: { x: 46, y: 87, width: 8, height: 7 }, appearance: { textColor: '#ff453a', accentColor: '#ff453a' } } };
+    const { container, unmount } = await render(React.createElement(StyledTimer, { tool, remaining: 20, total: 20 }));
+    const section = container.querySelector('section[aria-label="Timer"]');
+    assert(section, 'the timer renders');
+    assert.equal(section.style.left, '46%', 'the timer sits at the dynamite box left edge');
+    assert.equal(section.style.top, '87%', 'the timer sits at the dynamite box top edge');
+    assert.equal(section.style.width, '8%', 'the timer is as wide as the dynamite box');
+    assert.equal(section.style.height, '7%', 'the timer is as tall as the dynamite box');
+    assert.equal(section.textContent.includes('20'), true, 'the timer still shows its count');
+    await unmount();
+  }
+  // The timer honors its placed position at runtime: a positioned
+  // control wins, and a control left at the default stamp defers to
+  // the tool's own saved placement. This is the position the Build
+  // Space placement editor writes, so it is how a host puts the timer
+  // in the dynamite box — and the draft run follows the control's
+  // current record, so a reposition moves the showing timer.
+  function compileRuntime() {
+    const exports = {};
+    const code = ts.transpileModule(fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText;
+    const stubs = {
+      react: React,
+      'react/jsx-runtime': require('react/jsx-runtime'),
+      './OverlayAsset': { overlayAssetStyle: () => ({}) },
+      '../lib/sequences': { runSequence: async () => {} },
+      '../lib/control-connections': { controlConnectionError: () => '' },
+      '../lib/board-design': { mediaKind: () => 'image' },
+      '../lib/build-controls': load('lib/build-controls.ts'),
+      './ChanceTools': { WheelDisplay: Null, DiceDisplay: Null, CoinDisplay: Null, PlinkoDisplay: Null, HigherLowerDisplay: Null, CliffhangerDisplay: Null },
+      './CityCrimeSceneOverlay': { default: Null },
+      '../lib/coin-cycle': { nextCoinPhase: () => 'show' },
+      '../lib/timer-controls': load('lib/timer-controls.ts'),
+      '../lib/coin-toss': { coinOutcome: () => 'Heads' },
+      './BoardDesigner': { BoardSurface: Null },
+      './GameInfoTools': { GameInfoOverlay: Null },
+      '../lib/game-tools': load('lib/game-tools.ts'),
+      '../lib/plinko-art': load('lib/plinko-art.ts'),
+      '../lib/chance-art': load('lib/chance-art.ts'),
+      '../lib/bank': load('lib/bank.ts'),
+      '../lib/dj-deck': load('lib/dj-deck.ts'),
+      '../lib/sound-board': load('lib/sound-board.ts'),
+      './QuestionCards': questionCardsExports,
+      '../lib/question-cards': load('lib/question-cards.ts'),
+      '../lib/tool-style': load('lib/tool-style.ts'),
+      './CompositionPlayer': { default: Null, defaultOverlayResult: { x: 0, y: 0, width: 100, height: 100, entrance: 'fade', exit: 'fade', entranceSeconds: 0.3, exitSeconds: 0.3, layer: 10 } },
+      './GameToolEditor': { toolStyle: () => ({}), ToolArtwork: Null, overlayToolPlacement: () => ({}) },
+    };
+    vm.runInNewContext(code, {
+      exports,
+      require: id => {
+        if (stubs[id]) return stubs[id];
+        throw new Error('unstubbed import in RuntimeActionLayers harness: ' + id);
+      },
+      crypto: require('node:crypto').webcrypto,
+      window: global.window, document: global.document,
+      console, setInterval, clearInterval, setTimeout, clearTimeout,
+    });
+    return exports;
+  }
+  const { default: RuntimeActionLayers, useRuntimeActions } = compileRuntime();
+  const runtimeApi = {};
+  function Harness({ project, live }) {
+    const runtime = useRuntimeActions(project);
+    runtimeApi.fire = control => { try { runtime.fire(control); } catch {} };
+    runtimeApi.reset = () => runtime.resetGame();
+    return React.createElement(RuntimeActionLayers, { runtime, project, live });
+  }
+  function timerProject(overlayResult) {
+    return {
+      id: 'timer-pos', name: 'Timer position', kind: 'talk', status: 'Draft', updatedAt: 'now',
+      assets: [], assetPools: [], compositions: [],
+      gameTools: [{ id: 'timer1', type: 'countdown', name: 'Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20, placement: { x: 10, y: 10, width: 20, height: 10 } } }],
+      controls: [{ id: 'c-show', label: 'Show Timer', detail: 'Show the timer', action: 'timer.show.timer1', toolIds: ['timer1'], overlayResult }],
+      wheel: { segments: [], spinning: false, visible: false, enabled: false, title: '' },
+      gamePlan: {},
+    };
+  }
+  const dynamite = { x: 46, y: 87, width: 8, height: 7, entrance: 'fade', exit: 'fade', entranceSeconds: 0.3, exitSeconds: 0.3, layer: 10 };
+  // The "never positioned" stamp (lib/build-controls.ts initialResult) —
+  // not CompositionPlayer's defaultOverlayResult, which is a different
+  // default (a full-overlay composition) and counts as a deliberate spot.
+  const stamp = { x: 15, y: 20, width: 70, height: 60, entrance: 'none', exit: 'none', entranceSeconds: 0, exitSeconds: 0, layer: 20 };
+  {
+    const project = timerProject(dynamite);
+    const { container, unmount } = await render(React.createElement(Harness, { project, live: false }));
+    await React.act(async () => runtimeApi.fire(project.controls[0]));
+    const section = container.querySelector('section[aria-label="Timer"]');
+    assert(section, 'the timer renders after its control fires');
+    assert.equal(section.style.left, '46%', 'a positioned control puts the timer in the dynamite box');
+    assert.equal(section.style.top, '87%');
+    assert.equal(section.style.width, '8%');
+    assert.equal(section.style.height, '7%');
+    await React.act(async () => runtimeApi.reset());
+    await unmount();
+  }
+  {
+    const project = timerProject(stamp);
+    const { container, unmount } = await render(React.createElement(Harness, { project, live: false }));
+    await React.act(async () => runtimeApi.fire(project.controls[0]));
+    const section = container.querySelector('section[aria-label="Timer"]');
+    assert(section, 'the timer renders with a default-stamped control');
+    assert.equal(section.style.left, '10%', 'a default-stamped control defers to the tool’s own saved placement');
+    assert.equal(section.style.top, '10%');
+    assert.equal(section.style.width, '20%');
+    assert.equal(section.style.height, '10%');
+    await React.act(async () => runtimeApi.reset());
+    await unmount();
+  }
+  console.log('PASS: picker draws sit on the tool frame (or keep their own background), image draws sit on the frame behind the image, the timer renders at its saved placement, and a positioned timer control wins over the tool placement at runtime.');
+})().catch(error => { console.error(error); process.exit(1); });

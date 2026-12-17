@@ -57,8 +57,17 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
 }
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){
  const now=useCardClock();return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state}/>;
- if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;return <img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:'15%',top:'20%',width:'70%',height:'60%',...overlayToolPlacement(tool),objectFit:'contain',zIndex:50}}/>;}
+ if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
+  // An image draw sits on the tool's card frame when one is set (the
+  // question-card frame, Jessica 2026-12-17): the frame fills the
+  // overlay behind the picked image, which keeps its own placement
+  // in the frame's black center. With no frame set, the image renders
+  // exactly as before.
+  const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
+  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:'15%',top:'20%',width:'70%',height:'60%',...overlayToolPlacement(tool),objectFit:'contain',zIndex:50}}/>;
+  if(!frame?.url)return img;
+  return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}
 
- return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:state.selectedDesign||{}}}:tool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/></div>;
+ return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:{...cardDesign(tool),...(state.selectedDesign||{})}}}:tool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/></div>;
  })}</>;
 }

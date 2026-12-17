@@ -17,7 +17,7 @@ import OverlayAsset from "../../../components/OverlayAsset";
 import QuestionCardEditor from "../../../components/QuestionCardEditor";
 import QuestionHostPanel from "../../../components/QuestionHostPanel";
 import GoogleSearch from "../../../components/GoogleSearch";
-import {createCardSystem} from "../../../lib/question-cards";
+import {createCardSystem, withQuestionCardFrame} from "../../../lib/question-cards";
 import { uniqueTriviaListName } from "../../../lib/trivia-list-name";
 import BuildSpace, { type BuildEntryRequest } from "../../../components/BuildSpace";
 import StageReview from "../../../components/StageReview";
@@ -312,6 +312,17 @@ export default function ProjectWorkspace() {
         const index = (projectRef.current || project).assets.findIndex(item => (item.storageKey || item.name) === (asset.storageKey || asset.name));
         setLibraryDrawerOpen(false);
         if (index >= 0) placeSceneImage(index, role);
+      }}
+      // The question-card frame (Jessica, 2026-12-17): set an image as
+      // the background of every question card, full-overlay. The drawer
+      // stays open so the creator sees the confirmation notice; the
+      // frame itself only shows when a card is drawn, never on its own.
+      onUseAsCardBackground={(asset) => {
+        const latest = projectRef.current || project;
+        const key = asset.storageKey || asset.name;
+        const { project: next, count } = withQuestionCardFrame(latest, key);
+        if (count > 0) persist(next);
+        return count;
       }}
       onOpenWorkshopSection={section => { setLibraryDrawerOpen(false); openSavedWorkshop(section); }}
       onGoToStage={() => { setLibraryDrawerOpen(false); chooseWorkflowStep(1); }}

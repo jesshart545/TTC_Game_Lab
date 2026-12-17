@@ -5,6 +5,7 @@ import type { Project, ProjectAsset } from "../lib/project";
 import { assetCategory, categoryMatchesFilter, mediaFolders } from "../lib/asset-folders";
 import { isImage, isVideo } from "../lib/workshop-libraries";
 import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
+import { questionCardFrameTargets } from "../lib/question-cards";
 import AssetFolders from "./AssetFolders";
 import AssetThumbnail from "./AssetThumbnail";
 import { BoardSurface } from "./BoardDesigner";
@@ -25,7 +26,7 @@ import BuildOverlayPreview from "./BuildOverlayPreview";
  * carries NO upload door: uploads live in Imagine and Create, and
  * Set the Stage carries no upload at all (owner ruling, 2026-11-12).
  */
-export default function ProjectLibraryDrawer({ project, area, onClose, onViewAsset, onPlaceAsset, onOpenWorkshopSection }: {
+export default function ProjectLibraryDrawer({ project, area, onClose, onViewAsset, onPlaceAsset, onUseAsCardBackground, onOpenWorkshopSection }: {
   project: Project;
   /** 0 Imagine and Create, 1 Set the Stage, 2 Showtime! */
   area: 0 | 1 | 2;
@@ -34,6 +35,10 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
   onViewAsset: (key: string) => void;
   /** Place an image/video on the overlay (Set the Stage only). */
   onPlaceAsset: (asset: ProjectAsset, role: "background" | "layer") => void;
+  /** Set an image as the background of every question card in the
+   *  project (the question-card frame, Jessica 2026-12-17). Returns
+   *  how many card tools were updated. */
+  onUseAsCardBackground: (asset: ProjectAsset) => number;
   /** Open the workshop at a section (1 tools, 2 scenes). */
   onOpenWorkshopSection: (section: 1 | 2) => void;
   /** Retained for the page's call signature; the drawer offers no
@@ -69,6 +74,17 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
     onPlaceAsset(asset, role);
     setNotice(role === "background" ? `${asset.name} is the draft background.` : `${asset.name} is an image layer over your draft background.`);
   };
+  // Card tools that can take a frame background (the question-card
+  // frame, Jessica 2026-12-17): the button only appears when there is
+  // a question card to put the frame on.
+  const cardTools = questionCardFrameTargets(project);
+  const useAsCardBackground = (asset: ProjectAsset) => {
+    const count = onUseAsCardBackground(asset);
+    setNotice(count > 0 ? `${asset.name} is the background for your question cards.` : `No question card in this project yet — the frame was not applied.`);
+  };
+  const cardBackgroundButton = (asset: ProjectAsset) => (area === 0 || area === 1) && isImage(asset) && cardTools.length > 0
+    ? <button type="button" className="build-btn" onClick={() => useAsCardBackground(asset)}>Use as question card background</button>
+    : null;
   return (
     <div className="library-drawer-backdrop" onClick={onClose}>
       <section className="library-drawer" role="dialog" aria-modal="true" aria-label={`Library — ${project.name}`} onClick={event => event.stopPropagation()}>
@@ -100,10 +116,10 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
                   <span className="workshop-asset-name">{asset.name}</span>
                   <small>{kindLabel(kind)}</small>
                   {area === 1 && (isImage(asset) || isVideo(asset))
-                    ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button></>
+                    ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}</>
                     : area === 1
                       ? <small>Ask Jewel to place this one on your stage.</small>
-                      : <button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>}
+                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>{cardBackgroundButton(asset)}</>}
                 </div>
               );
             })}
@@ -123,10 +139,10 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
                   <span className="workshop-asset-name">{asset.name}</span>
                   <small>{kindLabel(kind)}</small>
                   {area === 1 && (isImage(asset) || isVideo(asset))
-                    ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button></>
+                    ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}</>
                     : area === 1
                       ? <small>Ask Jewel to place this one on your stage.</small>
-                      : <button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>}
+                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>{cardBackgroundButton(asset)}</>}
                 </div>
               );
             }} />}
