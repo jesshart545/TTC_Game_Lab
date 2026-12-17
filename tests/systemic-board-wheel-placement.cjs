@@ -512,4 +512,34 @@ console.log('PASS: the board plays by Jessica\u2019s rules — 95% phrases, vowe
 }
 console.log('PASS: the Upload button is always on the one Imagine and Create page, next to the Library button.');
 
+
+// ---------------------------------------------------------------------------
+// 11. The published overlay shows only what the host fires — except the background
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-16 — the Yippee Ki Yay live overlay showed every
+// feature at once as stacked tiles, instead of each feature staying
+// hidden until its dashboard control plays it. The published overlay
+// page had its own render list that ignored the hide-until-played rule
+// the editor uses: it rendered every enabled, placed tool as a static
+// panel. The wheel and the scoreboard sat there from the moment the
+// page loaded — and showed twice when the host did press. The rule, as
+// Jessica stated it: nothing sits on the overlay without being
+// triggered in the dashboard by the host — the background excepted.)
+{
+  const overlay = fs.readFileSync(path.resolve('app/published/[slug]/overlay/page.tsx'), 'utf8');
+  // Fire-only tools never render as static panels in the published map:
+  // ToolRun owns them when fired, exactly as the editor does.
+  for (const type of ['blank-board', 'wheel', 'dice', 'coin-toss', 'poll', 'trivia-list']) {
+    assert.ok(overlay.includes(`activeTool.type==="${type}"`), `the published overlay map names ${type}`);
+  }
+  assert.ok(overlay.includes('if(activeTool.type==="blank-board"||activeTool.type==="wheel"||activeTool.type==="dice"||activeTool.type==="coin-toss"||activeTool.type==="poll"||activeTool.type==="trivia-list")return null'), 'the published overlay map returns null for fire-only tools instead of rendering them as static panels');
+  // The scoreboard is owned by QuestionCards, never by the static map.
+  assert.ok(overlay.includes('if(activeTool.type==="scoreboard")return null'), 'the published overlay map returns null for the scoreboard — QuestionCards owns its one copy');
+  // The background is the exception and is untouched: the page still
+  // renders its background asset on the overlay.
+  assert.ok(overlay.includes('<OverlayAsset'), 'the published overlay still renders its background asset');
+  assert.ok(overlay.includes('backgroundAsset'), 'the published overlay still has its background');
+}
+console.log('PASS: the published overlay shows only what the host fires — except the background.');
+
 console.log('systemic-board-wheel-placement: all assertions passed');
