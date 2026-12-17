@@ -13,8 +13,9 @@ function validateOverlayResult(value:unknown){
 // Catch omitted explicit settings before the application accepts a model edit.
 export function validateExplicitSettings(request:string,response:unknown){
  const responseData=record(response),draftChanges=record(responseData.changes);
- if(/\btimer\b/i.test(request)&&/\b(?:cycle|cycles|cycling)\b/i.test(String(responseData.reply||''))&&!/\b(?:cycle|cycles|cycling)\b/i.test(request))throw new Error('The user did not request a timer press cycle. Timer show, start/pause, reset and hide are separate supported actions. Do not invent a duration editor on a button.');
- const perPress=/\b(?:each|every)\s+(?:press|click)\b|\b(?:first|second|third)\s+(?:press|click)\b/i.test(request);
+ const pressSequence=/\b(?:cycle|cycles|cycling)\b|\b(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))\s+(?:press|click)\b|\b(?:first|second|third)\s+(?:press|click)\b/i.test(request);
+ if(/\btimer\b/i.test(request)&&/\b(?:cycle|cycles|cycling)\b/i.test(String(responseData.reply||''))&&!pressSequence)throw new Error('The user did not request a timer press cycle. Timer show, start/pause, reset and hide are separate supported actions. Do not invent a duration editor on a button.');
+ const perPress=/\b(?:each|every)\s+(?:press|click)\b|\b(?:first|second|third|1st|2nd|3rd|\d+(?:st|nd|rd|th))\s+(?:press|click)\b/i.test(request);
  const wholeSequence=/\b(?:each|every)\s+(?:press|click)\b[^.\n]{0,45}\b(?:all|entire|whole)\b/i.test(request);
  if(perPress&&!wholeSequence&&Array.isArray(draftChanges.sequences)&&draftChanges.sequences.some((s:any)=>s.sequenceMode!=='per-press'))throw new Error('This request advances one action per press. Set changes.sequences[].sequenceMode to per-press, or use coinCycles for a coin Show / Flip / Remove cycle.');
  if(wholeSequence&&draftChanges.sequences?.some((s:any)=>s.sequenceMode==='per-press'))throw new Error('The user requested all actions on each press. Set sequenceMode all.');

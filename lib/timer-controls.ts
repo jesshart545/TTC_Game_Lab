@@ -7,8 +7,8 @@ export function timerTransition(previous:TimerState|undefined,operation:string,s
  if(operation==='show')return {...state,visible:true,remaining,at};
  if(operation==='hide')return {...state,visible:false,running:false,remaining,at};
  if(operation==='reset')return {visible:state.visible,running:false,remaining:seconds,at};
- // toggle: show and start, or pause; restart from full duration when remaining is zero
- return {visible:true,running:!state.running,remaining:remaining>0?remaining:seconds,at};
+ // toggle: show and start, or pause; restart from full duration when remaining is zero or when starting from hidden, so a hide ends the round and the next start is fresh
+ return {visible:true,running:!state.running,remaining:(remaining>0&&state.visible)?remaining:seconds,at};
 }
 export function timerShowOnlyIntent(text:string){
  return /\b(?:timer|countdown)\b/i.test(text)&&/\b(?:add|show|display|place|put)\b/i.test(text)&&/\b(?:overlay|screen|button)\b/i.test(text)&&(/\b(?:only|just)\b/i.test(text)||/\b(?:don.t|do not|without|shouldn.t|mustn.t|not)\b[^.\n]{0,35}\bstart/i.test(text)||/\b(?:separate|another|different)\s+button\b[^.\n]{0,40}\bstart/i.test(text));
