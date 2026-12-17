@@ -288,12 +288,22 @@ function compileQuestionCards() {
     runtimeApi.reset = () => runtime.resetGame();
     return React.createElement(RuntimeActionLayers, { runtime, project, live });
   }
+  // The timer renders only while the question-card frame is visible
+  // (Jessica, 2026-12-17): it lives on the frame's dynamite box, so
+  // a timer-only project shows no timer at all. These position tests
+  // therefore include a drawn, framed question card, and the timer
+  // renders in its dynamite box on that frame.
   function timerProject(overlayResult) {
+    const framed = { backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
     return {
       id: 'timer-pos', name: 'Timer position', kind: 'talk', status: 'Draft', updatedAt: 'now',
-      assets: [], assetPools: [], compositions: [],
-      gameTools: [{ id: 'timer1', type: 'countdown', name: 'Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20, placement: { x: 10, y: 10, width: 20, height: 10 } } }],
+      assets: [frameAsset], assetPools: [], compositions: [],
+      gameTools: [
+        cardTool('cards', { questionCard: { ...framed, backgroundColor: '#101827', textColor: '#ffffff', fontSize: 48 }, answerCard: { ...framed, backgroundColor: '#241139', textColor: '#ffffff', fontSize: 48 } }),
+        { id: 'timer1', type: 'countdown', name: 'Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20, placement: { x: 10, y: 10, width: 20, height: 10 } } },
+      ],
       controls: [{ id: 'c-show', label: 'Show Timer', detail: 'Show the timer', action: 'timer.show.timer1', toolIds: ['timer1'], overlayResult }],
+      cardPreviewStates: { cards: drawState() },
       wheel: { segments: [], spinning: false, visible: false, enabled: false, title: '' },
       gamePlan: {},
     };
