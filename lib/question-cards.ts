@@ -66,6 +66,28 @@ export const QUESTION_CARD_FRAME_CENTER={x:15,y:20,width:70,height:60};
 export function questionCardFrameTargets(project:Project):GameTool[]{
  return (project.gameTools||[]).filter(t=>t.enabled&&(t.type==='question-card'||t.type==='random-picker'));
 }
+/** The question-card frame is on the overlay only while a drawn card
+ *  is showing on it (Jessica, 2026-12-17): the frame is the card's
+ *  background, so it is visible exactly when a question-card or
+ *  random-picker tool — the only tools the frame is set on — is
+ *  staged, has a card drawn (not hidden), and the current phase's
+ *  design carries a background image that resolves to an asset.
+ *  The countdown timer lives on the frame's dynamite box, so it
+ *  exists only while the frame is visible: no frame, no timer. */
+export function isQuestionCardFrameVisible(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
+ return questionCardFrameTargets(project).some(tool=>{
+  if(!tool.inOverlayBuild)return false;
+  const state=states[tool.id];
+  if(!state)return false;
+  const phase=cardPhase(project,tool,state,now);
+  if(phase==='hidden')return false;
+  const design=cardDesign(tool,phase==='answer');
+  const key=design.backgroundKey;
+  if(typeof key!=='string'||!key)return false;
+  const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
+  return Boolean(asset?.url);
+ });
+}
 /** Set an image as the background of every question card in the
  *  project — the Library's "Use as question card background" action.
  *  Writes the asset key as backgroundKey and the full-overlay box

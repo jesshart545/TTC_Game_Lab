@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Project, ProjectAsset } from "../lib/project";
 import { assetCategory, categoryMatchesFilter, mediaFolders } from "../lib/asset-folders";
+import { assetOccurrence, resolveAssetIndex } from "../lib/asset-deletion";
 import { isImage, isVideo } from "../lib/workshop-libraries";
 import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
 import { questionCardFrameTargets } from "../lib/question-cards";
@@ -56,7 +57,7 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onPlaceAs
   /** Rename the asset at this index. */
   onRenameAsset: (index: number, name: string) => void;
   /** Delete this asset (opens the confirm). */
-  onDeleteAsset: (asset: ProjectAsset) => void;
+  onDeleteAsset: (asset: ProjectAsset, index?: number) => void;
   /** Save the changed asset pools. */
   onPoolsChange: (pools: NonNullable<Project["assetPools"]>) => void;
   /** Save the changed project (playback options in the details box). */
@@ -74,9 +75,20 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onPlaceAs
   // 2026-12-17). Derived from the live project each render, so a
   // deleted asset closes its own box instead of showing stale data.
   const [viewAssetKey, setViewAssetKey] = useState<string | null>(null);
+  // Which copy of the viewed file is open (Delete fix, 2026-12-17): two
+  // copies share a key, so the key alone would always open — and delete
+  // — the first copy. The occurrence names the exact copy.
+  const [viewAssetOccurrence, setViewAssetOccurrence] = useState(0);
   const assets = project.assets || [];
-  const viewAssetIndex = viewAssetKey ? assets.findIndex(a => (a.storageKey || a.name) === viewAssetKey) : -1;
+  const viewAssetIndex = viewAssetKey ? resolveAssetIndex(assets, viewAssetKey, viewAssetOccurrence) : -1;
   const viewAsset = viewAssetIndex >= 0 ? assets[viewAssetIndex] : null;
+  // Open a tile's details box in this drawer, naming the exact copy.
+  const openViewAsset = (asset: ProjectAsset) => {
+    const absoluteIndex = assets.indexOf(asset);
+    setViewAssetKey(asset.storageKey || asset.name);
+    setViewAssetOccurrence(assetOccurrence(assets, absoluteIndex));
+  };
+  const closeViewAsset = () => { setViewAssetKey(null); setViewAssetOccurrence(0); };
   // Library rule (Jessica, 2026-12-12, hard rule): only real things.
   // Tools: only tools designed and made for this game, with their real
   // contents — never blank templates. Pools: only pools holding files.
@@ -120,18 +132,22 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onPlaceAs
   const assetTile = (asset: ProjectAsset) => {
     const key = asset.storageKey || asset.name;
     const kind = assetCategory(asset);
+    // The same object references live in project.assets, so indexOf
+    // names the exact copy — the duplicate is not the first copy
+    // wearing the same key (Delete fix, 2026-12-17).
+    const absoluteIndex = assets.indexOf(asset);
     return (
-      <div key={key} className="library-drawer-asset">
-        <button type="button" className="library-drawer-asset-open" onClick={() => setViewAssetKey(key)} aria-label={`View ${asset.name}`}>
+      <div key={`${key}:${absoluteIndex}`} className="library-drawer-asset">
+        <button type="button" className="library-drawer-asset-open" onClick={() => openViewAsset(asset)} aria-label={`View ${asset.name}`}>
           <AssetThumbnail asset={asset} kind={kind} />
           <span className="workshop-asset-name">{asset.name}</span>
           <small>{kindLabel(kind)}</small>
         </button>
         {area === 1 && (isImage(asset) || isVideo(asset))
-          ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}<button type="button" className="build-btn" onClick={() => setViewAssetKey(key)}>View</button></>
+          ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}<button type="button" className="build-btn" onClick={() => openViewAsset(asset)}>View</button></>
           : area === 1
             ? <small>Ask Jewel to place this one on your stage.</small>
-            : <><button type="button" className="build-btn" onClick={() => setViewAssetKey(key)}>View</button>{cardBackgroundButton(asset)}</>}
+            : <><button type="button" className="build-btn" onClick={() => openViewAsset(asset)}>View</button>{cardBackgroundButton(asset)}</>}
       </div>
     );
   };
@@ -200,13 +216,13 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onPlaceAs
             : <ul>{scenes.map(scene => <li key={scene.id}>{scene.name} · {scene.clips.length} {scene.clips.length === 1 ? "clip" : "clips"}</li>)}</ul>}
           <button type="button" className="build-btn" onClick={() => onOpenWorkshopSection(2)}>Open scenes in Imagine and Create</button>
         </section>
-        {viewAsset && <AssetDetailsDialog key={viewAsset.storageKey || viewAsset.name} label={`Actions for ${viewAsset.name}`} onClose={() => setViewAssetKey(null)}>
+        {viewAsset && <AssetDetailsDialog key={`${viewAsset.storageKey || viewAsset.name}:${viewAssetIndex}`} label={`Actions for ${viewAsset.name}`} onClose={closeViewAsset}>
           <AssetDetailsContent project={project} asset={viewAsset} assetIndex={viewAssetIndex} status={notice}
-            onClose={() => setViewAssetKey(null)}
-            onEdit={() => { setViewAssetKey(null); onEditAsset(viewAssetIndex); }}
-            onMakeVariation={(asset) => { setViewAssetKey(null); onMakeVariation(asset); }}
+            onClose={closeViewAsset}
+            onEdit={() => { closeViewAsset(); onEditAsset(viewAssetIndex); }}
+            onMakeVariation={(asset) => { closeViewAsset(); onMakeVariation(asset); }}
             onRename={onRenameAsset}
-            onDelete={onDeleteAsset}
+            onDelete={(asset) => onDeleteAsset(asset, viewAssetIndex)}
             onPoolsChange={onPoolsChange}
             onPersist={onPersist} />
         </AssetDetailsDialog>}

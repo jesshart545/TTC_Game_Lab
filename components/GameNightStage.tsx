@@ -29,8 +29,10 @@ type GameNightDoors = {
   openMediaEditor: (assetIndex: number) => void;
   upload: () => void;
   /** Ask the page to delete one stored asset (the page confirms first,
-   *  then runs its normal asset-deletion path). */
-  deleteAsset: (asset: ProjectAsset) => void;
+   *  then runs its normal asset-deletion path). The index names the
+   *  exact copy when the caller has it: two copies of one file share
+   *  a key, so a key alone would delete the first copy. */
+  deleteAsset: (asset: ProjectAsset, index?: number) => void;
 };
 
 type StageProps = {

@@ -1,7 +1,7 @@
 "use client";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { clipTime, formatYoutubeDuration, safeYoutubePlacement, youtubeId, youtubePlacement } from "../lib/youtube";
-import type { YouTubeState, YouTubeVideo, YouTubePlacement } from "../lib/youtube";
+import { clipTime, formatYoutubeDuration, safeYoutubePlacement, youtubeId, youtubePlacement, defaultYoutubeSticker, safeYoutubeSticker } from "../lib/youtube";
+import type { YouTubeState, YouTubeVideo, YouTubePlacement, YouTubeSticker } from "../lib/youtube";
 import type { PrivatePlaybackControls } from "./YouTubeOverlayPlayer";
 import YouTubeOverlayPlayer from "./YouTubeOverlayPlayer";
 import YouTubePlacementPreview from "./YouTubePlacementPreview";
@@ -23,6 +23,7 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
   const [query,setQuery] = useState(""), [link,setLink] = useState(""), [results,setResults] = useState<YouTubeVideo[]>([]);
   const [selected,setSelected] = useState<YouTubeVideo|null>(null), [start,setStart] = useState("0"), [end,setEnd] = useState("");
   const [volume,setVolume] = useState(80), [placement,setPlacement] = useState(safeYoutubePlacement(initialPlacement || youtubePlacement));
+  const [sticker,setSticker] = useState<YouTubeSticker>(defaultYoutubeSticker);
   const [busy,setBusy] = useState(false), [message,setMessage] = useState(""), [error,setError] = useState(""), [state,setState] = useState<YouTubeState|null>(null);
   const [feedback,setFeedback] = useState<{playbackId:string;status:string;errorCode?:number}|null>(null), [configured,setConfigured] = useState<boolean|null>(null);
   useEffect(()=>{setPlacement(safeYoutubePlacement(initialPlacement || youtubePlacement));},[initialPlacement?.x,initialPlacement?.y,initialPlacement?.width,initialPlacement?.height]);
@@ -52,18 +53,23 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
       const response = await fetch(endpoint+"?"+new URLSearchParams(params), { headers,cache:"no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "YouTube request failed.");
-      if (fromLink) { if(rejected.current.has(data.video.id)) throw new Error("YouTube rejected this video during playback. Choose another video."); setSelected(data.video); setMessage(`Video selected privately. Press Play on overlay when ready.`); }
+      if (fromLink) { if(rejected.current.has(data.video.id)) throw new Error("YouTube rejected this video during playback. Choose another video."); setSelected(data.video); setSticker(defaultYoutubeSticker); setMessage(`Video selected privately. Place the bow sticker over the title, then push the package to the overlay.`); }
       else { const videos=(data.videos || []).filter((video:YouTubeVideo)=>!rejected.current.has(video.id)); setResults(videos); setMessage(videos.length ? "Choose a video. Nothing will appear on the overlay yet." : "No playable videos found. Try another search."); }
     } catch(e) { setError(e instanceof Error ? e.message : "YouTube request failed."); }
     finally { setBusy(false); }
   }
-  async function command(action: "play"|"pause"|"resume"|"stop") {
+  // Push sends the whole package — clip in its frame with the bow sticker
+  // placed over the title — to the overlay all at once, and it lands PAUSED.
+  // The host starts it from this dashboard with Play package on overlay.
+  // There is no play control on the overlay itself: it is strictly the
+  // broadcast version of the package stacked here.
+  async function command(action: "play"|"pause"|"resume"|"stop"|"stage") {
     if (busy) return; setBusy(true); setError(""); setMessage("");
     try {
       const begin = clipTime(start), finish = end.trim() ? clipTime(end) : null;
-      if (action === "play" && (!selected || begin === null || end.trim() && finish === null || finish !== null && begin !== null && finish <= begin)) throw new Error("Choose a video and a valid start/end range.");
-      if (action === "play" && selected?.durationSeconds && (begin! >= selected.durationSeconds || finish !== null && finish > selected.durationSeconds + 1)) throw new Error("Choose clip times within the video's length ("+formatYoutubeDuration(selected.durationSeconds)+").");
-      const body = { action, ...(action === "play" ? { videoId:selected!.id,region,startMuted:false,start:begin,end:finish,volume,placement } : {}) };
+      if ((action === "play" || action === "stage") && (!selected || begin === null || end.trim() && finish === null || finish !== null && begin !== null && finish <= begin)) throw new Error("Choose a video and a valid start/end range.");
+      if ((action === "play" || action === "stage") && selected?.durationSeconds && (begin! >= selected.durationSeconds || finish !== null && finish > selected.durationSeconds + 1)) throw new Error("Choose clip times within the video's length ("+formatYoutubeDuration(selected.durationSeconds)+").");
+      const body = { action, ...(action === "play" || action === "stage" ? { videoId:selected!.id,region,startMuted:false,start:begin,end:finish,volume,placement,sticker } : {}) };
       let next: YouTubeState;
       if (onCommand) next = await onCommand(body);
       else {
@@ -73,7 +79,7 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
         next = data.state;
       }
       setState(next); setFeedback(null);
-      setMessage(action === "stop" ? `YouTube stopped and hidden on the ${destination}.` : action === "play" ? `Play sent to the ${destination}. Waiting for the player…` : action === "pause" ? `Pause sent to the ${destination}.` : `Resume sent to the ${destination}.`);
+      setMessage(action === "stop" ? `YouTube stopped and hidden on the ${destination}.` : action === "stage" ? `Package is on the ${destination}, paused in its frame with the bow sticker placed. Press Play package on overlay when ready.` : action === "play" ? `Play sent to the ${destination}. Waiting for the player…` : action === "pause" ? `Pause sent to the ${destination}.` : `Resume sent to the ${destination}.`);
     } catch(e) { setError(e instanceof Error ? e.message : "Could not send the player command."); }
     finally { setBusy(false); }
   }
@@ -87,6 +93,7 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
     setSelected(previous=>previous?.id===videoId ? null : previous);
   },[currentState?.playbackId,currentState?.videoId,currentFeedback?.playbackId,currentFeedback?.errorCode]);
   const active = currentState && currentState.action !== "stop" && !["error","timeout","ended"].includes(currentFeedback?.playbackId===currentState.playbackId ? currentFeedback.status : "");
+  const packagePaused = Boolean(currentState && currentState.action === "pause" && !["playing","playing-muted","error","timeout","ended"].includes(currentFeedback?.playbackId===currentState.playbackId ? currentFeedback.status : ""));
   const playerStatus = currentFeedback && currentState && currentFeedback.playbackId === currentState.playbackId ? currentFeedback.status : "";
   const statusText: Record<string,string> = {loading:"YouTube is loading the video…",stalled:"YouTube has not made playback progress. The player remains available; retry or choose another video when ready.",buffering:"YouTube is buffering the video…",timeout:"The video did not start or stopped buffering. It has been hidden; retry or choose another video.","playing-muted":"The browser source reports muted playback. Press Play on overlay again to restart with the selected volume.",playing:"Playing on the overlay.",paused:"Paused on the overlay.",ended:"The clip has finished.",blocked:"The streaming browser source blocked playback. Audio is enabled by the site. Check the browser source playback permission, then retry from this dashboard.",error:"This video cannot play on the overlay. Choose another video."};
   // The private player never consumes broadcast state or sends overlay commands.
@@ -95,18 +102,20 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
     return {action:"pause",videoId:selected.id,title:selected.title,start:0,end:null,position:0,at:0,volume,startMuted:false,durationSeconds:selected.durationSeconds,placement:{x:0,y:0,width:100,height:100},playbackId:"dashboard-selected-"+selected.id};
   },[selected?.id,selected?.durationSeconds,volume]);
   return <section className="youtube-host-panel" aria-label="YouTube host controls">
-    <h3>YouTube · Live clips</h3><p>Search and selection stay on this dashboard. {onCommand ? "Play on overlay affects only the draft canvas. Publish the tested dashboard and overlay when ready." : "The audience sees a video only after you press Play on overlay."}</p>
+    <h3>YouTube · Live clips</h3><p>Search and selection stay on this dashboard. {onCommand ? "Push package affects only the draft canvas. Publish the tested dashboard and overlay when ready." : "The audience sees a video only after you push the framed package to the overlay and press Play package on overlay."}</p>
     {configured === false && <p role="status">YouTube search needs the site's Google API connection. Checking and playing a YouTube link is available.</p>}
     <label htmlFor={id+"-country"}>Playback country<select id={id+"-country"} value={region} onChange={e=>{setRegion(e.target.value);setResults([]);setSelected(null);rejected.current.clear();setMessage("Search again to check videos for this country.");}}>{playbackCountries.map(country=><option key={country.code} value={country.code}>{country.name}</option>)}</select></label>
     <form onSubmit={e=>void lookup(e)} className="youtube-search"><label htmlFor={id+"-search"}>Search YouTube</label><div><input id={id+"-search"} value={query} maxLength={200} onChange={e=>setQuery(e.target.value)} placeholder="Song, artist, video or topic"/><button disabled={busy || !query.trim() || configured === false}>Search</button></div></form>
     <form onSubmit={e=>void lookup(e,true)} className="youtube-search"><label htmlFor={id+"-link"}>Or paste a YouTube link</label><div><input id={id+"-link"} value={link} onChange={e=>setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…"/><button disabled={busy || !link.trim()}>Check link</button></div></form>
-    <div className="youtube-results">{results.map(item=><button key={item.id} type="button" aria-pressed={selected?.id===item.id} disabled={busy} onClick={()=>{setSelected(item);setError("");setMessage(`Video selected privately. Press Play on overlay when ready.`);}}>{item.thumbnail&&<img src={item.thumbnail} alt=""/>}<span><strong>{item.title}</strong><small>{item.channel} · {item.live ? "Live" : formatYoutubeDuration(item.durationSeconds)}</small></span></button>)}</div>
+    <div className="youtube-results">{results.map(item=><button key={item.id} type="button" aria-pressed={selected?.id===item.id} disabled={busy} onClick={()=>{setSelected(item);setSticker(defaultYoutubeSticker);setError("");setMessage(`Video selected privately. Place the bow sticker over the title, then push the package to the overlay.`);}}>{item.thumbnail&&<img src={item.thumbnail} alt=""/>}<span><strong>{item.title}</strong><small>{item.channel} · {item.live ? "Live" : formatYoutubeDuration(item.durationSeconds)}</small></span></button>)}</div>
     {selected && <p><strong>Selected privately:</strong> {selected.title} · {selected.live ? "Live" : formatYoutubeDuration(selected.durationSeconds)}</p>}
-    {selected && <YouTubePlacementPreview video={selected} placement={placement} onChange={setPlacement}/>}
+    {selected && <YouTubePlacementPreview video={selected} placement={placement} onChange={setPlacement} sticker={sticker} onStickerChange={setSticker}/>}
     <div className="youtube-clip-settings"><label>Start (seconds or m:ss)<input value={start} onChange={e=>setStart(e.target.value)}/></label><label>End (optional)<input value={end} onChange={e=>setEnd(e.target.value)} placeholder="Leave blank to play to the end"/></label><label>Volume<input type="range" min={0} max={100} value={volume} onChange={e=>setVolume(Number(e.target.value))}/>{volume}%</label></div>
     <details><summary>Overlay screen size & position</summary><div className="youtube-clip-settings">{(["x","y","width","height"] as const).map(key=><label key={key}>{key === "x" ? "Left %" : key === "y" ? "Top %" : key === "width" ? "Width %" : "Height %"}<input type="number" min={key==="width" || key==="height" ? 20 : 0} max={100} value={placement[key]} onChange={e=>setPlacement(safeYoutubePlacement({...placement,[key]:Number(e.target.value)}))}/></label>)}</div><small>Position and volume apply when you show the selected clip.</small></details>
     {monitorState && <div className="youtube-dashboard-monitor"><YouTubeOverlayPlayer state={monitorState} monitor onPrivateControls={controls=>{privateControls.current=controls;setPrivateReady(Boolean(controls));}} onStatus={feedback=>setPrivateStatus(feedback.status)}/><span className="youtube-monitor-label">Private player · play and hear this video here. Only the explicit show action sends it to the paired overlay.</span></div>}
     {selected && <div className="youtube-player-controls" aria-label="Private playback controls"><button type="button" disabled={!privateReady} onClick={()=>privateControls.current?.play(volume)}>Play privately with sound</button><button type="button" disabled={!privateReady} onClick={()=>privateControls.current?.pause()}>Pause private player</button><span role="status">{privateStatus === "playing" ? "Private player is playing with sound enabled." : privateStatus === "playing-muted" ? "Private player is muted. Press Play privately with sound." : privateStatus === "buffering" ? "Private video is buffering." : privateStatus === "blocked" ? "Private playback was blocked. Click the video's own Play button." : privateStatus === "error" ? "YouTube could not play the private video." : "Private playback does not change the overlay."}</span></div>}
+    <div className="youtube-player-controls" aria-label="YouTube package controls"><button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("stage")}>Push package to overlay (paused)</button><button type="button" disabled={busy || !packagePaused} onClick={()=>void command("resume")}>Play package on overlay</button></div>
+    <p><small>Push sends the clip in its frame with the bow sticker placed — all at once, paused. Play package on overlay starts it. The overlay has no controls of its own.</small></p>
     <div className="youtube-player-controls"><button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("play")}>Play on overlay</button><button type="button" disabled={busy || !active} onClick={()=>void command("pause")}>Pause</button><button type="button" disabled={busy || !active} onClick={()=>void command("resume")}>Resume</button><button type="button" disabled={busy || !active} onClick={()=>void command("stop")}>Stop & hide</button></div>
     {busy && <p role="status">Working…</p>}{error && <p role="alert">{error}</p>}{!error && <p role="status">{statusText[playerStatus] || message}</p>}
   </section>;

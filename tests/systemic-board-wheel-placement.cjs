@@ -560,7 +560,7 @@ console.log('PASS: the published overlay shows only what the host fires — exce
   assert.ok(overlay.includes('if(activeTool.type==="countdown")return null'), 'the published overlay map returns null for a countdown — the fired run is its single owner');
   const runtime = fs.readFileSync(path.resolve('components/RuntimeActionLayers.tsx'), 'utf8');
   assert.ok(runtime.includes('onTimerExpired?:(toolId:string)=>void'), 'the runtime surfaces a timer-expiry hook the steal timer triggers from');
-  assert.ok(runtime.includes('if (tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;'), 'expiry fires only for a running countdown reaching zero — a shown-but-not-started timer never fires, preview runs never fire');
+  assert.ok(runtime.includes('if (!frameVisible || tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;'), 'expiry fires only for a running countdown reaching zero with the frame visible — a shown-but-not-started timer never fires, preview runs never fire, and a gated timer never fires with nothing on screen');
   assert.ok(runtime.includes('if (expiredRun.current === run.id) return;'), 'expiry fires once per run');
   const cards = fs.readFileSync(path.resolve('components/QuestionCards.tsx'), 'utf8');
   assert.ok(cards.includes("fontVariantNumeric:'tabular-nums'"), 'the timer reads as large tabular numerals — a detonation ticker, not a plain number');

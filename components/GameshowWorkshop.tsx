@@ -10,6 +10,7 @@ import {
 import { GENERATORS } from "../lib/workshop-libraries";
 import { GAME_TEMPLATES } from "../lib/game-templates";
 import { assetCategory } from "../lib/asset-folders";
+import { assetOccurrence } from "../lib/asset-deletion";
 import { UPLOAD_CAPTION } from "../lib/upload-caption";
 import AssetThumbnail from "./AssetThumbnail";
 import TemplateBrowser from "./TemplateBrowser";
@@ -38,10 +39,12 @@ export type GameshowDoors = {
   openNewList: () => void;
   openBoardTemplates: () => void;
   openToolTemplates: () => void;
-  showAsset: (key: string) => void;
+  showAsset: (key: string, occurrence?: number) => void;
   /** Ask the page to delete one stored asset (the page confirms first,
-   *  then runs its normal asset-deletion path). */
-  deleteAsset: (asset: ProjectAsset) => void;
+   *  then runs its normal asset-deletion path). The index names the
+   *  exact copy: two copies of one file share a key, so a key alone
+   *  would delete the first copy when the creator picked the second. */
+  deleteAsset: (asset: ProjectAsset, index?: number) => void;
   openCityCrimeScene: () => void;
   downloadTriviaPdf: (questions: any[]) => void;
   showSavedWork: () => void;
@@ -377,15 +380,19 @@ export function MediaShelf({ project, doors }: { project: Project; doors: Gamesh
       <div className="gsw-shelf">
         {shelf.map(asset => {
           const key = asset.storageKey || asset.name;
+          // shelf is a slice of project.assets, so indexOf names the
+          // exact copy — the duplicate is not the first copy wearing
+          // the same key.
+          const absoluteIndex = allAssets.indexOf(asset);
           return (
-            <div key={key} className="gsw-asset-wrap">
-              <button type="button" className="gsw-asset" onClick={() => doors.showAsset(key)}>
+            <div key={`${key}:${absoluteIndex}`} className="gsw-asset-wrap">
+              <button type="button" className="gsw-asset" onClick={() => doors.showAsset(key, assetOccurrence(allAssets, absoluteIndex))}>
                 <AssetThumbnail asset={asset} kind={assetCategory(asset)} />
                 <div className="gsw-shade" />
                 <span className="gsw-ak">{assetCategory(asset)}</span>
                 <span className="gsw-an">{asset.name}</span>
               </button>
-              <button type="button" className="gsw-asset-del" aria-label={`Delete ${asset.name}`} onClick={() => doors.deleteAsset(asset)}>Delete</button>
+              <button type="button" className="gsw-asset-del" aria-label={`Delete ${asset.name}`} onClick={() => doors.deleteAsset(asset, absoluteIndex)}>Delete</button>
             </div>
           );
         })}

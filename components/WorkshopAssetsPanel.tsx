@@ -16,6 +16,7 @@ import AssetDetailsDialog from "./AssetDetailsDialog";
 import AssetDetailsContent from "./AssetDetailsContent";
 import AssetThumbnail from "./AssetThumbnail";
 import { TALK_TOOL_TYPES } from "../lib/talkshow-path";
+import { assetOccurrence } from "../lib/asset-deletion";
 import { characterRoster, removeCharacter } from "../lib/characters";
 import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
 
@@ -39,7 +40,12 @@ export type WorkshopAssetsPanelProps = {
   assetKindFilter: "all" | "image" | "video" | "audio" | "other";
   visibleAssets: ProjectAsset[];
   selectedAssetKey: string | null;
-  setSelectedAssetKey: Dispatch<SetStateAction<string | null>>;
+  /** Which copy of the selected file is open (0 = first copy, 1 = the
+   *  duplicate): two copies of one file share a key, so the key alone
+   *  cannot say which copy the creator picked. */
+  selectedAssetOccurrence: number;
+  /** Select one exact copy of an asset (or clear the selection). */
+  onSelectAsset: (key: string | null, occurrence?: number) => void;
   selectedAsset: ProjectAsset | null;
   showBoardGuide: boolean;
   triviaTopics: string[];
@@ -82,7 +88,7 @@ export type WorkshopAssetsPanelProps = {
   onDownloadTriviaPdf: (questions: any[]) => void;
   addGameTool: (type: any) => void;
   deleteComposition: (id: string) => void;
-  handleDeleteAsset: (asset: ProjectAsset) => void;
+  handleDeleteAsset: (asset: ProjectAsset, index?: number) => void;
   onDeleteTool: (tool: GameTool) => void;
   pushWorkspaceCreation: (tool: any) => void;
   revealTriviaAnswer: (ci: number, qi: number) => void;
@@ -101,7 +107,7 @@ export type WorkshopAssetsPanelProps = {
 export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
   const {
     workflowStep, workshopStep, project, persist, assetSearch, assetKindFilter,
-    visibleAssets, selectedAssetKey, setSelectedAssetKey, selectedAsset,
+    visibleAssets, selectedAssetKey, selectedAssetOccurrence, onSelectAsset, selectedAsset,
     showBoardGuide, triviaTopics, guideBoardId, activeTrivia,
     primaryWorkshopIntent, saveStatus, dashboardLinkStatus, privateDashboardUrl,
     projectUrl, chooseWorkflowStep, openNewList, copyDashboardLink,
@@ -230,25 +236,29 @@ export default function WorkshopAssetsPanel(props: WorkshopAssetsPanelProps) {
       <label className="workshop-assets-search">Find an asset<input type="search" value={assetSearch} onChange={event => setAssetSearch(event.target.value)} placeholder="Search by name" /></label>
       <label className="workshop-assets-filter">Show<select value={assetKindFilter} onChange={event => setAssetKindFilter(event.target.value as typeof assetKindFilter)}><option value="all">All media</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option><option value="other">Other files</option></select></label>
     </div>
-    {assetSearch.trim() === "" && assetKindFilter === "all" && project.assets.length > 0 && <div className="recent-assets"><h4>Recently added</h4><div className="workshop-assets-grid">{[...project.assets].slice(showAllRecent ? undefined : -6).reverse().map(asset => { const key = asset.storageKey || asset.name; const kind = assetCategory(asset); return <button type="button" key={key} className="workshop-asset-tile" aria-label={`Select ${asset.name}`} onClick={() => setSelectedAssetKey(key)}><AssetThumbnail asset={asset} kind={kind} /><span className="workshop-asset-name">{asset.name}</span><small>{kind === "sfx" ? "Sound effect" : kind === "other" ? asset.type : kind[0].toUpperCase() + kind.slice(1)}</small></button>; })}</div>{project.assets.length > 6 && <button type="button" className="build-btn" onClick={() => setShowAllRecent(value => !value)}>{showAllRecent ? "Show less" : `Show all ${project.assets.length} in Recently added`}</button>}</div>}
+    {assetSearch.trim() === "" && assetKindFilter === "all" && project.assets.length > 0 && <div className="recent-assets"><h4>Recently added</h4><div className="workshop-assets-grid">{[...project.assets].slice(showAllRecent ? undefined : -6).reverse().map((asset, i) => { const key = asset.storageKey || asset.name; const kind = assetCategory(asset); const absoluteIndex = project.assets.length - 1 - i; return <button type="button" key={`${key}:${absoluteIndex}`} className="workshop-asset-tile" aria-label={`Select ${asset.name}`} onClick={() => onSelectAsset(key, assetOccurrence(project.assets, absoluteIndex))}><AssetThumbnail asset={asset} kind={kind} /><span className="workshop-asset-name">{asset.name}</span><small>{kind === "sfx" ? "Sound effect" : kind === "other" ? asset.type : kind[0].toUpperCase() + kind.slice(1)}</small></button>; })}</div>{project.assets.length > 6 && <button type="button" className="build-btn" onClick={() => setShowAllRecent(value => !value)}>{showAllRecent ? "Show less" : `Show all ${project.assets.length} in Recently added`}</button>}</div>}
     {visibleAssets.length > 0 ? <AssetFolders
       assets={visibleAssets} scope={`workshop:${project.id}`} selectedAssetKey={selectedAssetKey}
       searchKey={assetSearch.trim() || (assetKindFilter !== "all" ? `filter:${assetKindFilter}` : "")}
-      renderAsset={asset => {
-        const key=asset.storageKey||asset.name,kind=assetCategory(asset),selected=key===selectedAssetKey;
-        return <button type="button" key={key} className={`workshop-asset-tile${selected?" selected":""}`} aria-pressed={selected} aria-label={`Select ${asset.name}, ${kind}`} onClick={()=>setSelectedAssetKey(key)}>
+      renderAsset={(asset) => {
+        // The index AssetFolders hands over is the position in the
+        // filtered list, not in the project — resolve the exact copy
+        // by object identity against project.assets instead.
+        const absoluteIndex=project.assets.indexOf(asset);
+        const key=asset.storageKey||asset.name,kind=assetCategory(asset),selected=key===selectedAssetKey&&assetOccurrence(project.assets,absoluteIndex)===selectedAssetOccurrence;
+        return <button type="button" key={`${key}:${absoluteIndex}`} className={`workshop-asset-tile${selected?" selected":""}`} aria-pressed={selected} aria-label={`Select ${asset.name}, ${kind}`} onClick={()=>onSelectAsset(key,assetOccurrence(project.assets,absoluteIndex))}>
           <AssetThumbnail key={asset.url||key} asset={asset} kind={kind}/>
           <span className="workshop-asset-name">{asset.name}</span><small>{kind==="audio"?"Audio":kind==="sfx"?"Sound effect":kind==="other"?asset.type:kind[0].toUpperCase()+kind.slice(1)}</small>
         </button>;
       }}
     /> : <p className="empty-note">{project.assets.length===0?"Your saved assets will appear here. Create or upload something to get started.":"No assets match that search. Try a different name or media type."}</p>}
-    {selectedAsset && <AssetDetailsDialog key={selectedAsset.storageKey||selectedAsset.name} label={`Actions for ${selectedAsset.name}`} onClose={()=>setSelectedAssetKey(null)}>
+    {selectedAsset && <AssetDetailsDialog key={`${selectedAsset.storageKey||selectedAsset.name}:${selectedAssetIndex}`} label={`Actions for ${selectedAsset.name}`} onClose={()=>onSelectAsset(null)}>
       <AssetDetailsContent project={project} asset={selectedAsset} assetIndex={selectedAssetIndex} status={saveStatus}
-        onClose={()=>setSelectedAssetKey(null)}
-        onEdit={()=>{setSelectedAssetKey(null);setEditingAssetIndex(selectedAssetIndex);}}
-        onMakeVariation={(asset)=>{setSelectedAssetKey(null);onMakeVariation(asset);}}
+        onClose={()=>onSelectAsset(null)}
+        onEdit={()=>{onSelectAsset(null);setEditingAssetIndex(selectedAssetIndex);}}
+        onMakeVariation={(asset)=>{onSelectAsset(null);onMakeVariation(asset);}}
         onRename={onRenameAsset}
-        onDelete={handleDeleteAsset}
+        onDelete={(asset)=>handleDeleteAsset(asset, selectedAssetIndex)}
         onPoolsChange={saveAssetPools}
         onPersist={persist} />
     </AssetDetailsDialog>}

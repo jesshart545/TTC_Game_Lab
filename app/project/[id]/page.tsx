@@ -32,7 +32,7 @@ import { instantiateTemplateTools } from "../../../lib/game-templates";
 import { assetCategory, categoryMatchesFilter } from "../../../lib/asset-folders";
 import { assetPlaced, fileEditedCopy, fileGeneratedAsset, nextEditName } from "../../../lib/asset-filing";
 import YouTubeOverlayPlayer from "../../../components/YouTubeOverlayPlayer";
-import { youtubePlacement, youtubePosition, safeYoutubePlacement } from "../../../lib/youtube";
+import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../lib/youtube";
 import type { YouTubeState } from "../../../lib/youtube";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -42,6 +42,7 @@ import { realProjectTools, libraryItemCount } from "../../../lib/tool-content";
 
 type GenerateOptions = { sourceKey?: string | null; voice?: string | null; baseProject?: Project; durationSeconds?: number; lyrics?: string; instrumental?: boolean; aspectRatio?: string; stability?: number; pendingVideo?: NonNullable<Project["pendingVideos"]>[number]; forCaseItem?: boolean; referenceUrl?: string | null; backdropEligible?: boolean };
 import { deleteStoredAsset, hydrateAsset, hydrateProjectAssets, storeGeneratedAsset, storeUploadedAsset } from "../../../lib/asset-store";
+import { assetKey, deleteLibraryAsset, resolveAssetIndex } from "../../../lib/asset-deletion";
 import { reattachDeckOrphans } from "../../../lib/deck-orphans";
 import { landscapeAnimationReference } from "../../../lib/overlay-media";
 import { waitForGeneratedVideo } from "../../../lib/video-generation";
@@ -77,7 +78,7 @@ import AssetPoolManager from "../../../components/AssetPoolManager";
 import AssetPoolAssignment from "../../../components/AssetPoolAssignment";
 import AssetDetailsDialog from "../../../components/AssetDetailsDialog";
 import AssetThumbnail from "../../../components/AssetThumbnail";
-import { createAssetPool, removeAssetFromPools } from "../../../lib/asset-pools";
+import { createAssetPool } from "../../../lib/asset-pools";
 import { removeGameTool } from "../../../lib/tool-removal";
 import { describeZipContents, describeZipSkipped, isZipFileName, planZipImport, playlistPoolName, type ZipMediaKind } from "../../../lib/zip-playlist";
 import { isTriviaTextFileName, parseTriviaText, triviaListBaseName, type TriviaUploadResult } from "../../../lib/trivia-upload";
@@ -242,7 +243,7 @@ export default function ProjectWorkspace() {
     if (workflowStep !== 1) chooseWorkflowStep(1);
   }
   function fixChecklistIssue(issue: BuildIssue) {
-    if (issue.kind === "asset") { setSelectedAssetKey(issue.targetId); openSavedWorkshop(1); return; }
+    if (issue.kind === "asset") { selectAsset(issue.targetId); openSavedWorkshop(1); return; }
     // A tool whose CONTENT is unfinished (choose its question pool, add
     // its entries, pick its card list) is customized in Imagine and
     // Create, where its settings and the library live — the checklist
@@ -432,7 +433,7 @@ export default function ProjectWorkspace() {
       // directives.
       if (target?.kind === "tool") { openWorkshopToolForFix(target.id); return; }
       if (target?.kind === "control") { return; }
-      if (target?.kind === "asset") { setSelectedAssetKey(target.id); openSavedWorkshop(1); return; }
+      if (target?.kind === "asset") { selectAsset(target.id); openSavedWorkshop(1); return; }
     }
     goToWorkflowStep(navigate.stage, navigate.stepId);
   }
@@ -561,6 +562,14 @@ export default function ProjectWorkspace() {
   const [youtubeToolOpen,setYoutubeToolOpen] = useState(false);
   const [positionAssetKey,setPositionAssetKey]=useState<string|null>(null);
   const [selectedAssetKey,setSelectedAssetKey]=useState<string|null>(null);
+  // Which copy of the selected file is open: assets are named by
+  // storageKey || name, so two copies of one file share a key. The
+  // occurrence (0 = first copy, 1 = the duplicate) travels with the
+  // key everywhere selection is set, or a delete aimed at the second
+  // copy lands on the first — the one the question-card frame uses.
+  const [selectedAssetOccurrence,setSelectedAssetOccurrence]=useState(0);
+  /** Select one exact copy of an asset (or clear the selection). */
+  function selectAsset(key: string | null, occurrence = 0) { setSelectedAssetKey(key); setSelectedAssetOccurrence(occurrence); }
   const [assetSearch,setAssetSearch]=useState("");
   const [assetKindFilter,setAssetKindFilter]=useState<"all"|"image"|"video"|"audio"|"other">("all");
   const [youtubePreview, setYoutubePreview] = useState<YouTubeState | null>(null);
@@ -748,20 +757,22 @@ export default function ProjectWorkspace() {
   }
 
   async function previewYoutube(command: Record<string, unknown>): Promise<YouTubeState> {
-    const action = command.action as YouTubeState["action"];
+    const action = command.action as YouTubeState["action"] | "stage";
     let next: YouTubeState;
-    if (action === "play") {
+    if (action === "play" || action === "stage") {
       const response = await fetch("/api/youtube?" + new URLSearchParams({video:String(command.videoId),region:String(command.region || "US")}), {cache:"no-store"});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Video is not embeddable.");
       if (data.video.durationSeconds && (Number(command.start) >= data.video.durationSeconds || command.end != null && Number(command.end) > data.video.durationSeconds + 1)) throw new Error("Choose clip times within the video's length.");
-      next = {action,videoId:data.video.id,title:data.video.title,durationSeconds:data.video.durationSeconds,startMuted:false,start:Number(command.start),end:command.end == null ? null : Number(command.end),position:Number(command.start),at:Date.now(),volume:Number(command.volume),placement:safeYoutubePlacement(command.placement),playbackId:crypto.randomUUID()};
+      // A staged package lands on the draft overlay PAUSED, in its frame
+      // with the bow sticker placed, exactly as it will land live.
+      next = {action: action === "stage" ? "pause" : "play",videoId:data.video.id,title:data.video.title,durationSeconds:data.video.durationSeconds,startMuted:false,start:Number(command.start),end:command.end == null ? null : Number(command.end),position:Number(command.start),at:Date.now(),volume:Number(command.volume),placement:safeYoutubePlacement(command.placement),sticker:safeYoutubeSticker(command.sticker),playbackId:crypto.randomUUID()};
     } else {
       if (!youtubePreview || youtubePreview.action === "stop") throw new Error("No preview clip is active.");
-      next = {...youtubePreview,action,position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
+      next = {...youtubePreview,action:action as YouTubeState["action"],position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
     }
     if (action === "play") youtubeActualPosition.current = Number(command.start);
-    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing.");
+    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it.");
     return next;
   }
   const builtWheels=useRef<{projectId:string;segments:Record<string,string[]>}|null>(null);
@@ -1090,7 +1101,7 @@ export default function ProjectWorkspace() {
   }
 
   const [confirmingProjectDelete, setConfirmingProjectDelete] = useState(false);
-  const [assetPendingDelete, setAssetPendingDelete] = useState<ProjectAsset | null>(null);
+  const [assetPendingDelete, setAssetPendingDelete] = useState<{ asset: ProjectAsset; index: number } | null>(null);
   const [confirmingClearChat, setConfirmingClearChat] = useState(false);
   const [messagePendingRemove, setMessagePendingRemove] = useState<number | null>(null);
 
@@ -1109,31 +1120,44 @@ export default function ProjectWorkspace() {
     }
   }
 
-  function handleDeleteAsset(asset: ProjectAsset) {
+  function handleDeleteAsset(asset: ProjectAsset, index?: number) {
     if (!project) return;
-    setAssetPendingDelete(asset);
+    // Name the exact copy by its index in project.assets. A bare key
+    // cannot tell two copies of one file apart; resolving the index
+    // from the key would pick the first copy — the original — when the
+    // creator asked to delete the duplicate.
+    const resolved = typeof index === "number" && index >= 0 && index < project.assets.length && assetKey(project.assets[index]) === assetKey(asset)
+      ? index
+      : resolveAssetIndex(project.assets, assetKey(asset), selectedAssetKey === assetKey(asset) ? selectedAssetOccurrence : 0);
+    if (resolved < 0) { setAssetStatus("That asset is no longer in the project."); return; }
+    setAssetPendingDelete({ asset, index: resolved });
   }
 
-  async function doDeleteAsset(asset: ProjectAsset) {
+  async function doDeleteAsset(pending: { asset: ProjectAsset; index: number }) {
     if (!project) return;
     // Derive from projectRef — the page's current lineage — never the
     // render snapshot, and save through the guarded queue: a direct
     // save from a lagging snapshot could resurrect state another flow
     // had already moved past (or erase what it just added).
     const current = projectRef.current || project;
-    const index = current.assets.findIndex(item =>
-      asset.storageKey ? item.storageKey === asset.storageKey : item.name === asset.name && item.type === asset.type
-    );
-    if (index < 0) return;
-    const assetKey = asset.storageKey || asset.name;
-    const next = { ...current, assets: current.assets.filter((_, i) => i !== index), assetPools: removeAssetFromPools(current.assetPools || [], assetKey), updatedAt: "just now" };
+    // The copy at that index must still be the one the creator picked:
+    // if another flow moved the list since the confirm opened, refuse
+    // rather than delete the wrong copy.
+    if (pending.index < 0 || pending.index >= current.assets.length || assetKey(current.assets[pending.index]) !== assetKey(pending.asset)) {
+      setAssetStatus("That asset changed — open it again and delete it from there.");
+      return;
+    }
+    // One copy only, by index (lib/asset-deletion): the shared storage
+    // file and the pool memberships survive while any copy remains.
+    const result = deleteLibraryAsset(current, pending.index);
+    const next = result.project;
     try {
       projectRef.current = next;
       setProject(next);
       await enqueueSave(next);
-      if (asset.storageKey) await deleteStoredAsset(asset.storageKey);
+      if (result.deleteStorageKey) await deleteStoredAsset(result.deleteStorageKey);
       setProject(await hydrateProjectAssets(next));
-      if (selectedAssetKey === assetKey) setSelectedAssetKey(null);
+      if (pending.index === selectedAssetIndex) selectAsset(null);
       setAssetStatus("Asset deleted.");
     } catch (error) {
       setAssetStatus(error instanceof Error ? error.message : "Asset deletion failed.");
@@ -2498,7 +2522,7 @@ export default function ProjectWorkspace() {
     const kind=assetCategory(asset);
     return categoryMatchesFilter(kind, assetKindFilter) && (!assetSearch.trim()||`${asset.name} ${asset.type}`.toLowerCase().includes(assetSearch.trim().toLowerCase()));
   });
-  const selectedAssetIndex=project.assets.findIndex(asset=>(asset.storageKey||asset.name)===selectedAssetKey);
+  const selectedAssetIndex=selectedAssetKey?resolveAssetIndex(project.assets,selectedAssetKey,selectedAssetOccurrence):-1;
   const selectedAsset=selectedAssetIndex>=0?project.assets[selectedAssetIndex]:null;
   const editingBoard=project.gameTools.find(t=>t.id===boardDesignerId)||(boardDraft&&boardDraft.id===boardDesignerId?boardDraft:undefined);
   const listEditorTool=listEditorId?project.gameTools.find(t=>t.id===listEditorId)||(listDraft&&listDraft.id===listEditorId?listDraft:undefined):undefined;
@@ -2671,7 +2695,7 @@ export default function ProjectWorkspace() {
             openNewList,
             openBoardTemplates: () => openWorkshopTool("boards"),
             openToolTemplates: () => openWorkshopTool("tools"),
-            showAsset: key => { setSelectedAssetKey(key); openSavedWorkshop(1); },
+            showAsset: (key, occurrence) => { selectAsset(key, occurrence); openSavedWorkshop(1); },
             openCityCrimeScene: ccssBuilder.openCityCrimeScene,
             downloadTriviaPdf,
             showSavedWork: () => openSavedWorkshop(1),
@@ -2809,7 +2833,8 @@ export default function ProjectWorkspace() {
         assetKindFilter={assetKindFilter}
         visibleAssets={visibleAssets}
         selectedAssetKey={selectedAssetKey}
-        setSelectedAssetKey={setSelectedAssetKey}
+        selectedAssetOccurrence={selectedAssetOccurrence}
+        onSelectAsset={selectAsset}
         selectedAsset={selectedAsset}
         showBoardGuide={showBoardGuide}
         triviaTopics={triviaTopics}
@@ -2872,7 +2897,7 @@ export default function ProjectWorkspace() {
     {showAssetComposer && <AssetComposer assets={project.assets} compositions={project.compositions || []} initial={editingComposition} onSave={saveComposition} onClose={() => setShowAssetComposer(false)} />}
     {editingAssetIndex !== null && project.assets[editingAssetIndex] && <MediaEditor asset={project.assets[editingAssetIndex]} onClose={() => setEditingAssetIndex(null)} onSave={next => saveAssetEdits(editingAssetIndex, next)} onSaveAsNew={async next => { await saveAssetAsNew(next); }} />}
     {confirmingProjectDelete && <ConfirmDialog title="Move project to Trash?" message={`Move "${project.name}" to Trash? It disappears from your library and stops publishing, but nothing is erased — you can restore it from Trash in the project library, or delete it forever there.`} confirmLabel="Move to Trash" danger onConfirm={() => { setConfirmingProjectDelete(false); void doDeleteProject(); }} onCancel={() => setConfirmingProjectDelete(false)} />}
-    {assetPendingDelete && <ConfirmDialog title="Delete this asset?" message={`Delete "${assetPendingDelete.name}" from this project?`} confirmLabel="Delete asset" danger onConfirm={() => { const asset = assetPendingDelete; setAssetPendingDelete(null); void doDeleteAsset(asset); }} onCancel={() => setAssetPendingDelete(null)} />}
+    {assetPendingDelete && <ConfirmDialog title="Delete this asset?" message={`Delete "${assetPendingDelete.asset.name}" from this project?${project.assets.filter(item => assetKey(item) === assetKey(assetPendingDelete.asset)).length > 1 ? " This removes one copy — the other copy of this file stays in your library." : ""}`} confirmLabel="Delete asset" danger onConfirm={() => { const pending = assetPendingDelete; setAssetPendingDelete(null); void doDeleteAsset(pending); }} onCancel={() => setAssetPendingDelete(null)} />}
     {toolPendingDelete && <ConfirmDialog title="Delete this tool?" message={`Delete "${toolPendingDelete.name}" from this project? The tool is removed along with its dashboard buttons and anything it placed on the overlay.${toolPendingDelete.type === "question-card" ? " Its question list is a separate tool and is NOT deleted." : ""} Your media and assets are never deleted by this.`} confirmLabel="Delete tool" danger onConfirm={() => { const tool = toolPendingDelete; setToolPendingDelete(null); void doDeleteTool(tool); }} onCancel={() => setToolPendingDelete(null)} />}
     {confirmingClearChat && <ConfirmDialog title="Clear Jewel's conversation?" message="This removes every message in Jewel's chat for this project. The project itself — its assets, tools and settings — is not touched." confirmLabel="Clear chat" danger onConfirm={() => { setConfirmingClearChat(false); persist({ ...project, messages: [] }); }} onCancel={() => setConfirmingClearChat(false)} />}
     {messagePendingRemove !== null && project.messages[messagePendingRemove] && <ConfirmDialog title="Remove this message?" message="This removes just this one message from Jewel's chat for this project. Every other message stays exactly as it is, and the project itself — its assets, tools and settings — is not touched." confirmLabel="Remove message" danger onConfirm={() => { const index = messagePendingRemove; setMessagePendingRemove(null); persist({ ...project, messages: project.messages.filter((_, i) => i !== index) }); }} onCancel={() => setMessagePendingRemove(null)} />}
