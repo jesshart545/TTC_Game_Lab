@@ -7,6 +7,7 @@ import MediaEditor from "../../components/MediaEditor";
 import { Project, ProjectAsset, loadProjectFromServer, saveProjectToServer } from "../../lib/project";
 import AssetFolders from "../../components/AssetFolders";
 import CollapsibleFolder, { rememberFolderState, type FolderBulkAction } from "../../components/CollapsibleFolder";
+import { assetKey, deleteLibraryAsset } from "../../lib/asset-deletion";
 import { assetCategory, categoryMatchesFilter, mediaFolders } from "../../lib/asset-folders";
 import { fileEditedCopy, nextEditName } from "../../lib/asset-filing";
 import { assetDownloadHref, assetFileName, downloadAssetToDevice } from "../../lib/download-asset";
@@ -83,12 +84,25 @@ export default function AssetLibraryPage() {
 
   async function handleDelete(asset:LibraryAsset) {
     if(!window.confirm(`Delete "${asset.name}" from ${asset.projectName}?`)) return;
+    // The row names its exact copy by index: two copies of one file
+    // share a storage key, so matching by key alone would delete the
+    // first copy when the creator picked the second. The index is
+    // trusted only while the fresh copy at that index still matches
+    // the row's key; otherwise fall back to the first copy of the key.
+    let releasedKey:string|null=null;
     const saved=await saveFreshProject(asset.projectId,fresh=>{
-      const index=freshAssetIndex(fresh,asset); if(index<0)return null;
-      return {...fresh,assets:fresh.assets.filter((_,i)=>i!==index),updatedAt:"just now"};
+      const atIndex=fresh.assets[asset.assetIndex];
+      const index=atIndex&&assetKey(atIndex)===assetKey(asset)?asset.assetIndex:freshAssetIndex(fresh,asset);
+      if(index<0)return null;
+      const result=deleteLibraryAsset(fresh,index);
+      releasedKey=result.deleteStorageKey;
+      return result.project;
     });
     if(!saved){setStatus("That asset is no longer in the project.");return;}
-    if(asset.storageKey) try{await deleteStoredAsset(asset.storageKey)}catch{}
+    // The shared file is released only when no copy of it remains in
+    // the project — deleting it under a surviving copy would break
+    // that copy (its question-card frame, its pools, its playback).
+    if(releasedKey) try{await deleteStoredAsset(releasedKey)}catch{}
     setStatus("Asset deleted.");
   }
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { Project, ProjectAsset } from "../lib/project";
 import { assetCategory, categoryMatchesFilter, mediaFolders } from "../lib/asset-folders";
+import { assetOccurrence } from "../lib/asset-deletion";
 import { isImage, isVideo } from "../lib/workshop-libraries";
 import { realProjectTools, toolHasRealContent } from "../lib/tool-content";
 import { questionCardFrameTargets } from "../lib/question-cards";
@@ -31,8 +32,10 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
   /** 0 Imagine and Create, 1 Set the Stage, 2 Showtime! */
   area: 0 | 1 | 2;
   onClose: () => void;
-  /** Open the asset in the workshop library (Imagine and Create). */
-  onViewAsset: (key: string) => void;
+  /** Open the asset in the workshop library (Imagine and Create).
+   *  The occurrence says which copy of a file to open: two copies
+   *  share a key, so the key alone would always open the first. */
+  onViewAsset: (key: string, occurrence: number) => void;
   /** Place an image/video on the overlay (Set the Stage only). */
   onPlaceAsset: (asset: ProjectAsset, role: "background" | "layer") => void;
   /** Set an image as the background of every question card in the
@@ -110,8 +113,12 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
             {recent.map(asset => {
               const key = asset.storageKey || asset.name;
               const kind = assetCategory(asset);
+              // The same object references live in project.assets, so
+              // indexOf names the exact copy — the duplicate is not
+              // the first copy wearing the same key.
+              const absoluteIndex = assets.indexOf(asset);
               return (
-                <div key={key} className="library-drawer-asset">
+                <div key={`${key}:${absoluteIndex}`} className="library-drawer-asset">
                   <AssetThumbnail asset={asset} kind={kind} />
                   <span className="workshop-asset-name">{asset.name}</span>
                   <small>{kindLabel(kind)}</small>
@@ -119,7 +126,7 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
                     ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}</>
                     : area === 1
                       ? <small>Ask Jewel to place this one on your stage.</small>
-                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>{cardBackgroundButton(asset)}</>}
+                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key, assetOccurrence(assets, absoluteIndex))}>View</button>{cardBackgroundButton(asset)}</>}
                 </div>
               );
             })}
@@ -133,8 +140,9 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
             : <AssetFolders assets={filtered} scope={`drawer:${project.id}`} defaultOpenFolders searchKey={search.trim()} selectedAssetKey={null} renderAsset={asset => {
               const key = asset.storageKey || asset.name;
               const kind = assetCategory(asset);
+              const absoluteIndex = assets.indexOf(asset);
               return (
-                <div key={key} className="library-drawer-asset">
+                <div key={`${key}:${absoluteIndex}`} className="library-drawer-asset">
                   <AssetThumbnail asset={asset} kind={kind} />
                   <span className="workshop-asset-name">{asset.name}</span>
                   <small>{kindLabel(kind)}</small>
@@ -142,7 +150,7 @@ export default function ProjectLibraryDrawer({ project, area, onClose, onViewAss
                     ? <><button type="button" className="build-btn" onClick={() => place(asset, "background")}>Set as background</button><button type="button" className="build-btn" onClick={() => place(asset, "layer")}>Add as layer</button>{cardBackgroundButton(asset)}</>
                     : area === 1
                       ? <small>Ask Jewel to place this one on your stage.</small>
-                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key)}>View</button>{cardBackgroundButton(asset)}</>}
+                      : <><button type="button" className="build-btn" onClick={() => onViewAsset(key, assetOccurrence(assets, absoluteIndex))}>View</button>{cardBackgroundButton(asset)}</>}
                 </div>
               );
             }} />}
