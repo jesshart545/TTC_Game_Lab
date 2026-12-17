@@ -22,11 +22,11 @@ function harness(save) {
     lastSavedProject: { current: null },
     // Stubs for the collaborators persist has since grown: the CCS title
     // sync (identity for these fixtures) and the manual-history hook
-    // (the extracted span builds it at module level), and the cycle
-    // repair enqueueSave runs on every save (a no-op for these
-    // fixtures, which carry no sequences to heal).
+    // (the extracted span builds it at module level), and the shared
+    // heal enqueueSave runs on every save (a no-op for these fixtures,
+    // which carry no sequences to heal).
     titleFromProjectTools: project => project.name,
-    repairSequenceTargets: project => ({ project, repaired: [], unrepaired: [] }),
+    healProjectDocument: project => project,
     historyRef: { current: null },
     useManualHistory: () => ({ recordHistory() {}, undo() {}, redo() {}, historyDepth: { undo: 0, redo: 0 }, suppressHistory: { current: false } }),
     saveProjectToServer: async project => { writes.push(project); await save?.(project); },

@@ -149,6 +149,7 @@ function routeRequire(extra = {}) {
     if (id.endsWith('lib/project-kinds')) return require('./load.cjs')('lib/project-kinds.ts');
     if (id.endsWith('lib/creator-identity')) return { creatorEmailForViewer: (viewerIsAdmin, ownerEmail) => viewerIsAdmin && typeof ownerEmail === 'string' && ownerEmail.trim() ? ownerEmail.trim() : null };
     if (id.endsWith('lib/failure-log')) return { recordFailure: async () => {}, noteOperationSuccess: async () => {} };
+    if (id.endsWith('lib/sequence-repair')) return require('./load.cjs')('lib/sequence-repair.ts');
     return extra[id] ?? require(id);
   };
 }

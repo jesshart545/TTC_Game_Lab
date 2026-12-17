@@ -85,7 +85,7 @@ import { isTriviaTextFileName, parseTriviaText, triviaListBaseName, type TriviaU
 import { cleanTriviaQuestions } from "../../../lib/quiz";
 import { unzipSync } from "fflate";
 import { removeLegacyCardTimers } from "../../../lib/control-connections";
-import { repairSequenceTargets } from "../../../lib/sequence-repair";
+import { healProjectDocument } from "../../../lib/sequence-repair";
 import {createCardList,savedListEntries} from "../../../lib/card-lists";
 import GameToolEditor, { overlayToolPlacement } from "../../../components/GameToolEditor";
 import { useCityCrimeSceneBuilder } from "../../../components/CityCrimeSceneBuilder";
@@ -733,7 +733,7 @@ export default function ProjectWorkspace() {
       // repaired project is saved once through the same guarded
       // queue, an untouched project loads exactly as before, and the
       // repair flows into the next publish.
-      const converted = repairSequenceTargets(convertPrizeWheelTools(healed)).project;
+      const converted = healProjectDocument(convertPrizeWheelTools(healed));
       const loadedProject = removeLegacyCardTimers({ ...clarifyYoutubeSearch(converted), gameTools: (clarifyYoutubeSearch(converted).gameTools || []).map(tool => tool.type !== "trivia-board" && tool.type !== "blank-board" ? { ...tool, inToolbox: true } : tool) });
       setProject(loadedProject);
       if (healed !== hydrated || converted !== healed) void enqueueSave(loadedProject);
@@ -1029,24 +1029,16 @@ export default function ProjectWorkspace() {
   function enqueueSave(next: Project, opts?: { publish?: boolean; hostKey?: string }): Promise<{ ok: boolean; hostKey?: string } | undefined> {
     const revision = ++saveRevision.current;
     queuedSaveRevisions.current.set(next.id, revision);
-    // Heal dangling cycle steps on every save (site-wide,
-    // lib/sequence-repair): a per-press cycle button whose steps point
-    // at single-action buttons that no longer exist shows nothing when
-    // pressed, and the live server resolves a posted controlId against
-    // the SAVED project — so the repair must land in the saved
-    // document, not just in memory. The published snapshot is healed
-    // the same way so the next publish carries the restored buttons.
-    // A project that needs no repair comes back unchanged.
-    const healSequences = (project: Project): Project => {
-      const repaired = repairSequenceTargets(project);
-      const healedProject = repaired.project;
-      const snapshot = healedProject.publishedSnapshot;
-      if (!snapshot) return healedProject;
-      const repairedSnapshot = repairSequenceTargets(snapshot);
-      if (repairedSnapshot.project === snapshot) return healedProject;
-      return { ...healedProject, publishedSnapshot: repairedSnapshot.project };
-    };
-    const storedNext: Project = healSequences({
+    // Heal the document (and its published snapshot) on every save
+    // (site-wide, lib/sequence-repair healProjectDocument): a
+    // per-press cycle button whose steps point at single-action
+    // buttons that no longer exist shows nothing when pressed, a
+    // wheel saved with the wrong segment order spins to the wrong
+    // labels, and the live server resolves a posted controlId
+    // against the SAVED project — so the repair must land in the
+    // saved document, not just in memory. A project that needs no
+    // repair comes back unchanged.
+    const storedNext: Project = healProjectDocument({
       ...next,
       assets: next.assets.map(asset => asset.storageKey?.startsWith("projects/") ? asset : asset.storageKey ? { ...asset, url: undefined } : asset),
     });

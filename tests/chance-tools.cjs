@@ -16,3 +16,48 @@ for(const result of ['Heads','Tails']){
  html=renderToStaticMarkup(React.createElement(CoinDisplay,{result,elapsed:1800}));assert(html.includes('Coin landed on '+result));assert(html.includes('>'+result+'</strong>'));
 }
 console.log('PASS: both coin outcomes; selected result is hidden during the flip and revealed afterward.');
+
+// Yippee Ki Yay wheel (2026-12-17): the wheel showed 1 TRIVIA, 2 MOVIE,
+// 3 PICK 5, 4 T.V. THEMES, 5 W U RATHER, 6 MUSIC — the wrong labels in
+// the wrong order. The locked order is 1 TRIVIA, 2 PICK FIVE, 3 TV THEME
+// SONGS, 4 MOVIE CLIP, 5 WOULD YOU RATHER, 6 NAME THAT ARTIST, and the
+// heal canonicalizes any recognizable spelling of those six into it.
+// Hazard wheels draw black segments; "Total spins" counts every spin.
+const {canonicalWheelSegments,repairWheelSegments,YIPPEE_WHEEL_SEGMENTS}=require('./load.cjs')('lib/wheel-segments.ts');
+const wrongOrder=['Trivia','Movie','Pick 5','T.V. Themes','W U Rather','Music'];
+assert.deepEqual([...canonicalWheelSegments(wrongOrder)], [...YIPPEE_WHEEL_SEGMENTS], 'the saved wrong labels and order canonicalize to the locked order');
+assert.deepEqual([...canonicalWheelSegments(['TRIVIA','PICK FIVE','TV THEME SONGS','MOVIE CLIP','WOULD YOU RATHER','NAME THAT ARTIST'])], [...YIPPEE_WHEEL_SEGMENTS], 'the locked order canonicalizes to itself');
+assert.equal(canonicalWheelSegments(['Trivia','Movie']), null, 'a partial list is never rewritten');
+assert.equal(canonicalWheelSegments(['Trivia','Trivia','Pick Five','TV Theme Songs','Movie Clip','Would You Rather']), null, 'a duplicated segment is never rewritten');
+assert.equal(canonicalWheelSegments(['A','B','C','D','E','F']), null, 'another game\u2019s wheel is never rewritten');
+assert.equal(canonicalWheelSegments(['Trivia','Pick Five','TV Theme Songs','Movie Clip','Would You Rather','Name That Artist','Bonus']), null, 'seven segments are never rewritten');
+{
+ const wheelProject={id:'p',gameTools:[
+  {id:'w1',type:'wheel',name:'Game Wheel',enabled:true,config:{segments:wrongOrder}},
+  {id:'w2',type:'wheel',name:'Other Wheel',enabled:true,config:{segments:['A','B','C']}},
+  {id:'t1',type:'question-card',name:'Trivia',enabled:true,config:{}},
+ ]};
+ const repairedWheel=repairWheelSegments(wheelProject);
+ assert.deepEqual([...repairedWheel.gameTools[0].config.segments], [...YIPPEE_WHEEL_SEGMENTS], 'the Yippee wheel is rewritten to the locked order');
+ assert.equal(repairedWheel.gameTools[1], wheelProject.gameTools[1], 'another wheel in the same project is untouched');
+ assert.equal(repairedWheel.gameTools[2], wheelProject.gameTools[2], 'a non-wheel tool is untouched');
+ assert.equal(repairWheelSegments(repairedWheel), repairedWheel, 'repairing a repaired project changes nothing');
+}
+const six=[...YIPPEE_WHEEL_SEGMENTS];
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000,spinCount:2}));
+assert(html.includes('LANDED CATEGORY #2 PICK FIVE'),'the landing readout names the landed category by number');
+assert(html.includes('Total spins: 2'),'two spins read as Total spins: 2, not 1');
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000,spinCount:1}));
+assert(html.includes('Total spins: 1'));
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000,spinCount:0}));
+assert(!html.includes('Total spins'),'no spins yet shows no counter');
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:200,spinCount:2}));
+assert(html.includes('Spinning\u2026'),'the result stays hidden while spinning');
+assert(!html.includes('Total spins'),'the counter stays hidden while spinning');
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000,variant:'hazard'}));
+assert.equal((html.match(/fill="#111111"/g)||[]).length,6,'a hazard wheel draws all six segments black');
+assert(html.includes('url(#wheel-hazard)'),'a hazard wheel has the hazard-stripe rim');
+assert(html.includes('url(#wheel-hub-hazard)'),'a hazard wheel has the red hub');
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000}));
+assert(!(html.match(/fill="#111111"/g)||[]).length,'a classic wheel keeps its colours');
+console.log('PASS: the Yippee wheel canonicalizes to the locked labels and order, hazard wheels draw black segments, and Total spins counts every spin.');

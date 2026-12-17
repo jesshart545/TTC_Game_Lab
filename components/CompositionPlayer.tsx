@@ -35,7 +35,15 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
       const fadeOut = clip.fadeOut ? Math.min(1, (clip.start + clip.duration - time) / clip.fadeOut) : 1;
       element.volume = Math.max(0, Math.min(1, (clip.volume ?? 1) * fadeIn * fadeOut));
       element.playbackRate = clip.playbackRate || 1;
-      if (element.paused) void element.play().catch(() => {});
+      // A video clip that tries to autoplay with sound is blocked
+      // with no gesture, and the swallowed rejection left it paused
+      // on a black frame while the composition timer ran on — the
+      // Game Start countdown played but its numbers were never seen
+      // (re-test, 2026-12-17). Muted autoplay is always allowed, so
+      // a blocked video falls back to muted: the audience still sees
+      // the visuals. Audio-only tracks gain nothing from muting
+      // (muted audio is silence too), so only video clips fall back.
+      if (element.paused) void element.play().catch(() => { if (clip.track === 'video') { element.muted = true; void element.play().catch(() => {}); } });
     }
   }, [time, composition]);
   const source = (clip: CompositionClip) => assets.find(a => a.storageKey && a.storageKey === clip.storageKey)?.url || clip.url;

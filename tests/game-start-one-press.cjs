@@ -133,7 +133,7 @@ function loadProjectModule(fetchImpl) {
   ).outputText;
   const exports = {};
   const sandbox = {
-    exports, require: id => { if (id.startsWith('.')) throw new Error('unexpected relative import ' + id); return require(id); },
+    exports, require: id => { if (id === './sequence-repair') return load('lib/sequence-repair.ts'); if (id.startsWith('.')) throw new Error('unexpected relative import ' + id); return require(id); },
     fetch: fetchImpl, console, Date, Math, Set, JSON, Promise, AbortController, AbortSignal, setTimeout, clearTimeout,
   };
   vm.runInNewContext(code, sandbox);

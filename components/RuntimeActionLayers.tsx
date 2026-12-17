@@ -17,7 +17,7 @@ import {plinkoBoardArtUrl} from '../lib/plinko-art';
 import {chanceArtUrl} from '../lib/chance-art';
 import {toolShowsTitle,toolTitle} from '../lib/tool-style';
 import QuestionCards,{FittedCard,StyledTimer} from './QuestionCards';
-import {cardControl,cardPhase,cardTransition,freshCardState,isCardTool,isQuestionCardFrameVisible,questionPool,type CardState,type CardAction} from '../lib/question-cards';
+import {cardControl,cardPhase,cardTransition,freshCardState,isAnyCardShowing,isCardTool,isQuestionCardFrameVisible,questionPool,type CardState,type CardAction} from '../lib/question-cards';
 import {bankTransition,freshBankState,type BankAction,type BankState} from '../lib/bank';
 import {djTransition,freshDjState,deckTrackKeys,type DjAction,type DjState} from '../lib/dj-deck';
 import {soundBoardTransition,freshSoundBoardState,type SoundBoardAction,type SoundBoardState} from '../lib/sound-board';
@@ -25,7 +25,7 @@ import CompositionPlayer, { defaultOverlayResult } from "./CompositionPlayer";
 import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
 
-type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
+type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
 export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void,onTimerExpired?:(toolId:string)=>void) {
   const dashboardCallback=useRef(onDashboardAction);dashboardCallback.current=onDashboardAction;
   const timerExpiredCallback=useRef(onTimerExpired);timerExpiredCallback.current=onTimerExpired;
@@ -49,10 +49,18 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const sequenceProgress=useRef<SequenceProgress>({});
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
-  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now());}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
+  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now());}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
+  // Total spins, per wheel, for this session: the count the wheel
+  // shows ("Total spins: N"). It is cumulative — the fired-tool run
+  // for a wheel REPLACES the previous run for the same tool, so
+  // counting the runs on screen always reads 1 (the re-test bug,
+  // 2026-12-17: "Total spins" stuck at 1 after two spins). Each spin
+  // stamps its number onto its run (spinNumber), and a new game
+  // (resetGame) restarts the count.
+  const spinCounts = useRef<Record<string, number>>({});
   const timerStates=useRef<Record<string,TimerState>>({});
   const coinPhases=useRef<Record<string,CoinPhase>>({});
   const [runs, setRuns] = useState<Run[]>([]);
@@ -129,7 +137,8 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const config = tool.config;
       const choices = (Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : ["Winner"]).map(String);
       let result = "";
-      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; }
+      let spinNumber: number | undefined;
+      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; spinCounts.current[tool.id]=(spinCounts.current[tool.id]||0)+1; spinNumber=spinCounts.current[tool.id]; }
       if (tool.type === "coin-toss") result = chosen?.result || coinOutcome(crypto.getRandomValues(new Uint32Array(1))[0]);
       if (tool.type === "dice") result = String(1 + Math.floor(Math.random() * Math.min(100,Math.max(2, Math.floor(Number(config.sides) || 6)))));
       if (tool.type === "trivia-list") {
@@ -139,13 +148,14 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
         add({ tool, question, reveal: turn % 2 === 1 }, 60); return;
       }
       if(chosen)result=chosen.result;
-      add({ tool, result }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : 12);
+      add({ tool, result, spinNumber }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : 12);
     };
     if (control.action.startsWith("background.show.")) { setBackgroundKey(control.action.slice("background.show.".length)); return; }
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
     if (control.action === "wheel.spin" && p.wheel?.enabled) {
       const legacy: GameTool = { id: "legacy-wheel", type: "wheel", name: p.wheel.title, enabled: true, config: { title: p.wheel.title, segments: p.wheel.segments } };
-      add({ tool: legacy, result: p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length] }, 12);
+      spinCounts.current['legacy-wheel']=(spinCounts.current['legacy-wheel']||0)+1;
+      add({ tool: legacy, result: p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length], spinNumber: spinCounts.current['legacy-wheel'] }, 12);
     }
     (control.toolIds || []).forEach(playTool);
     if (control.compositionId && p.compositions?.some(c => c.id === control.compositionId && c.inProject)) {
@@ -201,7 +211,7 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
-function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true, spinCount = 0 }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean; spinCount?: number }) {
+function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true, cardShowing = true, spinCount = 0 }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean; cardShowing?: boolean; spinCount?: number }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
@@ -220,11 +230,11 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   const timerRunning = run.timerState ? run.timerState.running : true;
   const onTimerExpiredRef = useRef(onTimerExpired); onTimerExpiredRef.current = onTimerExpired;
   useEffect(() => {
-    if (!frameVisible || tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;
+    if (!frameVisible || !cardShowing || tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;
     if (expiredRun.current === run.id) return;
     expiredRun.current = run.id;
     onTimerExpiredRef.current?.(tool.id);
-  }, [frameVisible, tool.type, tool.id, run.id, timerRunning, remaining]);
+  }, [frameVisible, cardShowing, tool.type, tool.id, run.id, timerRunning, remaining]);
   // A control stamped with the bare default never sat anywhere on
   // purpose — it is the "never positioned" marker. Ignore it here so
   // the tool's own saved placement (a template's designed spot) wins,
@@ -234,13 +244,18 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   // position (a drag, a named size) and keeps winning.
   const placement=run.control.overlayResult && !isDefaultOverlayResult(run.control.overlayResult) ? run.control.overlayResult : undefined;
   // The countdown timer lives on the question-card frame's dynamite
-  // box (Jessica, 2026-12-17), so it exists only while the frame is
-  // visible: no frame, no timer. A timer shown before a question is
-  // drawn appears once the card (and its frame) is up; a timer whose
-  // card is cleared goes away with the frame. Show/Hide still
+  // box (Jessica, 2026-12-17), so it exists only while a question is
+  // on the frame: no card showing, no timer. The frame itself is one
+  // persistent card and stays once drawn — but frameDrawn is sticky
+  // through a clear, so frame visibility alone let the timer sit in
+  // the dynamite box with no question drawn (the re-test failure,
+  // 2026-12-17: Show/Hide Timer produced "00:20" with nothing
+  // drawn). A timer shown before a question is drawn appears once
+  // the card is up; a timer whose card is cleared goes away with
+  // the card even though the frame stays. Show/Hide still
   // creates/removes the run, so toggling within the frame context
   // works as before.
-  if(tool.type==='countdown'){if(!frameVisible)return null;return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;}
+  if(tool.type==='countdown'){if(!frameVisible||!cardShowing)return null;return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;}
   const revealResult = now - run.at >= 1800;
   // A fired Plinko shows THE BOARD ITSELF (Jessica, 2026-11-15): no
   // panel slab around it — no panel background, border or padding, no
@@ -348,8 +363,12 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   // on it — the countdown timer renders only then (Jessica,
   // 2026-12-17): it lives on the frame's dynamite box, so with no
   // frame there is no box for it to sit on and no timer on screen.
+  // The frame stays once drawn, so the timer ALSO needs a card
+  // actually showing (see ToolRun): frameVisible alone is sticky
+  // through a clear and would leave the timer up with no question.
   const frameVisible=isQuestionCardFrameVisible(project,runtime.cardStates);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} spinCount={run.tool?.type==='wheel'?toolRuns.slice(0,index+1).filter(r=>r.tool?.type==='wheel'&&r.tool?.id===run.tool?.id).length:0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  const cardShowing=isAnyCardShowing(project,runtime.cardStates);
+  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it
