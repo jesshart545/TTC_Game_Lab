@@ -26,8 +26,9 @@ import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
 
 type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
-export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void) {
+export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void,onTimerExpired?:(toolId:string)=>void) {
   const dashboardCallback=useRef(onDashboardAction);dashboardCallback.current=onDashboardAction;
+  const timerExpiredCallback=useRef(onTimerExpired);timerExpiredCallback.current=onTimerExpired;
   const savedCallback=useRef(onCardStates);savedCallback.current=onCardStates;
   const initialized=useRef<string|null>(null);
   const cardRef=useRef<Record<string,CardState>>({});
@@ -156,7 +157,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     }
     if (!control.toolIds?.length && !control.compositionId && !control.chain?.length) { setFlash(true); later(() => setFlash(false), 700); }
   }, [remove,cardCommand]);
-  return { runs, backgroundKey, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame };
+  return { runs, backgroundKey, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId) };
 }
 
 
@@ -186,10 +187,26 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
-function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean }) {
+function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
   const config = tool.config; const remaining = run.timerState ? Math.max(0,Math.ceil(run.timerState.remaining-(run.timerState.running?Math.max(0,now-run.timerState.at)/1000:0))) : Math.max(0, Math.ceil((Number(config.seconds) || 10) - (now - run.at) / 1000));
+  // Timer expiry, detected on read (the Bank's settleBankState pattern,
+  // lib/bank.ts): the 100ms clock above is the read, and the moment a
+  // running countdown's remaining reaches zero the expiry is surfaced
+  // once per run — the steal timer will trigger from this hook (Yippee
+  // Ki Yay fix pass, 2026-12-17). A shown-but-not-started timer
+  // (timer.show) never fires: it is not running and its remaining is
+  // the full total. Preview runs (id 0) never fire either.
+  const expiredRun = useRef(0);
+  const timerRunning = run.timerState ? run.timerState.running : true;
+  const onTimerExpiredRef = useRef(onTimerExpired); onTimerExpiredRef.current = onTimerExpired;
+  useEffect(() => {
+    if (tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;
+    if (expiredRun.current === run.id) return;
+    expiredRun.current = run.id;
+    onTimerExpiredRef.current?.(tool.id);
+  }, [tool.type, tool.id, run.id, timerRunning, remaining]);
   // A control stamped with the bare default never sat anywhere on
   // purpose — it is the "never positioned" marker. Ignore it here so
   // the tool's own saved placement (a template's designed spot) wins,
@@ -205,8 +222,17 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run:
   // ToolArtwork strip, no <h3> heading (the only title is the one
   // drawn inside the board graphic) — and the section can never
   // scroll: the board scales to fit its box instead (PlinkoDisplay
-  // fill). Every other tool keeps the panel treatment unchanged.
+  // fill). The same bare treatment now covers the other shown tools
+  // (Yippee Ki Yay fix pass, 2026-12-17): a fired wheel, dice, coin,
+  // random-picker result or trivia-list question renders its display
+  // directly, sized to its content — an absolutely positioned box
+  // with no width shrink-wraps to what it holds — instead of an
+  // oversized mostly-empty dark panel. A saved placement still wins
+  // (the placement spreads below override the shrink-wrap), and the
+  // blank board (null above) and scoreboard (QuestionCards) are
+  // untouched.
   const isPlinko = tool.type === "plinko";
+  const bareDisplay = isPlinko || tool.type === "trivia-list" || tool.type === "random-picker" || tool.type === "wheel" || tool.type === "dice" || tool.type === "coin-toss";
   // A letter board is a stage piece, not a panel (Jessica, 2026-12-13):
   // the generic run panel is an opaque dark slab at the board's own
   // spot, so it sat on top of the board's tile grid and hid it — the
@@ -214,8 +240,8 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled }: { run:
   // The board is already drawn by the board section below whenever it
   // is placed, so a fired board adds nothing here.
   if(tool.type==='blank-board')return null;
-  return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(isPlinko?{backgroundColor:"transparent",border:"none",padding:0}:{}), maxHeight:`${76 / Math.max(1,count) - 3}%`, overflow:isPlinko?"hidden":"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
-    {!isPlinko && <ToolArtwork tool={tool} assets={assets}/>}{!isPlinko && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
+  return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
+    {!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
     {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}
     {tool.type === "random-picker" && <><div>{(Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : []).map(String).join(" · ")}</div><strong role="status">{revealResult ? run.result : "Choosing…"}</strong></>}
     {tool.type === "coin-toss" && <CoinDisplay result={run.result} elapsed={now-run.at} preview={run.id===0} ready={run.coinPhase==='show'} faceColor={String(config.faceColor||"#ffd166")} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#382608")}/>}
@@ -277,7 +303,7 @@ function motionStyle(run:Run):import("react").CSSProperties{
  return {animation:`overlay-${mode} ${Math.min(5,seconds)}s ${exit?'reverse':'normal'} both`};
 }
 
-export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean }) {
+export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
   // so render each run with its control's CURRENT record: a
@@ -289,7 +315,7 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   const shown=(run:Run):Run=>{ if(live)return run; const current=(project.controls||[]).find(c=>c.id===run.control.id); return current&&current!==run.control?{...run,control:current}:run; };
   const displayRuns=runtime.runs.map(shown);
   const toolRuns=displayRuns.filter(run=>run.tool);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it

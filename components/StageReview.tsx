@@ -472,11 +472,6 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
-            {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
-            {dashboardExtras?.()}
-            {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t)).map(t => (
-              <WheelHostPanel key={t.id} tool={t} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
-            ))}
             {youtubeOpen && youtube && (
               <div className="youtube-draft-testing">
                 <button type="button" className="outline-btn" onClick={onCloseYoutube}>Close YouTube search</button>
@@ -484,6 +479,11 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} />
               </div>
             )}
+            {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
+            {dashboardExtras?.()}
+            {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t)).map(t => (
+              <WheelHostPanel key={t.id} tool={t} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
+            ))}
           </div>
           </div>
         </section>

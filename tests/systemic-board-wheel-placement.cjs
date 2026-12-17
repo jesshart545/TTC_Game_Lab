@@ -542,4 +542,158 @@ console.log('PASS: the Upload button is always on the one Imagine and Create pag
 }
 console.log('PASS: the published overlay shows only what the host fires — except the background.');
 
+// ---------------------------------------------------------------------------
+// 12. One timer per feature — the timer on the overlay IS the answer timer
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-17 — the Yippee Ki Yay live check: the Trivia Timer
+// and the Pick Five Timer were duplicated, a visible copy frozen at the
+// full total while a hidden duplicate counted. The rule: one timer per
+// feature, visible on the overlay, counting down the set time — no frozen
+// copy, no hidden duplicate, no made-up endpoint. The timer that
+// functions on the overlay is the timer for the answer. Period. And the
+// look is a detonation ticker — a digital countdown like a bomb timer,
+// the most aesthetically matching option for the game.)
+{
+  const standing = fs.readFileSync(path.resolve('components/StandingToolFace.tsx'), 'utf8');
+  assert.ok(standing.includes('export const standingToolTypes = ["sound-board", "dj-deck", "plinko", "higher-lower", "cliffhanger", "game-tool-list", "random-picker", "bank"]'), 'no countdown in the standing tool types — a countdown never stands');
+  const overlay = fs.readFileSync(path.resolve('app/published/[slug]/overlay/page.tsx'), 'utf8');
+  assert.ok(overlay.includes('if(activeTool.type==="countdown")return null'), 'the published overlay map returns null for a countdown — the fired run is its single owner');
+  const runtime = fs.readFileSync(path.resolve('components/RuntimeActionLayers.tsx'), 'utf8');
+  assert.ok(runtime.includes('onTimerExpired?:(toolId:string)=>void'), 'the runtime surfaces a timer-expiry hook the steal timer triggers from');
+  assert.ok(runtime.includes('if (tool.type !== "countdown" || run.id === 0 || !timerRunning || remaining > 0) return;'), 'expiry fires only for a running countdown reaching zero — a shown-but-not-started timer never fires, preview runs never fire');
+  assert.ok(runtime.includes('if (expiredRun.current === run.id) return;'), 'expiry fires once per run');
+  const cards = fs.readFileSync(path.resolve('components/QuestionCards.tsx'), 'utf8');
+  assert.ok(cards.includes("fontVariantNumeric:'tabular-nums'"), 'the timer reads as large tabular numerals — a detonation ticker, not a plain number');
+  assert.ok(cards.includes("'#ff453a'"), 'the timer defaults to LED-red with a glow');
+  assert.ok(cards.includes('borderWidth:3'), 'the timer carries a 3px accent border');
+}
+console.log('PASS: one timer per feature — no standing copy, no frozen duplicate; the fired run is the single owner, it looks like a detonation ticker, and its expiry is surfaced once per run.');
+
+// ---------------------------------------------------------------------------
+// 13. Every pick draws without replacement for the session; a manual pick
+//    is exempt
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-17 — every pick, trivia, Pick Five, Would You
+// Rathers, movie clip titles and so on, must always be attached to a
+// random picker that does NOT allow an item to be chosen more than one
+// time within the live gameplay session. Exception: a Would You Rather
+// the host chooses manually is exempt from the no-repeat rule.)
+{
+  const { cardTransition, freshCardState } = load('lib/question-cards.ts');
+  const project = { id: 'p', name: 'Show', assets: [], controls: [], compositions: [], gameTools: [], assetPools: [], overlay: {} };
+  const list = { id: 'list-1', type: 'card-list', name: 'Pick Five', enabled: true, inOverlayBuild: false, inToolbox: true, config: { cards: [{ id: 'c1', text: 'Name 5 birds' }, { id: 'c2', text: 'Name 5 fish' }] } };
+  const picker = { id: 'pick-1', type: 'random-picker', name: 'Pick Five Draw', enabled: true, inOverlayBuild: true, inToolbox: true, config: { source: 'cards', listId: 'list-1' } };
+  project.gameTools = [list, picker];
+  const zero = () => 0;
+  let state = cardTransition(project, picker, freshCardState(), 'draw', 1000, zero);
+  assert.equal(state.question.id, 'c1', 'the first draw takes the first unused entry');
+  assert.deepEqual([...state.used], ['c1'], 'a draw marks the entry used');
+  state = cardTransition(project, picker, cardTransition(project, picker, state, 'clear', 2000), 'draw', 3000, zero);
+  assert.equal(state.question.id, 'c2', 'the second draw takes the other entry — never a repeat');
+  assert.deepEqual([...state.used], ['c1', 'c2']);
+  assert.throws(() => cardTransition(project, picker, cardTransition(project, picker, state, 'clear', 4000), 'draw', 5000, zero), /No unused cards remain/, 'a spent pool refuses to draw instead of repeating');
+  // Manual picks are exempt by construction: they never touch used[].
+  let manual = cardTransition(project, picker, freshCardState(), 'manual', 6000, zero, 'c1');
+  assert.equal(manual.question.id, 'c1', 'a manual pick shows exactly the entry the host chose');
+  assert.deepEqual([...manual.used], [], 'a manual pick leaves used[] untouched');
+  manual = cardTransition(project, picker, cardTransition(project, picker, manual, 'clear', 7000), 'manual', 8000, zero, 'c1');
+  assert.equal(manual.question.id, 'c1', 'the same entry can be picked manually again — the host chose it');
+  assert.deepEqual([...manual.used], [], 'manual picks never mark an entry used');
+  // Trivia questions draw the same way, from their pool.
+  const triviaList = { id: 'trivia-1', type: 'trivia-list', name: 'Trivia', enabled: true, inOverlayBuild: true, inToolbox: true, config: { questions: [{ question: 'What is the longest river?', answer: 'Nile' }, { question: 'What planet is red?', answer: 'Mars' }] } };
+  const qcard = { id: 'q-1', type: 'question-card', name: 'Trivia Cards', enabled: true, inOverlayBuild: true, inToolbox: true, config: { poolId: 'trivia-1' } };
+  project.gameTools = [triviaList, qcard];
+  let q = cardTransition(project, qcard, freshCardState(), 'show', 9000, zero);
+  assert.equal(q.question.question, 'What is the longest river?');
+  assert.deepEqual([...q.used], [q.question.id]);
+  q = cardTransition(project, qcard, cardTransition(project, qcard, q, 'clear', 10000), 'show', 11000, zero);
+  assert.equal(q.question.question, 'What planet is red?', 'the next question is the other unused one');
+  assert.throws(() => cardTransition(project, qcard, cardTransition(project, qcard, q, 'clear', 12000), 'show', 13000, zero), /No unused questions remain/, 'a spent question pool refuses instead of repeating');
+}
+console.log('PASS: every pick draws without replacement for the session — trivia, Pick Five, and every pool; a manual pick is exempt and never marks an entry used.');
+
+// ---------------------------------------------------------------------------
+// 14. Shown tools render as part of the scene, not as oversized empty panels
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-16/17 — shown tools rendered as oversized mostly-empty
+// dark panels with cyan borders. Nothing on the overlay may LOOK like
+// stacked tiles piled on each other. The wheel spinning in reads as an
+// animation, like a movie — that is correct. Big empty dark boxes are the
+// defect. The Plinko treatment — transparent, borderless, content-sized —
+// now covers the wheel, dice, coin-toss, random-picker results and the
+// trivia list too.)
+{
+  const layers = fs.readFileSync(path.resolve('components/RuntimeActionLayers.tsx'), 'utf8');
+  assert.ok(layers.includes('const bareDisplay = isPlinko || tool.type === "trivia-list" || tool.type === "random-picker" || tool.type === "wheel" || tool.type === "dice" || tool.type === "coin-toss"'), 'the wheel, dice, coin-toss, random-picker results and trivia list render bare, like Plinko');
+  assert.ok(layers.includes('bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}'), 'a bare display is transparent with no border and shrinks to its content');
+  assert.ok(layers.includes('{!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}'), 'a bare display carries no artwork strip and no heading');
+  assert.ok(layers.includes('maxHeight:bareDisplay?"none"'), 'a bare display is not capped to a slice of the overlay');
+}
+console.log('PASS: shown tools render bare — transparent, borderless, content-sized, no artwork strip or heading — instead of oversized empty dark panels.');
+
+// ---------------------------------------------------------------------------
+// 15. The dashboard is the host's remote: the YouTube panel sits with its
+//    button
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-16 — the dashboard was ~3 screens tall and the host
+// had to scroll up and down mid-show; the YouTube button sat in grid row
+// 1 while its panel was two screens below. Buttons that belong together
+// sit together: the YouTube module renders directly after the controls
+// grid on the published dashboard, and first in the rehearsal extras.)
+{
+  const published = fs.readFileSync(path.resolve('app/published/[slug]/page.tsx'), 'utf8');
+  const controlsAt = published.indexOf('className="published-controls"');
+  const youtubeAt = published.indexOf('{showYoutube && <section className="dash-remote-module">');
+  const resetAt = published.indexOf('className="published-reset"');
+  assert.ok(controlsAt > -1 && youtubeAt > controlsAt, 'the YouTube module renders directly after the controls grid on the published dashboard');
+  assert.ok(resetAt > youtubeAt, 'the YouTube module sits before the reset chrome, with the controls');
+  const stage = fs.readFileSync(path.resolve('components/StageReview.tsx'), 'utf8');
+  const stageYoutubeAt = stage.indexOf('{youtubeOpen && youtube && (');
+  const stageExtrasAt = stage.indexOf('{dashboardExtras?.()}');
+  assert.ok(stageYoutubeAt > -1 && stageYoutubeAt < stageExtrasAt, 'in the rehearsal dashboard the YouTube panel renders before the tool panels, with the controls');
+}
+console.log('PASS: the YouTube panel sits with its button — directly after the controls on the published dashboard, first in the rehearsal extras.');
+
+// ---------------------------------------------------------------------------
+// 16. A drawn movie title is the host's alone — it never reaches the overlay
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-17 — wheel lands on Movie Clip, a title is drawn at
+// random from the Movie Clips list, and the drawn title shows ONLY on the
+// dashboard for the host, never on the overlay. The host then types it
+// into the YouTube search. The same panel lets the host pick an entry by
+// hand — the manual Would You Rather exemption.)
+{
+  const panel = fs.readFileSync(path.resolve('components/PickerHostPanel.tsx'), 'utf8');
+  assert.ok(panel.includes('Private current pick (dashboard only)'), 'the drawn title shows in a dashboard-only block');
+  assert.ok(panel.includes('Pick one yourself (manual — never marks it used)'), 'the host can pick an entry by hand from the same panel');
+  assert.ok(panel.includes('(already drawn)'), 'entries already drawn by the random picker are marked, but still pickable by hand');
+  const overlay = fs.readFileSync(path.resolve('app/published/[slug]/overlay/page.tsx'), 'utf8');
+  assert.ok(!overlay.includes('PickerHostPanel'), 'the overlay never renders the picker host panel — the drawn title cannot leak to the audience');
+}
+console.log('PASS: a drawn title shows only on the dashboard for the host, never on the overlay; the host can also pick by hand.');
+
+// ---------------------------------------------------------------------------
+// 17. The opening sequence: countdown once, music at 0, backdrop loops
+// ---------------------------------------------------------------------------
+// (Jessica, 2026-12-17 01:11 — host presses the game-start button, the
+// countdown clip plays once on the overlay, at 0 the library music clip
+// plays, then the backdrop loops until a trigger changes it. The opener
+// is NOT a loop when triggered: it plays through one time only and is
+// then hidden again. Pinned here at the mechanism: a composition clip
+// shows only inside its own time window, a clip loops only when its own
+// loop flag is set, an asset played from a dashboard button plays once
+// unless the creator turns looping on, and the backdrop is the overlay
+// background asset that loops underneath.)
+{
+  const player = fs.readFileSync(path.resolve('components/CompositionPlayer.tsx'), 'utf8');
+  assert.ok(player.includes('const active = time >= clip.start && time < clip.start + clip.duration;'), 'a composition clip shows only inside its own time window — the countdown hides again when its 13 seconds end');
+  assert.ok(player.includes('if (time >= composition.duration) onEnd();'), 'the composition ends at its total duration');
+  assert.ok(player.includes('clip.loop && duration > 0 ? progress %'), 'a composition clip loops only when its own loop flag is set — the opener plays once by default');
+  const layers = fs.readFileSync(path.resolve('components/RuntimeActionLayers.tsx'), 'utf8');
+  assert.ok(layers.includes('element.loop=asset.edits?.loop??false'), 'an asset played from a dashboard button plays once unless the creator turns looping on');
+  const overlay = fs.readFileSync(path.resolve('app/published/[slug]/overlay/page.tsx'), 'utf8');
+  assert.ok(overlay.includes('<OverlayAsset'), 'the backdrop is the overlay background asset — it loops underneath until a trigger changes it');
+}
+console.log('PASS: the opening sequence is one-shot by construction — countdown plays once and hides, the music starts at 0, the backdrop loops until a trigger changes it.');
+
 console.log('systemic-board-wheel-placement: all assertions passed');

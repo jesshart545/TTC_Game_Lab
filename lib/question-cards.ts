@@ -1,7 +1,7 @@
 import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import type { GameTool, Project, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
 export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
@@ -98,6 +98,18 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
   return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null};
  }
+ if(action==='manual'){
+  // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
+  // exactly the entry the host chose, WITHOUT appending it to used[] —
+  // used[] is only ever appended by draw/show above, so a manual pick
+  // is exempt from the no-repeat rule by construction and stays
+  // available for later random draws. Text carries the entry id.
+  if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
+  if(!state.cleared)throw new Error('Remove the current item before showing another.');
+  const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
+  if(!chosen)throw new Error('Choose an entry from this picker first.');
+  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null};
+ }
  if(tool.type==='random-picker')throw new Error('Use Draw random card, Remove card, or Start new game.');
  if(action==='show'){
   if(!state.cleared&&state.question&&cardPhase(project,tool,state,now)!=='answer')throw new Error('Finish or clear the current question before drawing another.');
@@ -126,7 +138,7 @@ export function cardDisplayText(question:CardQuestion|null|undefined,phase:'hidd
  return question.question;
 }
 export function cardControl(action:string):{toolId:string;action:CardAction}|null{
- const m=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank)\.(.+)$/);return m?{action:m[1] as CardAction,toolId:m[2]}:null;
+ const m=action.match(/^cards\.(toggle|score|award|draw|show|reveal|clear|new-game|blank|manual)\.(.+)$/);return m?{action:m[1] as CardAction,toolId:m[2]}:null;
 }
 export function createCardSystem(project:Project,backgroundKey?:string,kind:'question'|'answer'|'blank'='question',options?:{fileOnly?:boolean}):Project{
  // One Question Cards tool per project (owner ruling, 2026-11-12). Every

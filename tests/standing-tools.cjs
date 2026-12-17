@@ -26,7 +26,8 @@ const tool=(type,config)=>({id:'tool-'+type,type,name:type,enabled:true,inOverla
 /* ---------- (a) Standing renders are wired into every surface ---------- */
 const overlay=read('app/published/[slug]/overlay/page.tsx');
 assert(overlay.includes('StandingToolFace'),'published overlay renders standing faces for the chance games and the picker');
-assert(overlay.includes('StyledTimer'),'published overlay stands the countdown as its real StyledTimer face');
+assert(overlay.includes('if(activeTool.type==="countdown")return null'),'published overlay never stands a countdown as a static panel — the countdown is fire-only, its fired run is its single owner (Yippee Ki Yay fix pass, 2026-12-17)');
+assert(overlay.includes('RuntimeActionLayers'),'published overlay renders the live run layer that owns the fired countdown');
 assert(overlay.includes('GameInfoOverlay')&&overlay.includes('freshCardState()'),'published overlay stands the gift guide with a fresh state when no live state shows it');
 assert(overlay.includes('cardPhase'),'published overlay coordinates the gift guide with the QuestionCards path so it renders exactly once');
 assert(overlay.includes('if(shown||activeTool.config?.triggerOnly)return null'),'published overlay leaves no empty artwork frame standing when the gift guide is shown by its live state or is trigger-only');
@@ -82,7 +83,13 @@ assert(!standsOnOverlay(tool('plinko',{triggerOnly:true})),'a trigger-only plink
 assert(!standsOnOverlay({...tool('plinko',{alwaysVisible:true}),inOverlayBuild:false}),'an unplaced plinko does not stand even with the opt-in');
 console.log('PASS: standing faces show the real configured games — board, deck, items, values, pool — with no fake result standing.');
 
-/* ---------- Gift guide stands exactly once; countdown stands as a timer ---------- */
+/* ---------- Gift guide stands exactly once; a countdown never stands ----------
+   Yippee Ki Yay fix pass (Jessica, 2026-12-17): a countdown was standing
+   as a frozen StyledTimer at its full total beside the live fired copy —
+   the visible copy froze while the hidden duplicate counted. One timer
+   per feature, visible on the overlay, counting down the set time: the
+   fired run is the timer's single owner, and the standing layer
+   contributes no countdown markup at all. */
 const guide=tool('game-tool-list',{entries:[{id:'e1',name:'Rose',meaning:'Skip a question'}]});
 let layer=renderToStaticMarkup(React.createElement(StandingTools,{project:project([guide]),states:{}}));
 assert(layer.includes('Rose')&&layer.includes('Skip a question'),'gift guide stands from page load with its configured entries');
@@ -90,8 +97,9 @@ const shownState={version:1,gameId:'g',used:[],question:null,shownAt:0,revealAt:
 layer=renderToStaticMarkup(React.createElement(StandingTools,{project:project([guide]),states:{[guide.id]:shownState}}));
 assert(!layer.includes('Rose'),'when a live state shows the gift guide through QuestionCards, the standing layer does not render it twice');
 layer=renderToStaticMarkup(React.createElement(StandingTools,{project:project([tool('countdown',{seconds:30})]),states:{}}));
-assert(layer.includes('styled-timer')&&layer.includes('>30<'),'countdown stands as its StyledTimer face at the configured total');
-console.log('PASS: gift guide stands exactly once (standing when idle, live state when shown); countdown stands as its real timer face.');
+assert(!layer.includes('styled-timer')&&!layer.includes('>30<'),'a countdown contributes no markup to the standing layer — it appears only when a timer control fires it');
+assert(!standsOnOverlay(tool('countdown',{seconds:30})),'a countdown never stands, even placed');
+console.log('PASS: gift guide stands exactly once (standing when idle, live state when shown); a countdown never stands — it is fire-only.');
 
 /* ---------- (b) No dollar signs in what this build touches ---------- */
 assert(!overlay.includes('$${q.value}')&&!overlay.includes('$${triviaQuestion.value}')&&!overlay.includes('runtime-trivia-value">$'),'overlay trivia clue values render as plain numbers');
