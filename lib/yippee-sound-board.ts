@@ -28,6 +28,7 @@
 // board that already has the 17 pads comes back unchanged.
 
 import { cleanSoundPads, type SoundPad } from './sound-board';
+import { originalFileName } from './published-assets';
 import { YIPPEE_KI_YAY_PROJECT_ID } from './project';
 import type { GameTool, Project, ProjectEvent } from './project';
 
@@ -76,6 +77,12 @@ export function yippeeSoundBoardAssetKey(project: Project, file: string): string
   const base = file.replace(/\.[^.]+$/, '').toLowerCase();
   const byBase = assets.find(a => (a.name || '').replace(/\.[^.]+$/, '').toLowerCase() === base);
   if (byBase) return byBase.storageKey || byBase.name;
+  // Uploads keep the clip's original file name after a uuid prefix
+  // in the storage key, while the Library may show a different
+  // display name: a storage key minted from this file still names
+  // the same clip.
+  const byStoredName = assets.find(a => originalFileName(a.storageKey) === file);
+  if (byStoredName) return byStoredName.storageKey || byStoredName.name;
   return file;
 }
 
@@ -91,10 +98,21 @@ function convergedPads(project: Project, existing: SoundPad[]): SoundPad[] {
     const kept = byId.get(def.id);
     if (kept) {
       const resolves = (project.assets || []).some(a => (a.storageKey || a.name) === kept.assetKey);
-      pads.push(resolves || kept.assetKey === key ? kept : { ...kept, assetKey: key });
-    } else {
-      pads.push({ id: def.id, label: def.label, assetKey: key });
+      if (resolves || kept.assetKey === key) { pads.push(kept); continue; }
+      // The pad's key names no asset in this document. Repair it
+      // only when the canonical clip resolves to an asset here; a
+      // storage key that names an asset filed elsewhere — the draft,
+      // when this is the published snapshot — is kept, never degraded
+      // to the bare file name, which no lookup can play. (The live
+      // Yippee failure, 2026-12-17: the snapshot heal rewrote every
+      // storage-key pad to a bare file name because the snapshot's
+      // assets had gone stale, so the dashboard showed "Missing
+      // sound" for all 17 pads and the overlay played nothing.)
+      const keyResolves = (project.assets || []).some(a => (a.storageKey || a.name) === key);
+      pads.push(keyResolves ? { ...kept, assetKey: key } : kept);
+      continue;
     }
+    pads.push({ id: def.id, label: def.label, assetKey: key });
   }
   return pads;
 }
