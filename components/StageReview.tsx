@@ -46,11 +46,15 @@ import { reorderVisibleControls } from "../lib/stage-review";
  * connections and build changes) — there are no inspector or editor
  * panels on this page at all, and selecting an item opens nothing.
  * What the creator does by hand here is what the review itself
- * invites: drag placed items across the overlay review (persisted
- * through the placement model — asset edits.placement, tool
- * config.placement, control overlayResult; for card tools the card
- * DESIGN geometry the card renderer actually reads), and drag
- * dashboard buttons to reorder them (persisted as control order).
+ * invites: in Arrange mode, drag placed items across the overlay
+ * review (persisted through the placement model — asset
+ * edits.placement, tool config.placement, control overlayResult;
+ * for card tools the card DESIGN geometry the card renderer
+ * actually reads), and drag dashboard buttons to reorder them
+ * (persisted as control order). The Overlay preview itself shows
+ * exactly what the audience will see — no staging controls, no
+ * drag handles, no resize corners (Jessica, 2026-12-17) — so the
+ * drag frames live only in Arrange mode, never on the preview.
  *
  * Legacy projects (older field shapes, default-era controls whose
  * actions the current runtime only flashes for) render exactly as
@@ -171,6 +175,14 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   // lands on the overlay whether or not the Overlay side is the one
   // showing — flip the toggle to see it.
   const [reviewSide, setReviewSide] = useState<"overlay" | "dashboard">("overlay");
+  // The Overlay side has two modes (Jessica, 2026-12-17): Preview
+  // shows exactly what the audience will see — no staging controls,
+  // no drag handles, no resize corners — and Arrange is the staging
+  // editor, where every placed item carries its drag frame. Preview
+  // is the default, so a host who just pressed a dashboard button
+  // sees the result clean, exactly as the audience will; Arrange
+  // is one tap away when something needs moving.
+  const [arranging, setArranging] = useState(false);
   // The global Ask Jewel launcher (the root layout's support bubble)
   // is a second Jewel door floating at the bottom of the page. This
   // page already IS Jewel's conversation, so the launcher leaves
@@ -365,7 +377,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
         </div>
         {reviewSide === "overlay" ? (
         <section ref={overlayCanvasRef} role="tabpanel" className="sr-canvas assembly-canvas" aria-label="Overlay review">
-          <div className="sr-review-head"><h3>Overlay review</h3><span>Exactly what your audience will see — drag anything to move it.</span></div>
+          <div className="sr-review-head"><h3>Overlay review</h3><span>{arranging ? "Arrange mode — drag anything to move it, drag the corner to resize." : "Exactly what your audience will see."}</span><button type="button" className="sr-arrange-toggle" aria-pressed={arranging} onClick={() => setArranging(value => !value)}>{arranging ? "Done arranging" : "Arrange positions"}</button></div>
           <div className="stage" style={fittedStageWidth ? { width: fittedStageWidth } : undefined}>
             <BuildOverlayPreview>
               {overlay}
@@ -376,7 +388,11 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 <ControlAppearancePreview state={tool ? cardStates[tool.id] : undefined} states={cardStates} control={{ ...control, overlayResult: control.overlayResult || defaultOverlayResult }} project={project} />
               )}
             </BuildOverlayPreview>
-            <div ref={stageFrameRef} className="sr-draglayer">
+            {/* The drag layer is the staging editor: it renders only
+                in Arrange mode. The preview above shows exactly what
+                the audience will see — no handles, no resize corners,
+                no staging controls (Jessica, 2026-12-17). */}
+            {arranging && (<div ref={stageFrameRef} className="sr-draglayer">
               {placedAssets.map(a => (
                 <StageDragBox key={key(a)} label={a.name} canvasRef={stageFrameRef}
                   placement={a.edits?.placement ? normalizePlacement(a.edits.placement) : { x: 57, y: 34, width: 38, height: 58 }}
@@ -444,7 +460,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                   onSelect={() => setSelection({ kind: "control", id: control.id })}
                   onCommit={placement => updateControl(control.id, { overlayResult: { ...(control.overlayResult || defaultOverlayResult), ...placement } })} />
               )}
-            </div>
+            </div>)}
           </div>
           {!(project.assets || []).some(a => assetPlaced(a)) && !(project.gameTools || []).some(t => t.inOverlayBuild) && !controls.length && (
             <p className="sr-empty">Nothing staged yet — ask Jewel to place your background and your first items, and they will appear here exactly as your audience will see them.</p>
@@ -500,9 +516,11 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       if (suppressClick.current) { suppressClick.current = false; return; }
                       // Firing a button also points the overlay review
                       // at its result: flip to the Overlay side and the
-                      // result's drag frame is there waiting — the way
-                      // a result is picked up and moved, now that no
-                      // edit buttons or inspectors do the pointing.
+                      // result shows clean, exactly as the audience
+                      // will see it — the drag frame waits in Arrange
+                      // mode, never on the preview itself (Jessica,
+                      // 2026-12-17), so a host who wants to move the
+                      // result switches to Arrange positions.
                       // (The flip was missing: the comment said it
                       // happened, the code only selected the button —
                       // so a draw sat live in state while the tester
