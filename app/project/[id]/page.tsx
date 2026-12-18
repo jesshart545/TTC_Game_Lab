@@ -1,4 +1,5 @@
 "use client";
+import { timerAction } from "../../../lib/timer-controls";
 import { VIDEO_DURATIONS } from "../../../lib/video-duration";
 import { canUseCityCrimeScene } from "../../../lib/city-crime-scene-access";
 import { UPLOAD_ACCEPT, UPLOAD_CAPTION } from "../../../lib/upload-caption";
@@ -128,6 +129,21 @@ export default function ProjectWorkspace() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [buildAiOpen,setBuildAiOpen]=useState(false);
   const runtime = useRuntimeActions(project,states=>{if(project)persist({...project,cardPreviewStates:states});},(control)=>{
+    // Timer value (Jessica, 2026-12-18): the host picks 5/10/15/
+    // 20/30 on the dashboard when the question card appears, and
+    // the value chosen sets the ONE timer. The runtime already
+    // applied it to the running countdown; save it here so it
+    // survives a reload and the next publish as the timer's
+    // duration. Returns before the YouTube fallthrough below —
+    // a timer choice must never open private YouTube search.
+    if(control.action.startsWith("timer.set.")){
+      const parsed = timerAction(control.action);
+      const current = projectRef.current;
+      if(parsed && parsed.operation === "set" && parsed.seconds != null && current){
+        persist({...current,gameTools:current.gameTools.map(t=>t.id===parsed.toolId&&t.type==="countdown"?{...t,config:{...t.config,seconds:parsed.seconds}}:t)});
+      }
+      return;
+    }
     // Next Puzzle (Jessica, 2026-12-13): the board advances to the
     // next puzzle from its pool — a new category and a new phrase —
     // and the word card resets to blanks for that puzzle.

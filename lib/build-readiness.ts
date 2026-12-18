@@ -84,9 +84,15 @@ export function buildReadiness(project: Project): BuildIssue[] {
   }
   if(tool.type==='blank-card'&&!tool.inOverlayBuild)issues.push({id:'overlay-'+tool.id,message:tool.name+': add the blank card to the audience overlay.',kind:'tool',targetId:tool.id,fix:'connect'});
   if(tool.type==='countdown'&&linked){
-   const ops=['show','toggle','hide'];
+   // One timer button (Jessica, 2026-12-18): the timer is start/
+   // pause only, and Show/Hide is handled by the question card
+   // itself — so a connected countdown owes only its Start/pause
+   // button, never Show or Hide. The value picker (timer.set.*)
+   // is not a publish requirement: it appears on the dashboard
+   // when a question card is showing.
+   const ops=['toggle'];
    const missing=ops.filter(op=>!project.controls.some(c=>{const t=timerAction(c.action||'');return t&&t.toolId===tool.id&&t.operation===op;}));
-   if(missing.length)issues.push({id:'timer-controls-'+tool.id,message:tool.name+': connect Show, Start/pause, and Hide dashboard buttons so the timer can run live.',kind:'tool',targetId:tool.id,fix:'connect'});
+   if(missing.length)issues.push({id:'timer-controls-'+tool.id,message:tool.name+': connect the Start/pause timer button so the timer can run live.',kind:'tool',targetId:tool.id,fix:'connect'});
   }
  }
  }

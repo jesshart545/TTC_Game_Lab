@@ -7,7 +7,7 @@ import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/proje
 import { titleFromToolSave } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
-import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
+import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
@@ -21,6 +21,7 @@ import { standingPlacementTypes, standsPlaced } from '../lib/standing-placement'
 import { ControlAppearancePreview } from "./RuntimeActionLayers";
 import { standsOnOverlay } from "./StandingToolFace";
 import YouTubeHostPanel from "./YouTubeHostPanel";
+import TimerValuePicker from "./TimerValuePicker";
 import { RemoteTopBar, controlGlyph } from "./DashboardRemote";
 import { reorderVisibleControls } from "../lib/stage-review";
 
@@ -537,6 +538,16 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
+            {/* The timer-value picker (Jessica, 2026-12-18): it
+                appears on this dashboard only while a question
+                card is showing on the overlay — the host picks
+                5/10/15/20/30, and the single timer button then
+                starts and pauses it. The picker renders nothing
+                for a timer with no value buttons, so other
+                projects are untouched. */}
+            {isAnyCardShowing(project, cardStates) && (project.gameTools || []).filter(t => t.enabled && t.type === "countdown").map(t => (
+              <TimerValuePicker key={t.id} project={project} tool={t} onTrigger={onTrigger} />
+            ))}
             {youtube && (
               <div className="youtube-draft-testing">
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
