@@ -35,9 +35,28 @@ import type { GameTool, GameToolType, Project, ProjectAsset } from "./project";
  *   shows exactly as many characters as its value — the count can
  *   never be painted wrong. Character faces are a six-sided-die
  *   feature: a die with another side count keeps its number face.
+ * - The WHEEL's face is generated artwork too (Jessica, 2026-12-17):
+ *   the disc itself was code-drawn flat wedges, so the generation
+ *   standard structurally could not apply to it — the backboard art
+ *   above only ever filled the panel BEHIND the wheel. A wheel's face
+ *   is now its own generated artwork (wheelFaceArtPrompt): the disc's
+ *   materials, texture, sheen, and hazard rim, with NO text, numbers,
+ *   or divider lines painted in — the code draws only the thin precise
+ *   segment dividers and the live labels over it, so the face works
+ *   for any segment count. The tool's own face is saved on its config
+ *   as faceArtKey; wheelFaceArtUrl resolves it, falling back to the
+ *   shipped default face (public/game-art/wheel-face-default.jpg) so
+ *   a wheel never renders the flat code-drawn disc. A wheel whose
+ *   face generation failed is flagged faceArtMissing: it is not a
+ *   finished tool, and publishing is blocked until its face is
+ *   generated (lib/build-readiness).
  * - If generation fails, the tool is still created with its standard
  *   design and the executor tells the creator plainly — custom art
- *   is never claimed when it does not exist.
+ *   is never claimed when it does not exist. EXCEPT the wheel: a wheel
+ *   has no standard design to fall back to — the flat code-drawn disc
+ *   is never a finished wheel — so a wheel whose face generation
+ *   failed is flagged faceArtMissing instead, and the executor tells
+ *   the creator plainly that the wheel is not finished.
  *
  * Like Plinko, the generation is text-to-image through the same
  * pipeline — no reference image — so the creator's style words fully
@@ -51,6 +70,18 @@ import type { GameTool, GameToolType, Project, ProjectAsset } from "./project";
 export const CHANCE_ART_KEY_FIELD = "artKey";
 /** The tool config field holding the creator's style/theme words for the artwork. */
 export const CHANCE_ART_STYLE_FIELD = "artStyle";
+/** The wheel config field holding the asset key of the wheel's OWN face artwork. */
+export const WHEEL_FACE_ART_KEY_FIELD = "faceArtKey";
+/** The wheel config flag set when its face artwork could not be generated —
+ *  the wheel is not a finished tool until its face exists. */
+export const WHEEL_FACE_ART_MISSING_FIELD = "faceArtMissing";
+/** The shipped default wheel face (public/game-art/wheel-face-default.jpg):
+ *  generated in the Die Hard aesthetic — gunmetal steel, TEAM-header red,
+ *  dark brass cycling so no two adjacent segments share a material, with a
+ *  hazard rim and no painted text, numbers, or divider lines. The display
+ *  safety net: a wheel with no face of its own still shows generated
+ *  artwork, never the flat code-drawn disc. */
+export const WHEEL_FACE_DEFAULT_ART = "/game-art/wheel-face-default.jpg";
 /** The tools that carry their own generated artwork. */
 export const chanceArtTypes: GameToolType[] = ["wheel", "dice", "higher-lower", "cliffhanger"];
 
@@ -105,6 +136,92 @@ export function chanceArtUrl(tool: GameTool, assets: ProjectAsset[] | undefined)
   if (!key) return undefined;
   const asset = (assets || []).find(a => (a.storageKey || a.name) === key);
   return asset?.url || undefined;
+}
+
+/** The saved asset key of a wheel's OWN face artwork, if any. */
+export function wheelFaceArtKeyOf(config: unknown): string {
+  const raw = record(config)[WHEEL_FACE_ART_KEY_FIELD];
+  return typeof raw === "string" ? raw : "";
+}
+
+/** Whether a wheel's face artwork generation failed and the wheel is
+ *  therefore not a finished tool. */
+export function wheelFaceArtMissing(config: unknown): boolean {
+  return record(config)[WHEEL_FACE_ART_MISSING_FIELD] === true;
+}
+
+/** Whether a wheel carries its OWN generated face artwork that resolves
+ *  to a project asset — the finished-tool bar. The shipped default is
+ *  the display safety net, not the tool's own artwork, so it never
+ *  counts here. */
+export function wheelFaceOwnArtReady(tool: GameTool, assets: ProjectAsset[] | undefined): boolean {
+  const key = wheelFaceArtKeyOf(tool?.config);
+  if (!key) return false;
+  return (assets || []).some(a => (a.storageKey || a.name) === key);
+}
+
+/**
+ * Resolve a wheel's face artwork to a displayable URL: the tool's own
+ * face (config.faceArtKey naming a project asset) first, and the
+ * shipped default face otherwise — so a wheel always has generated
+ * face artwork to render, and the flat code-drawn disc can never
+ * appear. Always returns a URL; the default is a file in the repo.
+ */
+export function wheelFaceArtUrl(tool: GameTool, assets: ProjectAsset[] | undefined): string {
+  const key = wheelFaceArtKeyOf(tool?.config);
+  if (key) {
+    const asset = (assets || []).find(a => (a.storageKey || a.name) === key);
+    if (asset?.url) return asset.url;
+  }
+  return WHEEL_FACE_DEFAULT_ART;
+}
+
+/**
+ * The wheel-face generation prompt, built by code so the composition
+ * locks hold no matter what style the creator asked for. Short and
+ * style-first, like chanceArtPrompt: the creator's theme words are the
+ * scene, and what remains beyond the scene is ONLY the face's
+ * functional locks — a perfect circle seen straight from above, six
+ * equal 60-degree material zones in the locked order's materials
+ * (gunmetal steel, TEAM-header red, dark brass, cycling so no two
+ * adjacent segments share a material) starting at 12 o'clock, a
+ * hazard-stripe rim, and NO text, numbers, or divider lines painted
+ * in: the display draws the thin precise dividers and the live labels
+ * over the face, so the face works for any segment count and the
+ * labels can never be painted wrong. Without style words the face
+ * still generates, in the Die Hard world of the shipped default.
+ */
+export function wheelFaceArtPrompt(styleWords?: unknown): string {
+  const style = cleanStyleWords(styleWords);
+  const scene = style || "a dark industrial Die Hard action-movie world";
+  return `Cinematic quality cartoon image of a round game-show prize wheel face in ${scene}: a perfect circle seen straight from above, filling the frame, its surface divided into six equal 60-degree material zones in this clockwise order starting at 12 o'clock: brushed gunmetal steel, deep crimson red painted metal, dark antique brass, brushed gunmetal steel, deep crimson red painted metal, dark antique brass — rich metallic sheen, brushed texture, subtle radial highlights, the zones blending into each other with soft feathered transitions, and a bold yellow-and-black diagonal hazard-stripe rim ring around the outer edge, with a small riveted steel hub at the center. No text, no words, no letters, no numbers, no divider lines painted in anywhere in the image. No dollar signs, no currency symbols.`;
+}
+
+/**
+ * The wheels in `after` that need their own face artwork generated as
+ * part of this change: wheels the change created (present in `after`,
+ * absent in `before`, whose saved faceArtKey does not resolve to an
+ * asset in the project), wheels whose saved artStyle the change
+ * actually rewrote (a restyle), and wheels flagged faceArtMissing
+ * (their face generation failed last time — retry it now). A wheel
+ * whose own face already resolves is never re-targeted, and an edit
+ * that leaves artStyle alone never regenerates a wheel's face.
+ */
+export function wheelFaceArtTargets(before: Project, after: Project): GameTool[] {
+  const beforeById = new Map((before.gameTools || []).map(t => [t.id, t]));
+  const targets: GameTool[] = [];
+  for (const tool of after.gameTools || []) {
+    if (tool.type !== "wheel") continue;
+    const prior = beforeById.get(tool.id);
+    if (!prior) {
+      if (!wheelFaceOwnArtReady(tool, after.assets)) targets.push(tool);
+      continue;
+    }
+    if (wheelFaceArtMissing(tool.config)) { targets.push(tool); continue; }
+    const nextStyle = chanceArtStyleOf(tool.config);
+    if (nextStyle && nextStyle !== chanceArtStyleOf(prior.config)) targets.push(tool);
+  }
+  return targets;
 }
 
 /**

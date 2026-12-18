@@ -14,7 +14,7 @@ import {BoardSurface} from "./BoardDesigner";
 import {GameInfoOverlay} from './GameInfoTools';
 import {infoTypes} from '../lib/game-tools';
 import {plinkoBoardArtUrl} from '../lib/plinko-art';
-import {chanceArtUrl} from '../lib/chance-art';
+import {chanceArtUrl,wheelFaceArtUrl} from '../lib/chance-art';
 import {toolShowsTitle,toolTitle} from '../lib/tool-style';
 import QuestionCards,{FittedCard,StyledTimer} from './QuestionCards';
 import {cardControl,cardPhase,cardTransition,drawProducedContent,freshCardState,isAnyCardShowing,isCardTool,isQuestionCardFrameVisible,questionPool,scrubCardState,type CardState,type CardAction} from '../lib/question-cards';
@@ -312,7 +312,7 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   if(tool.type==='blank-board')return null;
   return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
     {!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
-    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
+    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)} faceSrc={wheelFaceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
     {tool.type === "random-picker" && <><div>{(Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : []).map(String).join(" · ")}</div><strong role="status">{revealResult ? run.result : "Choosing…"}</strong></>}
     {tool.type === "coin-toss" && <CoinDisplay result={run.result} elapsed={now-run.at} preview={run.id===0} ready={run.coinPhase==='show'} faceColor={String(config.faceColor||"#ffd166")} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#382608")}/>}
     {tool.type === "dice" && <DiceDisplay faceColor={String(config.faceColor||"#f5faff")} pipColor={String(config.pipColor||"#102132")} result={Number(run.result)||1} sides={Math.min(100,Math.max(2,Math.floor(Number(config.sides)||6)))} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}

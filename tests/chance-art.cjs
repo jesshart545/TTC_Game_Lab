@@ -119,11 +119,17 @@ assert.equal(chanceArtKeyOf({}), '', 'no art key reads as empty');
   const { WheelDisplay, DiceDisplay, HigherLowerDisplay, CliffhangerDisplay } = exportsObject;
   const ART = 'https://cdn.example/art.png';
 
-  const wheelArt = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: ['A', 'B'], result: 'A', preview: true, artSrc: ART }));
+  const FACE = '/game-art/wheel-face-default.jpg';
+  assert.ok(fs.existsSync('public' + FACE), 'the shipped default wheel face is in the repo');
+  const wheelArt = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: ['A', 'B'], result: 'A', preview: true, artSrc: ART, faceSrc: FACE }));
   assert.ok(wheelArt.includes(`background-image:url(&quot;${ART}&quot;)`) || wheelArt.includes(ART), 'wheel render: the tool\'s own artwork fills the backboard behind the wheel');
+  assert.ok(wheelArt.includes(`href="${FACE}"`) && wheelArt.includes('wheel-face-clip'), 'wheel render: the generated face artwork is clipped to the disc, in front of the backboard');
   assert.ok(wheelArt.includes('>A</text>') || wheelArt.includes('A'), 'wheel render: the code still paints the segment labels over the art');
-  const wheelPlain = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: ['A', 'B'], result: 'A', preview: true }));
+  const wheelPlain = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: ['A', 'B'], result: 'A', preview: true, faceSrc: FACE }));
   assert.ok(!wheelPlain.includes('background-image'), 'wheel render: without own art the wheel is the standard design, unchanged');
+  const wheelFaceless = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: ['A', 'B'], result: 'A', preview: true }));
+  assert.ok(wheelFaceless.includes('chance-wheel-not-ready') && wheelFaceless.includes('Wheel not ready'), 'wheel render: without face artwork the wheel is blocked, never the flat code-drawn disc');
+  assert.ok(!wheelFaceless.includes('<svg'), 'wheel render: the blocked wheel draws no disc at all');
 
   // The dice honesty contract: with character art, a six-sided face
   // shows EXACTLY as many characters as its value — placed by code in
@@ -158,7 +164,7 @@ assert.equal(chanceArtKeyOf({}), '', 'no art key reads as empty');
 {
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   assert.ok(page.includes('async function generateChanceArt'), 'the executor has the chance-artwork generation step');
-  assert.equal((page.match(/generateChanceArt\(/g) || []).length, 4, 'the generation step is defined once and called at all three doors: the tool action, the changes commit before an action, and the changes-only completion');
+  assert.equal((page.match(/generateChanceArt\(/g) || []).length, 5, 'the generation step is defined once and called at all three doors: the tool action (a wheel\'s backboard after its face, plus other chance tools), the changes commit before an action, and the changes-only completion');
   assert.ok(page.includes('chanceArtTargets(baseProject, result.project)'), 'the changes-before-action door picks its tools by diffing the change');
   assert.ok(page.includes('chanceArtTargets(baseProject, finalProject)'), 'the changes-only door picks its tools by diffing the change');
   assert.ok(page.includes('CHANCE_ART_FALLBACK_DESIGN'), 'a failed generation is reported to the creator in plain words');

@@ -117,12 +117,18 @@ console.log('PASS: the letter board renders as the real show grid — green tile
   assert.ok(html.includes('<textarea'), 'the slots editor is still there for editing');
   assert.ok(html.includes('Save wheel slots'), 'saving slots still works from the panel');
   // The real Wheel of Fortune wheel (Jessica, 2026-12-13, from the wheel
-  // video she showed): bright wedges, big dark numbers, a green centre —
-  // not the old teal/purple pair with tiny white text.
-  assert.ok(html.includes('#e63946') && html.includes('#2a9d5c') && html.includes('#ffd166'), 'the wedges use the bright real-show palette');
+  // video she showed): bright, big dark numbers, a green centre — not
+  // the old teal/purple pair with tiny white text. Since 2026-12-17 the
+  // disc itself is GENERATED face artwork (Jessica: never flat
+  // code-drawn wedges, which she rejected as tacky) — the face carries
+  // the materials and the code draws only thin dividers and live labels
+  // over it, so there are no wedge colours to assert anymore; the face,
+  // the dark labels, and the green hub are what pin it.
+  assert.ok(html.includes('wheel-face-default.jpg') && html.includes('wheel-face-clip'), 'the disc shows generated face artwork, clipped to the disc');
+  assert.ok(!html.includes('url(#wheel-hazard-steel)') && !html.includes('url(#wheel-hazard-red)') && !html.includes('url(#wheel-hazard-brass)'), 'no flat code-drawn wedges sit under the face');
   assert.ok(!html.includes('#154c69') && !html.includes('#512b75'), 'the old teal/purple pair is gone from the wheel');
   assert.ok(html.includes('font-size="9"'), 'twenty wedges still get a readable label size, not the old size 5');
-  assert.ok(html.includes('fill="#14213a"'), 'the wedge labels are dark on the bright wedges, like the real wheel');
+  assert.ok(html.includes('fill="#14213a"'), 'the wedge labels are dark on the face, like the real wheel');
   assert.ok(html.includes('#1e7a3c'), 'the centre hub is green, like the real wheel');
   // The shared wheel display itself is a wheel on every surface.
   const hostSource = fs.readFileSync('components/WheelHostPanel.tsx', 'utf8');
@@ -130,7 +136,7 @@ console.log('PASS: the letter board renders as the real show grid — green tile
   const editorSource = fs.readFileSync('components/GameToolEditor.tsx', 'utf8');
   assert.ok(editorSource.includes('WheelDisplay'), 'the workshop editor still previews the wheel');
 }
-console.log('PASS: the dashboard wheel is a round wheel graphic with its wedges; slot editing still works.');
+console.log('PASS: the dashboard wheel is a round wheel graphic with its generated face; slot editing still works.');
 
 // ---------------------------------------------------------------------------
 // 3. Placed tools do not share one overlay position
