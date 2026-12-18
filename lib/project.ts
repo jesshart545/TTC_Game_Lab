@@ -300,7 +300,7 @@ export function repairGameStartOnePress(project: Project): Project {
   return { ...repaired, publishedSnapshot: repairedSnapshot };
 }
 
-export async function saveProjectToServer(project: Project, publish = false, hostKey?: string): Promise<{ ok: boolean; hostKey?: string }> {
+export async function saveProjectToServer(project: Project, publish = false, hostKey?: string): Promise<{ ok: boolean; hostKey?: string; hostKeyRetained?: boolean }> {
   const response = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

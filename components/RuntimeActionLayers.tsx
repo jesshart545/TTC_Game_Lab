@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {overlayAssetStyle} from "./OverlayAsset";
-import {runSequence,type SequenceProgress} from "../lib/sequences";
+import {runSequence,loadSequenceProgress,saveSequenceProgress,type SequenceProgress} from "../lib/sequences";
 import type { Project, ProjectEvent, GameTool, ProjectAsset } from "../lib/project";
 import {controlConnectionError} from "../lib/control-connections";
 import {mediaKind} from "../lib/board-design";
@@ -58,7 +58,13 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const latest = useRef(project); latest.current = project;
   useEffect(()=>{if(project&&initialized.current!==project.id){initialized.current=project.id;cardRef.current=project.cardPreviewStates||{};setCardStates(cardRef.current);}},[project?.id]);
   const sequence=useRef<AbortController|null>(null);
-  const sequenceProgress=useRef<SequenceProgress>({});
+  // Per-press progress survives a reload, a remount or a new tab
+  // (loaded once per mount from browser storage, saved after every
+  // press): an in-memory-only position restarted every cycle at step
+  // 1 whenever the page reloaded between presses, so the Trivia
+  // button kept re-running its draw step instead of advancing to
+  // reveal, then hide (2026-12-17).
+  const [sequenceProgress]=useState<SequenceProgress>(()=>loadSequenceProgress());
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
   const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now()));}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
@@ -94,7 +100,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const error=controlConnectionError(p,control);if(error)throw new Error(error);
       if(sequence.current&&!sequence.current.signal.aborted)return;
       const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);setSequenceError('');
-      void runSequence(p,control,async target=>{fire(target);},controller.signal,sequenceProgress.current).catch(e=>setSequenceError(e instanceof Error?e.message:'Sequence stopped.')).finally(()=>{if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return;
+      void runSequence(p,control,async target=>{fire(target);},controller.signal,sequenceProgress).catch(e=>setSequenceError(e instanceof Error?e.message:'Sequence stopped.')).finally(()=>{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return;
     }
     if(p.gameTools.some(t=>t.type==='youtube'&&t.enabled&&control.action===`tool.${t.id}`)){dashboardCallback.current?.(control);return;}
     // Next Puzzle (Jessica, 2026-12-13): the board advances to the

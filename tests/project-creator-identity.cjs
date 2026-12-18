@@ -113,6 +113,7 @@ function routeRequire(id) {
   if (id.endsWith('lib/creator-identity')) return { creatorEmailForViewer };
   if (id.endsWith('lib/failure-log')) return { recordFailure: async () => {}, noteOperationSuccess: async () => {} };
   if (id.endsWith('lib/sequence-repair')) return load('lib/sequence-repair.ts');
+  if (id.endsWith('lib/live-host-key')) return load('lib/live-host-key.ts');
   return require(id);
 }
 const adminUser = { id: 'admin-1', email: 'admin@example.com', role: 'admin' };
