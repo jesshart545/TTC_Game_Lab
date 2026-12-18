@@ -653,19 +653,17 @@ function scrubBlankCardStates(project: Project): Project {
 }
 
 /** Heal one project document AND its published snapshot, in place
- *  order: the Yippee Trivia cycle seed (the card must EXIST before
- *  the repair can re-point steps at it), sequence repair, wheel
- *  segment canonicalization, the Yippee Background-only seed, the
- *  Yippee sound-board seed. This is the ONE heal every writer
- *  must call — POST /api/projects (the choke point for Jewel, the
- *  AI, clones and stale bundles), the project load/save helpers,
- *  and the builder page — because the live server resolves a posted
- *  controlId against the SAVED project and the published overlay
- *  renders the publishedSnapshot: a repair that lives only in the
- *  builder's in-memory project never reaches the live game (the
- *  PR #286 failure, 2026-12-17). Idempotent: when nothing changes
- *  it returns the same reference, so callers can tell (by
- *  reference) whether a save-back is needed. */
+ *  order: sequence repair, wheel segment canonicalization, the
+ *  Yippee Background-only seed, the Yippee sound-board seed. This is
+ *  the ONE heal every writer must call — POST /api/projects (the
+ *  choke point for Jewel, the AI, clones and stale bundles), the
+ *  project load/save helpers, and the builder page — because the
+ *  live server resolves a posted controlId against the SAVED project
+ *  and the published overlay renders the publishedSnapshot: a repair
+ *  that lives only in the builder's in-memory project never reaches
+ *  the live game (the PR #286 failure, 2026-12-17). Idempotent: when
+ *  nothing changes it returns the same reference, so callers can
+ *  tell (by reference) whether a save-back is needed. */
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   healed = seedTriviaQuestionCardCycle(healed);
