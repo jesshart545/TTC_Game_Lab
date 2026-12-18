@@ -681,6 +681,48 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
   return { ...project, gameTools, controls };
 }
 
+/** The three extra dashboard buttons smoothent1 added to Yippee Ki
+ *  Yay while the fixes were landing (Jessica, 2026-12-18): "Yippee
+ *  Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png", and
+ *  "Remove Pick Five Card". They break what the fixes just fixed,
+ *  and two of them are wrong on their face — a frame is an ITEM,
+ *  not a button (Jessica, 2026-12-18 16:03 CST: "the frames are
+ *  things theirselves they don't get buttons they are items buttons
+ *  control what items do"). The frame IS the card (the 1920x1080
+ *  Yippee Ki Yay frame); it just exists as one item, and buttons
+ *  control what it does — the frame itself never gets a button
+ *  named after it. "Hide yippee-ki-yay-youtube-frame.png" is a
+ *  button named after the frame asset file itself.
+ *
+ *  Matched by EXACT normalized label only, so the locked "Yippee
+ *  Ki Yay" clip button (press 1 play, press 2 remove — verified
+ *  working 2026-12-17), Show/Hide Timer, Start/Stop Timer, and
+ *  the scoreboard immunity controls are never touched: "yippee ki
+ *  yay" is not "yippee ki yay frame". A control with any other
+ *  label is never removed — never a guess.
+ *
+ *  Runs FIRST in the heal, before repairSequenceTargets, so a
+ *  cycle step that pointed at a removed button (e.g. a Pick Five
+ *  hide step) is re-pointed by the repair to the proper action's
+ *  button — the locked Pick Five toggle — instead of dangling.
+ *  A button the repair recreates for such a step is sequenceOnly
+ *  (hidden), never a dashboard button, so the three stay gone from
+ *  the dashboard. Gated on the Yippee project only, like the other
+ *  seeds. Idempotent: a second run finds none of the three labels
+ *  and returns the same project reference. */
+const YIPPEE_EXTRA_BUTTON_LABELS = new Set([
+  'yippee ki yay frame',
+  'hide yippee ki yay youtube frame png',
+  'remove pick five card',
+]);
+
+function removeYippeeExtraButtons(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  if (!controls.some(c => YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || '')))) return project;
+  return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
+}
+
 /** Scrub any blank-card state from a project document's saved
  *  card preview states (Jessica, 2026-12-17 19:30 CST: a blank
  *  card must NEVER be visible on the overlay). A preview state
@@ -765,6 +807,7 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
  *  tell (by reference) whether a save-back is needed. */
 export function healProjectDocument(project: Project): Project {
   let healed = project;
+  healed = removeYippeeExtraButtons(healed);
   healed = seedTriviaQuestionCardCycle(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
@@ -778,6 +821,7 @@ export function healProjectDocument(project: Project): Project {
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
+    healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;

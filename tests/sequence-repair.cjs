@@ -277,3 +277,73 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(page.includes('const storedNext: Project = healProjectDocument({'), 'every builder save heals');
   console.log('PASS: healProjectDocument repairs the document and its published snapshot (sequences, wheel order, Background-only seed), is idempotent, seeds only Yippee, and is wired into the API, the load/save helpers and the builder page.');
 }
+
+// ---------------------------------------------------------------------------
+// Remove smoothent1's three extra buttons (Jessica, 2026-12-18): he
+// went into his Yippee Ki Yay page while the fixes were landing and
+// added "Yippee Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png"
+// and "Remove Pick Five Card", which broke what had just been fixed.
+// Two of them are wrong on their face — a frame is an ITEM, not a
+// button (Jessica, 2026-12-18 16:03 CST: "the frames are things
+// theirselves they don't get buttons they are items buttons control
+// what items do"). The frame IS the card; it just exists, and
+// buttons control what it does. Matched by EXACT label only, so the
+// locked "Yippee Ki Yay" clip button, the two timer buttons and the
+// immunity controls are never touched.
+// ---------------------------------------------------------------------------
+{
+  const extraButtonsProject = () => ({
+    ...yippeeProject(),
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: 'Show the frame.' },
+      { id: 'btn-hide-frame', label: 'Hide yippee-ki-yay-youtube-frame.png', action: 'result.hide.btn-frame', detail: 'Hide the frame.' },
+      { id: 'btn-remove-pick5', label: 'Remove Pick Five Card', action: 'cards.clear.pick5', detail: 'Remove the Pick Five card.' },
+      { id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'Press 1 plays the clip; press 2 removes it.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-c1', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Play clip', timing: { mode: 'immediate' } },
+        { id: 's-c2', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Remove clip', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'btn-show-timer', label: 'Show/Hide Timer', action: 'timer.show.timer-1', detail: 'Show or hide the timer.' },
+      { id: 'btn-start-timer', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'btn-immunity', label: 'Use Immunity', action: 'scoreboard.immunity.team-1', detail: 'Use one immunity.' },
+      { id: 'btn-pick5-toggle', label: 'Pick Five · Draw / hide', action: 'cards.toggle.pick5', detail: 'Draw a Pick Five card; press again to hide it.' },
+    ],
+  });
+  // The Pick Five cycle's hide step points at the extra "Remove Pick
+  // Five Card" button — the repair must re-point it to the locked
+  // toggle once the extra button is gone, not leave it dangling.
+  const withPick5PointingAtExtra = extraButtonsProject();
+  withPick5PointingAtExtra.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'btn-remove-pick5';
+  const withSnapshot = { ...withPick5PointingAtExtra, publishedSnapshot: extraButtonsProject() };
+  withSnapshot.publishedSnapshot.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'btn-remove-pick5';
+  const healed = healProjectDocument(withSnapshot);
+  const labels = healed.controls.map(c => c.label);
+  assert.ok(!labels.includes('Yippee Ki Yay Frame'), 'the "Yippee Ki Yay Frame" button is removed from the document');
+  assert.ok(!labels.includes('Hide yippee-ki-yay-youtube-frame.png'), 'the "Hide yippee-ki-yay-youtube-frame.png" button is removed from the document');
+  assert.ok(!labels.includes('Remove Pick Five Card'), 'the "Remove Pick Five Card" button is removed from the document');
+  const snapshotLabels = healed.publishedSnapshot.controls.map(c => c.label);
+  assert.ok(!snapshotLabels.includes('Yippee Ki Yay Frame'), 'the frame button is removed from the published snapshot too');
+  assert.ok(!snapshotLabels.includes('Hide yippee-ki-yay-youtube-frame.png'), 'the hide-frame button is removed from the published snapshot too');
+  assert.ok(!snapshotLabels.includes('Remove Pick Five Card'), 'the remove-Pick-Five button is removed from the published snapshot too');
+  // The locked buttons survive — the clip button, both timer buttons
+  // and the immunity control are NOT the extra buttons, even though
+  // their names overlap ("Yippee Ki Yay" is not "Yippee Ki Yay
+  // Frame").
+  for (const label of ['Yippee Ki Yay', 'Show/Hide Timer', 'Start/Stop Timer', 'Use Immunity', 'Trivia', 'Pick Five', 'Wheel']) {
+    assert.ok(labels.includes(label), `the locked "${label}" button survives the removal`);
+    assert.ok(snapshotLabels.includes(label), `the locked "${label}" button survives in the snapshot`);
+  }
+  // The Pick Five cycle still works: its hide step was re-pointed
+  // from the removed button to the locked toggle.
+  const pick5 = healed.controls.find(c => c.id === 'seq-pick5');
+  assert.deepEqual(sequenceControls(healed, pick5).map(s => s.control.action), ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the Pick Five hide step is re-pointed to the locked toggle');
+  assert.equal(controlConnectionError(healed, pick5), null, 'the Pick Five cycle passes the publishing check after the removal');
+  assert.equal(controlConnectionError(healed.publishedSnapshot, healed.publishedSnapshot.controls.find(c => c.id === 'seq-pick5')), null, 'the Pick Five cycle passes in the snapshot too');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
+  // Any other project keeps a button with the same label — the
+  // removal is Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [{ id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: '' }] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same label is returned unchanged');
+  console.log('PASS: the three extra buttons smoothent1 added are removed from the document and the snapshot (exact label match only), the locked buttons survive, and a Pick Five step that pointed at the removed button is re-pointed to the locked toggle.');
+}
