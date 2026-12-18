@@ -749,11 +749,59 @@ export default function ProjectWorkspace() {
   }, [params.id]);
   const projectUrl = useMemo(() => project ? (process.env.NEXT_PUBLIC_PROJECT_BASE_DOMAIN ? `https://${project.slug}.${process.env.NEXT_PUBLIC_PROJECT_BASE_DOMAIN}` : `/published/${project.slug}`) : "", [project]);
   const privateDashboardUrl = projectUrl && hostKey ? `${projectUrl}?key=${encodeURIComponent(hostKey)}` : projectUrl;
+  const HOST_KEY_PATTERN = /^[a-f0-9]{64}$/;
+  async function reissueHostKey(): Promise<string> {
+    // Explicit owner reissue (POST /api/projects/[id]/host-key): the
+    // server stores only the key's hash, so a key this browser lost
+    // can never be recovered — a fresh one is minted, and any older
+    // dashboard link stops working. The fresh link is handed out by
+    // the caller below, so the dashboard it opens actually works.
+    if (!project) throw new Error("Publish the project first to create its private dashboard link.");
+    const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/host-key`, { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !HOST_KEY_PATTERN.test(data.hostKey || "")) throw new Error("The server did not return host access.");
+    window.localStorage.setItem(`ttc-host-key-${project.id}`, data.hostKey);
+    setHostKey(data.hostKey);
+    return data.hostKey;
+  }
+  async function ensureHostKey(): Promise<string> {
+    // The dashboard link the builder opens or copies must carry a key
+    // the live server still accepts. This browser's stored key is
+    // reused only while the server accepts it (publishing never
+    // rotates it now); a dead or missing key is reissued instead of
+    // handing out a link that leaves the published dashboard inert.
+    if (project) {
+      const stored = hostKey || window.localStorage.getItem(`ttc-host-key-${project.id}`) || "";
+      if (HOST_KEY_PATTERN.test(stored)) {
+        const check = await fetch(`/api/live/${encodeURIComponent(project.slug)}/cards`, { headers: { "x-host-key": stored }, cache: "no-store" }).catch(() => null);
+        if (!check || check.ok) { if (stored !== hostKey) setHostKey(stored); return stored; }
+      }
+    }
+    return reissueHostKey();
+  }
+  async function openDashboard() {
+    if (!project) return;
+    // Open the tab synchronously so the browser does not block it,
+    // then navigate it once the dashboard key is confirmed.
+    const win = window.open("about:blank", "_blank", "noopener,noreferrer");
+    try {
+      const key = await ensureHostKey();
+      const url = new URL(`${projectUrl}?key=${encodeURIComponent(key)}`, window.location.origin).toString();
+      if (win) win.location.href = url;
+      else setDashboardLinkStatus("Private dashboard link ready — use Copy private dashboard URL if the tab did not open.");
+    } catch {
+      if (win) win.close();
+      setDashboardLinkStatus("Publish the project first to create its private dashboard link.");
+    }
+  }
   async function copyDashboardLink() {
-    if (!hostKey) { setDashboardLinkStatus("Publish the project first to create its private dashboard link."); return; }
-    const url = new URL(privateDashboardUrl, window.location.origin).toString();
-    try { await navigator.clipboard.writeText(url); setDashboardLinkStatus("Private dashboard link copied. Send it to your phone or tablet."); }
-    catch { window.prompt("Copy this private dashboard link for your phone or tablet:", url); }
+    if (!project) { setDashboardLinkStatus("Publish the project first to create its private dashboard link."); return; }
+    try {
+      const key = await ensureHostKey();
+      const url = new URL(`${projectUrl}?key=${encodeURIComponent(key)}`, window.location.origin).toString();
+      try { await navigator.clipboard.writeText(url); setDashboardLinkStatus("Private dashboard link copied. Send it to your phone or tablet."); }
+      catch { window.prompt("Copy this private dashboard link for your phone or tablet:", url); }
+    } catch { setDashboardLinkStatus("Publish the project first to create its private dashboard link."); }
   }
 
   async function previewYoutube(command: Record<string, unknown>): Promise<YouTubeState> {
@@ -1026,7 +1074,7 @@ export default function ProjectWorkspace() {
   // behind). The returned promise resolves with the save's result once
   // this write lands, resolves undefined when a newer save carries the
   // state instead, and rejects when the write itself fails.
-  function enqueueSave(next: Project, opts?: { publish?: boolean; hostKey?: string }): Promise<{ ok: boolean; hostKey?: string } | undefined> {
+  function enqueueSave(next: Project, opts?: { publish?: boolean; hostKey?: string }): Promise<{ ok: boolean; hostKey?: string; hostKeyRetained?: boolean } | undefined> {
     const revision = ++saveRevision.current;
     queuedSaveRevisions.current.set(next.id, revision);
     // Heal the document (and its published snapshot) on every save
@@ -1043,7 +1091,7 @@ export default function ProjectWorkspace() {
       assets: next.assets.map(asset => asset.storageKey?.startsWith("projects/") ? asset : asset.storageKey ? { ...asset, url: undefined } : asset),
     });
     let settle: { resolve: (value: { ok: boolean; hostKey?: string } | undefined) => void; reject: (error: unknown) => void } = { resolve: () => undefined, reject: () => undefined };
-    const written = new Promise<{ ok: boolean; hostKey?: string } | undefined>((resolve, reject) => { settle = { resolve, reject }; });
+    const written = new Promise<{ ok: boolean; hostKey?: string; hostKeyRetained?: boolean } | undefined>((resolve, reject) => { settle = { resolve, reject }; });
     // Fire-and-forget callers (persist) never await this promise; mark
     // its rejection handled here so it cannot surface as an unhandled
     // rejection. Awaiting callers still see the rejection themselves.
@@ -2368,9 +2416,13 @@ export default function ProjectWorkspace() {
       // must be attempted again rather than silently lost.
       const saved = await enqueueSave(next, { publish: true, hostKey });
       if (!saved) throw new Error("A newer save overtook this publish. Publish again so the live version matches this draft.");
-      if (!saved.hostKey) throw new Error("The server did not return host access.");
-      window.localStorage.setItem(`ttc-host-key-${next.id}`, saved.hostKey);
-      setHostKey(saved.hostKey);
+      // The server returns the host key when it minted one or the
+      // supplied one still matches; when it kept an existing key this
+      // browser does not hold, a fresh one is issued explicitly so the
+      // dashboard link below opens a working dashboard.
+      const key = saved.hostKey || await reissueHostKey();
+      window.localStorage.setItem(`ttc-host-key-${next.id}`, key);
+      setHostKey(key);
       setProject(next);
       setAssetStatus("Approved preview published to the host dashboard and audience overlay.");
       setPublishOutcome("Approved preview published to the host dashboard and audience overlay.");
@@ -2747,7 +2799,7 @@ export default function ProjectWorkspace() {
         />
       )}
 
-      {workflowStep === 2 && <div className="workshop-publish-links">{project.publishedSnapshot ? <><h3>Your published experience</h3><p>The dashboard controls your overlay. Keep its host link private.</p><div><button type="button" className="outline-btn" onClick={copyDashboardLink}>Copy private dashboard URL</button><Link className="outline-btn" href={privateDashboardUrl} target="_blank" rel="noreferrer">Open dashboard</Link><Link className="outline-btn" href={projectUrl + "/overlay"} target="_blank" rel="noreferrer">Open overlay</Link><button type="button" className="outline-btn" onClick={async () => {try {await navigator.clipboard.writeText(new URL(projectUrl + "/overlay",window.location.origin).toString());setDashboardLinkStatus("Overlay URL copied. Add it as a browser source in your streaming software.");} catch {setDashboardLinkStatus("Open the overlay and copy its address.");}}}>Copy overlay URL</button></div><p className="publish-url-line">Overlay URL (for your streaming software): <code>{new URL(projectUrl + "/overlay", window.location.origin).toString()}</code></p><p className="publish-url-line">Private dashboard URL (keep it secret): <code>{new URL(privateDashboardUrl, window.location.origin).toString()}</code></p></> : <p>Your two URLs will be available after publishing.</p>}{publishNotice && <p role="status">{publishNotice}</p>}{dashboardLinkStatus && <p role="status">{dashboardLinkStatus}</p>}</div>}
+      {workflowStep === 2 && <div className="workshop-publish-links">{project.publishedSnapshot ? <><h3>Your published experience</h3><p>The dashboard controls your overlay. Keep its host link private.</p><div><button type="button" className="outline-btn" onClick={copyDashboardLink}>Copy private dashboard URL</button><button type="button" className="outline-btn" onClick={() => void openDashboard()}>Open dashboard</button><Link className="outline-btn" href={projectUrl + "/overlay"} target="_blank" rel="noreferrer">Open overlay</Link><button type="button" className="outline-btn" onClick={async () => {try {await navigator.clipboard.writeText(new URL(projectUrl + "/overlay",window.location.origin).toString());setDashboardLinkStatus("Overlay URL copied. Add it as a browser source in your streaming software.");} catch {setDashboardLinkStatus("Open the overlay and copy its address.");}}}>Copy overlay URL</button></div><p className="publish-url-line">Overlay URL (for your streaming software): <code>{new URL(projectUrl + "/overlay", window.location.origin).toString()}</code></p><p className="publish-url-line">Private dashboard URL (keep it secret): <code>{new URL(privateDashboardUrl, window.location.origin).toString()}</code></p></> : <p>Your two URLs will be available after publishing.</p>}{publishNotice && <p role="status">{publishNotice}</p>}{dashboardLinkStatus && <p role="status">{dashboardLinkStatus}</p>}</div>}
       {workflowStep === 2 && project.kind === "multiplayer" && <GameNightShare projectId={project.id} published={!!project.publishedSnapshot} />}
       {workflowStep === 2 && <section className="publish-review" aria-label="Before publishing" tabIndex={-1}>
         <h3>{project.publishedSnapshot ? "Publishing checks" : "Before you publish"}</h3>

@@ -29,7 +29,7 @@ function compileRuntime() {
     react: React,
     'react/jsx-runtime': require('react/jsx-runtime'),
     './OverlayAsset': { overlayAssetStyle: () => ({}) },
-    '../lib/sequences': { runSequence: async () => {} },
+    '../lib/sequences': { runSequence: async () => {}, loadSequenceProgress: () => ({}), saveSequenceProgress: () => {} },
     '../lib/control-connections': { controlConnectionError: () => '' },
     '../lib/board-design': { mediaKind: () => 'image' },
     '../lib/build-controls': load('lib/build-controls.ts'),

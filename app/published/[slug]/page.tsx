@@ -2,7 +2,7 @@
 
 import { useSupportBridge, requestResearchOpen } from "../../../lib/support-client";
 import { realProjectTools } from "../../../lib/tool-content";
-import {runSequence,type SequenceProgress} from "../../../lib/sequences";
+import {runSequence,loadSequenceProgress,saveSequenceProgress,type SequenceProgress} from "../../../lib/sequences";
 import {controlLabel,controlButtonStyle,infoTypes} from "../../../lib/game-tools";
 import {RemoteTopBar,controlGlyph} from "../../../components/DashboardRemote";
 import {GameInfoHostPanel} from "../../../components/GameInfoTools";
@@ -34,7 +34,13 @@ export default function PublishedDashboard() {
   const [status, setStatus] = useState("");
   const [hostKey, setHostKey] = useState("");
   const sequence=useRef<AbortController|null>(null);
-  const sequenceProgress=useRef<SequenceProgress>({});
+  // Per-press progress survives a reload, a remount or a new tab
+  // (loaded once per mount from browser storage, saved after every
+  // press): an in-memory-only position restarted every cycle at step
+  // 1 whenever the page reloaded between presses, so the Trivia
+  // button kept re-running its draw step instead of advancing to
+  // reveal, then hide (2026-12-17).
+  const [sequenceProgress]=useState<SequenceProgress>(()=>loadSequenceProgress());
   const [sequenceRunning,setSequenceRunning]=useState(false);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const cards=useLiveCards(slug,hostKey);
@@ -48,10 +54,15 @@ export default function PublishedDashboard() {
     let cancelled = false;
     const queryKey = new URLSearchParams(window.location.search).get("key") || "";
     if (/^[a-f0-9]{64}$/.test(queryKey)) {
-      window.localStorage.setItem(`ttc-live-host-${slug}`, queryKey);
+      // The key rides in state for this visit and is stored only once
+      // the server accepts it (useLiveCards persists a proven key);
+      // writing it to storage up front would let a stale link
+      // overwrite a good stored key.
       window.history.replaceState(null, "", window.location.pathname);
+      setHostKey(queryKey);
+    } else {
+      setHostKey(window.localStorage.getItem(`ttc-live-host-${slug}`) || "");
     }
-    setHostKey(window.localStorage.getItem(`ttc-live-host-${slug}`) || "");
     (async () => {
       let draft: Project | null = null;
       try { draft = await loadPublishedProjectFromServer(slug); } catch(error) { if(!cancelled)setLoadError(error instanceof Error?error.message:"Could not load the published experience."); } finally { if(!cancelled)setLoading(false); }
@@ -62,7 +73,15 @@ export default function PublishedDashboard() {
   async function post(body: Record<string, unknown>) {
     if (!hostKey) throw new Error("Open the private dashboard link from your builder to enable controls.");
     const response = await fetch(`/api/live/${encodeURIComponent(slug)}`, { method: "POST", headers: { "Content-Type": "application/json", "x-host-key": hostKey }, body: JSON.stringify(body) });
-    if (!response.ok) throw new Error((await response.json()).error || "Trigger failed.");
+    if (!response.ok) {
+      // A rejected key is dead — a republish used to rotate it, and a
+      // reissue elsewhere replaces it. Drop the stored copy and the
+      // in-memory key so the dashboard stops sending a key the server
+      // will never accept and instead tells the host to re-open it
+      // from the builder, where a fresh link is issued.
+      if (response.status === 403) { try { if (window.localStorage.getItem(`ttc-live-host-${slug}`) === hostKey) window.localStorage.removeItem(`ttc-live-host-${slug}`); } catch {} setHostKey(""); }
+      throw new Error((await response.json()).error || "Trigger failed.");
+    }
   }
   async function perform(control:ProjectEvent){
     if(!project)return;
@@ -79,7 +98,7 @@ export default function PublishedDashboard() {
       if(control.action==='sequence'){
         if(sequence.current&&!sequence.current.signal.aborted)return;const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);
         setStatus('Running '+control.label+'. Keep this dashboard open.');
-        try{await runSequence(project,control,perform,controller.signal,sequenceProgress.current);setStatus(controller.signal.aborted?'Sequence stopped. Completed actions remain in place.':control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));}finally{if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}}
+        try{await runSequence(project,control,perform,controller.signal,sequenceProgress);setStatus(controller.signal.aborted?'Sequence stopped. Completed actions remain in place.':control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));}finally{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}}
       }else{await perform(control);setStatus(control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));}
     }catch(error){setStatus(error instanceof Error?error.message:'Could not complete this action.');}
   }
