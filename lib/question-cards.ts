@@ -94,6 +94,22 @@ export function isQuestionCardFrameVisible(project:Project,states:Record<string,
   return phase!=='hidden';
  });
 }
+/** Whether any question card (or random picker — a Pick Five draw
+ *  is a card) is currently showing a question or an answer. Unlike
+ *  isQuestionCardFrameVisible, this does NOT count a frame that was
+ *  drawn and then cleared: the frame is one persistent card and
+ *  stays once drawn (Jessica, 2026-12-17), but the TIMER exists
+ *  only while a question is on it — pressing Show/Hide Timer with
+ *  no question drawn must produce nothing, and clearing the card
+ *  takes the timer away with it even though the frame stays. */
+export function isAnyCardShowing(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
+ return questionCardFrameTargets(project).some(tool=>{
+  if(!tool.inOverlayBuild)return false;
+  const state=states[tool.id];
+  if(!state)return false;
+  return cardPhase(project,tool,state,now)!=='hidden';
+ });
+}
 /** Set an image as the background of every question card in the
  *  project — the Library's "Use as question card background" action.
  *  Writes the asset key as backgroundKey and the full-overlay box

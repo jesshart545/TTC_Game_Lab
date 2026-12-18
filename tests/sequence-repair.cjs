@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),load=require('./load.cjs');
-const {repairSequenceTargets}=load('lib/sequence-repair.ts');
+const {repairSequenceTargets,healProjectDocument}=load('lib/sequence-repair.ts');
 const {sequenceControls,runSequence}=load('lib/sequences.ts');
 const {controlConnectionError}=load('lib/control-connections.ts');
 
@@ -41,12 +41,12 @@ assert.throws(()=>sequenceControls(project,project.controls.find(c=>c.id==='seq-
 // and the repaired project is what staging renders and publish sends.
 {
  const page=fs.readFileSync('app/project/[id]/page.tsx','utf8');
- assert(page.includes('import { repairSequenceTargets } from "../../../lib/sequence-repair";'),'the page imports the repair');
+ assert(page.includes('import { healProjectDocument } from "../../../lib/sequence-repair";'),'the page imports the shared heal');
  const start=page.indexOf('let hydrated = found;');
  const end=page.indexOf('setWorkflowStep(',start);
  assert(start>=0&&end>start,'the load-path block is found');
  const loadBlock=page.slice(start,end);
- assert(loadBlock.includes('repairSequenceTargets(convertPrizeWheelTools(healed))'),'the repair runs on load, in the conversion step');
+ assert(loadBlock.includes('healProjectDocument(convertPrizeWheelTools(healed))'),'the heal runs on load, in the conversion step');
  assert(loadBlock.includes('setProject(loadedProject);'),'staging renders the repaired project');
  assert(loadBlock.includes('if (healed !== hydrated || converted !== healed) void enqueueSave(loadedProject);'),'a repaired project is saved back once through the guarded queue');
  assert(!loadBlock.includes('saveProjectToServer'),'the repair never direct-saves around the guarded queue');
@@ -146,3 +146,134 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
  assert.equal(controlConnectionError(vagueRepaired,vagueRepaired.controls.find(c=>c.id==='seq-wheel')),null);
  console.log('PASS: deleted cycle targets are recreated from the step labels and re-pointed, so Trivia, Pick Five and Wheel fire again; healthy and unresolvable steps are left alone.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// ---------------------------------------------------------------------------
+// Re-test after PR #286 (2026-12-17): the repair did not take effect in
+// the live game. Trivia and Pick Five still showed nothing, and the
+// publishing check still said "Choose an existing single-action button
+// for each sequence step" — because the repair resolved the tool ONLY
+// from step labels, and Yippee has BOTH a question-card "Trivia" and a
+// "Trivia Board", so "Trivia" was ambiguous and every Trivia step was
+// left unrepaired, while the sequences themselves carry the direct
+// pointer (sequence.toolIds) that build edits set — which the repair
+// never read. The repair now reads toolIds first, and disambiguates
+// an ambiguous name by the locked press pattern (3 steps = question
+// card or wheel, 2 steps = random picker).
+// ---------------------------------------------------------------------------
+{
+  // The real Yippee shape: a question-card "Trivia" AND a "Trivia
+  // Board" in the same project, and a Trivia cycle whose steps carry
+  // vague labels — the exact ambiguity that left Trivia unrepaired.
+  const ambiguousTrivia = {
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'board-1', type: 'trivia-board', name: 'Trivia Board', enabled: true, inToolbox: true, inOverlayBuild: true, config: { categories: [] } },
+    ],
+    controls: [
+      { id: 'seq-trivia', label: 'Trivia', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'per-press', toolIds: ['trivia-1'], chain: [
+        { id: 's-a1', kind: 'control', refId: 'gone-1', label: 'Trivia', timing: { mode: 'immediate' } },
+        { id: 's-a2', kind: 'control', refId: 'gone-2', label: 'Trivia', timing: { mode: 'immediate' } },
+        { id: 's-a3', kind: 'control', refId: 'gone-3', label: 'Trivia', timing: { mode: 'immediate' } },
+      ]},
+    ],
+  };
+  const byToolIds = repairSequenceTargets(ambiguousTrivia);
+  assert.equal(byToolIds.unrepaired.length, 0, 'a Trivia cycle with toolIds repairs even when a Trivia Board makes the name ambiguous');
+  assert.deepEqual(
+    sequenceControls(byToolIds.project, byToolIds.project.controls.find(c => c.id === 'seq-trivia')).map(s => s.control.action),
+    ['cards.show.trivia-1', 'cards.reveal.trivia-1', 'cards.clear.trivia-1'],
+    'toolIds point at the question card, never the board');
+  assert.equal(controlConnectionError(byToolIds.project, byToolIds.project.controls.find(c => c.id === 'seq-trivia')), null);
+
+  // The same cycle with NO toolIds still repairs: a 3-step cycle
+  // belongs to the question card, not the board (the locked shape).
+  const noToolIds = { ...ambiguousTrivia, controls: [{ ...ambiguousTrivia.controls[0], toolIds: undefined }] };
+  const byPattern = repairSequenceTargets(noToolIds);
+  assert.equal(byPattern.unrepaired.length, 0, 'an ambiguous name in a 3-step cycle resolves to the question card by pattern');
+  assert.deepEqual(
+    sequenceControls(byPattern.project, byPattern.project.controls.find(c => c.id === 'seq-trivia')).map(s => s.control.action),
+    ['cards.show.trivia-1', 'cards.reveal.trivia-1', 'cards.clear.trivia-1']);
+
+  // Pick Five with toolIds and labels that name nothing at all:
+  // the pointer alone carries it, by position (2-step picker).
+  const pickFivePointer = {
+    ...yippeeProject(),
+    controls: [
+      { id: 'seq-pick5', label: 'Pick Five', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'per-press', toolIds: ['pick5'], chain: [
+        { id: 's-b1', kind: 'control', refId: 'gone-1', label: 'Step 1', timing: { mode: 'immediate' } },
+        { id: 's-b2', kind: 'control', refId: 'gone-2', label: 'Step 2', timing: { mode: 'immediate' } },
+      ]},
+    ],
+  };
+  const pickResult = repairSequenceTargets(pickFivePointer);
+  assert.equal(pickResult.unrepaired.length, 0, 'a Pick Five cycle with toolIds repairs even when its labels name nothing');
+  assert.deepEqual(
+    sequenceControls(pickResult.project, pickResult.project.controls.find(c => c.id === 'seq-pick5')).map(s => s.control.action),
+    ['cards.toggle.pick5', 'cards.toggle.pick5']);
+  assert.equal(controlConnectionError(pickResult.project, pickResult.project.controls.find(c => c.id === 'seq-pick5')), null);
+  console.log('PASS: the repair reads sequence.toolIds first and disambiguates an ambiguous name by the locked press pattern, so Trivia repairs even beside a Trivia Board.');
+}
+
+// ---------------------------------------------------------------------------
+// healProjectDocument: the ONE heal every writer must call — the
+// document AND its publishedSnapshot (sequences, wheel segments, the
+// Yippee Background-only seed). Wired into POST /api/projects (the
+// choke point for Jewel, the AI, clones and stale bundles), the
+// project load/save helpers, and the builder page.
+// ---------------------------------------------------------------------------
+{
+  const project = yippeeProject();
+  const withSnapshot = { ...project, publishedSnapshot: yippeeProject() };
+  const healed = healProjectDocument(withSnapshot);
+  // The document is healed: Trivia, Pick Five and Wheel all pass
+  // the publishing check, and the wheel segments are canonical.
+  for (const id of ['seq-trivia', 'seq-pick5', 'seq-wheel']) {
+    assert.equal(controlConnectionError(healed, healed.controls.find(c => c.id === id)), null, `${id} passes the publishing check after the heal`);
+  }
+  const wheel = healed.gameTools.find(t => t.id === 'wheel-1');
+  assert.deepEqual([...wheel.config.segments], ['TRIVIA', 'PICK FIVE', 'TV THEME SONGS', 'MOVIE CLIP', 'WOULD YOU RATHER', 'NAME THAT ARTIST'], 'the wheel segments are canonicalized in locked order');
+  // The Background-only button is seeded for Yippee: two hidden
+  // single-action buttons plus the visible per-press 2-step sequence.
+  const showOnly = healed.controls.find(c => c.action === 'overlay.background-only');
+  const bringBack = healed.controls.find(c => c.action === 'overlay.background-only.restore');
+  assert.ok(showOnly && showOnly.sequenceOnly, 'the "Show only the background" button is seeded as a hidden single-action button');
+  assert.ok(bringBack && bringBack.sequenceOnly, 'the "Bring everything back" button is seeded as a hidden single-action button');
+  const backgroundOnly = healed.controls.find(c => c.action === 'sequence' && c.label === 'Background only');
+  assert.ok(backgroundOnly, 'the visible "Background only" sequence is seeded');
+  assert.equal(backgroundOnly.chain.map(s => s.refId).join(','), [showOnly.id, bringBack.id].join(','), 'the Background only sequence presses show-only then bring-back');
+  assert.equal(controlConnectionError(healed, backgroundOnly), null, 'the Background only sequence passes the publishing check');
+  // The published snapshot is healed the same way — the live server
+  // resolves a posted controlId against the SAVED project and the
+  // published overlay renders the snapshot, so a repair that lives
+  // only in the document never reaches the live game.
+  const snapshot = healed.publishedSnapshot;
+  assert.ok(snapshot && snapshot !== withSnapshot.publishedSnapshot, 'the snapshot is healed, not left as the unhealed original');
+  for (const id of ['seq-trivia', 'seq-pick5', 'seq-wheel']) {
+    assert.equal(controlConnectionError(snapshot, snapshot.controls.find(c => c.id === id)), null, `${id} passes the publishing check in the snapshot`);
+  }
+  assert.deepEqual([...snapshot.gameTools.find(t => t.id === 'wheel-1').config.segments], ['TRIVIA', 'PICK FIVE', 'TV THEME SONGS', 'MOVIE CLIP', 'WOULD YOU RATHER', 'NAME THAT ARTIST'], 'the wheel segments are canonicalized in the snapshot');
+  assert.ok(snapshot.controls.some(c => c.action === 'sequence' && c.label === 'Background only'), 'the Background only sequence is seeded in the snapshot');
+  // Idempotent: healing the healed project changes nothing, and a
+  // second heal never duplicates the seeded button or sequence.
+  const healedAgain = healProjectDocument(healed);
+  assert.equal(healedAgain, healed, 'healing a healed project returns the same reference');
+  assert.equal(healed.controls.filter(c => c.action === 'sequence' && c.label === 'Background only').length, 1, 'the Background only sequence is never duplicated');
+  // Any other project is left alone by the seed: nothing appears on
+  // a dashboard or overlay until the user puts it there.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with nothing to repair is returned unchanged');
+  assert.equal(healProjectDocument(other).controls.length, 0, 'no Background-only button is seeded for another project');
+  // The wiring: every writer heals. POST /api/projects is the choke
+  // point, the load/save helpers heal, and the builder page heals on
+  // load and on every save.
+  const route = fs.readFileSync('app/api/projects/route.ts', 'utf8');
+  assert.ok(route.includes('import { healProjectDocument } from "../../../lib/sequence-repair";'), 'the projects API imports the heal');
+  assert.ok(route.includes('healProjectDocument(data'), 'the projects API heals the final payload before the Neon upsert');
+  const projectLib = fs.readFileSync('lib/project.ts', 'utf8');
+  assert.ok(projectLib.includes('healProjectDocument(repairGameStartOnePress(project))'), 'saving to the server heals');
+  assert.ok(projectLib.includes('healProjectDocument(repairGameStartOnePress(data.project as Project))'), 'loading from the server heals');
+  const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
+  assert.ok(page.includes('const storedNext: Project = healProjectDocument({'), 'every builder save heals');
+  console.log('PASS: healProjectDocument repairs the document and its published snapshot (sequences, wheel order, Background-only seed), is idempotent, seeds only Yippee, and is wired into the API, the load/save helpers and the builder page.');
+}

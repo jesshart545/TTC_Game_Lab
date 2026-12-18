@@ -8,6 +8,7 @@ import { scrubQuizQuestionsForPublish, scrubTriviaBoardForPublish } from "../../
 import { canUseRadioKind } from "../../../lib/project-kinds";
 import { creatorEmailForViewer } from "../../../lib/creator-identity";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
+import { healProjectDocument } from "../../../lib/sequence-repair";
 
 export async function GET() {
   const user = await requireCreator();
@@ -145,7 +146,17 @@ async function postProjects(request: Request) {
     }
     return payload;
   })();
-  const saved = await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at) VALUES (${id}, ${slug}, ${name}, ${description}, ${status}, ${theme}, ${prompt}, ${data}, ${user.id}, NOW()) ON CONFLICT (id) DO UPDATE SET slug=EXCLUDED.slug, name=EXCLUDED.name, description=EXCLUDED.description, status=EXCLUDED.status, theme=EXCLUDED.theme, prompt=EXCLUDED.prompt, data=EXCLUDED.data, updated_at=NOW() WHERE (projects.owner_id = ${user.id} OR ${isAdmin(user)}) AND projects.deleted_at IS NULL RETURNING id`;
+  // Heal AFTER the CCS strip and snapshot scrubbing, on the final
+  // payload, before the Neon upsert: this is the choke point for
+  // EVERY writer (Jewel, the AI, clones, stale bundles) — a
+  // dangling Trivia / Pick Five sequence, a wrong wheel order, or
+  // the missing Background-only button is repaired here, in the
+  // document AND in the published snapshot the live server reads,
+  // so the fix reaches the live game on the next save no matter
+  // which path saved it (the PR #286 heal ran only in the builder
+  // page, and the live game never saw it).
+  const healed = healProjectDocument(data);
+  const saved = await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at) VALUES (${id}, ${slug}, ${name}, ${description}, ${status}, ${theme}, ${prompt}, ${healed}, ${user.id}, NOW()) ON CONFLICT (id) DO UPDATE SET slug=EXCLUDED.slug, name=EXCLUDED.name, description=EXCLUDED.description, status=EXCLUDED.status, theme=EXCLUDED.theme, prompt=EXCLUDED.prompt, data=EXCLUDED.data, updated_at=NOW() WHERE (projects.owner_id = ${user.id} OR ${isAdmin(user)}) AND projects.deleted_at IS NULL RETURNING id`;
   if (!saved.length) {
     // The upsert refused the save (another account's project, or it is
     // gone): a save failure the creator only sees as "not found" —

@@ -1,5 +1,6 @@
 import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
+import { repairWheelSegments } from './wheel-segments';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -32,11 +33,35 @@ import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
  * therefore rewrites the project document itself; the builder page
  * applies it on load and saves it back once (the same heal pattern as
  * the deck-orphan and prize-wheel repairs), so the next publish
- * carries the restored buttons. */
+ * carries the restored buttons.
+ *
+ * Re-test after PR #286 (2026-12-17): the repair did NOT take effect
+ * in the live game — Trivia and Pick Five still showed nothing and
+ * the publishing check still said "Choose an existing single-action
+ * button for each sequence step". Two causes. First, the repair
+ * resolved the tool ONLY from step labels, and Yippee has both a
+ * question-card "Trivia" and a "Trivia Board" tool, so "Trivia" was
+ * ambiguous and every Trivia step was left unrepaired — while the
+ * sequences themselves carry the direct pointer (sequence.toolIds)
+ * that build edits set when they created the sequence, which the
+ * repair never read. Second, the heal ran only in the builder page
+ * (load + its save funnel): any other writer — the API route, a
+ * server-side save, a stale bundle — wrote the un-healed document
+ * straight to Neon, and the published snapshot was never healed at
+ * all. `healProjectDocument` below is the one heal every writer
+ * must call: it repairs the document AND its publishedSnapshot, and
+ * it is wired into POST /api/projects, the project load/save
+ * helpers, and the builder page. */
 
 export type SequenceRepairRecord = { controlId: string; stepId: string; action: string };
 export type SequenceUnrepairedStep = { controlId: string; stepId: string; label: string };
 export type SequenceRepairResult = { project: Project; repaired: SequenceRepairRecord[]; unrepaired: SequenceUnrepairedStep[] };
+
+/** Yippee Ki Yay — the first complete game built through the site
+ *  (project-1794933069810). Mirrors YIPPEE_KI_YAY_PROJECT_ID in
+ *  lib/project.ts; the Background-only seed below is gated on this
+ *  project only, never seeded site-wide (no auto-wiring). */
+const YIPPEE_PROJECT_ID = 'project-1794933069810';
 
 const norm = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const HIDE_OPS = new Set(['hide', 'stop', 'clear', 'remove']);
@@ -69,14 +94,47 @@ function operationFromText(text: string): string | null {
 /** The one tool (or asset, or scene) a piece of text names, or null
  *  when it names none or more than one. A tool matches when its name
  *  is the text, is contained in it, or contains it — "Question Card:
- *  Trivia" names the tool called "Trivia", and "Trivia" names it too. */
-function findNamedTool(working: Project, text: string): GameTool | null {
+ *  Trivia" names the tool called "Trivia", and "Trivia" names it too.
+ *  When several tools match, the match is disambiguated by the
+ *  locked press pattern: a question card is the 3-step tool and a
+ *  random picker the 2-step tool, so "Trivia" in a 3-step sequence is
+ *  the question-card "Trivia", not the "Trivia Board" (Yippee has
+ *  both, and the ambiguity left every Trivia step unrepaired after
+ *  PR #286). Without a step count to disambiguate, an ambiguous
+ *  name still returns null — never a guess. */
+function findNamedTool(working: Project, text: string, stepCount?: number): GameTool | null {
   const n = norm(text);
   if (!n) return null;
   const enabled = (working.gameTools || []).filter(t => t.enabled);
   let matches = enabled.filter(t => norm(t.name) === n);
   if (matches.length !== 1) matches = enabled.filter(t => n.includes(norm(t.name)) || norm(t.name).includes(n));
-  return matches.length === 1 ? matches[0] : null;
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1 && stepCount !== undefined) {
+    // A 3-step cycle belongs to a question card (or a wheel); a
+    // 2-step cycle belongs to a random picker. That is the locked
+    // shape of the Trivia / Pick Five / Wheel cycles, not a guess.
+    const byPattern = matches.filter(t =>
+      (stepCount === 3 && (t.type === 'question-card' || t.type === 'wheel')) ||
+      (stepCount === 2 && t.type === 'random-picker'));
+    if (byPattern.length === 1) return byPattern[0];
+  }
+  return null;
+}
+
+/** The tool a sequence step belongs to. Build edits set
+ *  sequence.toolIds to the tool the sequence drives (lib/build-edits),
+ *  and that direct pointer wins over any name match — it is the
+ *  tool the sequence was built for, not a label to interpret. When
+ *  exactly one toolId points at an enabled tool, that tool is the
+ *  answer even if the name is ambiguous (Yippee's "Trivia" card vs
+ *  "Trivia Board"). Name matching is only the fallback. */
+function resolveStepTool(working: Project, sequence: ProjectEvent, stepCount?: number): GameTool | null {
+  const ids = (sequence.toolIds || []).filter(Boolean);
+  if (ids.length === 1) {
+    const direct = (working.gameTools || []).find(t => t.id === ids[0] && t.enabled);
+    if (direct) return direct;
+  }
+  return findNamedTool(working, sequence.label || '', stepCount);
 }
 
 function hideForPrimary(working: Project, primaryAction: string): string | null {
@@ -163,7 +221,7 @@ function standardPatternAction(working: Project, tool: GameTool, index: number, 
  *  carries no hide word of its own, so a vague last step still
  *  repairs in the second pass, after its primary button exists. */
 function isStandardHideStep(working: Project, sequence: ProjectEvent, index: number, count: number): boolean {
-  const tool = findNamedTool(working, sequence.label || '');
+  const tool = resolveStepTool(working, sequence, count);
   if (!tool) return false;
   if (tool.type === 'question-card' && count === 3) return index === 2;
   if (tool.type === 'random-picker' && count === 2) return index === 1;
@@ -208,9 +266,9 @@ export function resolveStepAction(working: Project, sequence: ProjectEvent, step
   // deleted button's label; the tool is the one named in that label.
   // A cardAction pins the card operation when the label is vague.
   const labelText = parsed.format === 'build' ? parsed.buttonLabel : parsed.format === 'plain' ? parsed.text : step.label;
-  const tool = findNamedTool(working, labelText)
-    || (parsed.format === 'editor' ? findNamedTool(working, parsed.targetName) : null)
-    || findNamedTool(working, sequence.label || '');
+  const tool = findNamedTool(working, labelText, stepCount)
+    || (parsed.format === 'editor' ? findNamedTool(working, parsed.targetName, stepCount) : null)
+    || resolveStepTool(working, sequence, stepCount);
   if (tool) {
     if (step.cardAction === 'reveal') return { action: `cards.reveal.${tool.id}`, detail: '' };
     if (step.cardAction === 'clear') return { action: `cards.clear.${tool.id}`, detail: '' };
@@ -225,7 +283,7 @@ export function resolveStepAction(working: Project, sequence: ProjectEvent, step
   // the locked Trivia / Pick Five / Wheel shape, not a guess. Only
   // when the step count matches the pattern exactly.
   if (stepIndex !== undefined && stepCount !== undefined) {
-    const sequenceTool = findNamedTool(working, sequence.label || '');
+    const sequenceTool = resolveStepTool(working, sequence, stepCount);
     if (sequenceTool) {
       const action = standardPatternAction(working, sequenceTool, stepIndex, stepCount);
       if (action) return { action, detail: '' };
@@ -326,4 +384,88 @@ export function repairSequenceTargets(project: Project): SequenceRepairResult {
   }
   if (!repaired.length) return { project, repaired, unrepaired };
   return { project: working, repaired, unrepaired };
+}
+
+/** The "Background only" button for Yippee Ki Yay, as project data.
+ *
+ * There is no button editor in the project UI — Jewel is the only
+ * editor, and she failed on every attempt to add it (in-app Jewel
+ * has been down since 2026-12-17 ~03:04 CST). The button therefore
+ * has to be seeded by code, the way the Game Start one-press repair
+ * seeds its button (lib/project.ts repairGameStartOnePress).
+ *
+ * The runtime already handles both actions (components/
+ * RuntimeActionLayers.tsx fire(): 'overlay.background-only' shows
+ * only the background, 'overlay.background-only.restore' brings
+ * everything back), and the dashboard already lists the target
+ * (lib/dashboard-actions.ts "Overlay background"). So the seed is
+ * two hidden single-action buttons plus the visible per-press
+ * 2-step sequence Jessica locked ("Show only the background" then
+ * "Bring everything back"). Gated on the Yippee project only — any
+ * other project is left untouched, because nothing appears on a
+ * dashboard or overlay until the user puts it there from the
+ * Library. Idempotent: existing buttons are reused by action, and
+ * a sequence named "Background only" is never duplicated. */
+function seedBackgroundOnly(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = [...(project.controls || [])];
+  const ensureButton = (action: string, label: string, detail: string): ProjectEvent => {
+    const existing = controls.find(c => c.action === action);
+    if (existing) return existing;
+    const button: ProjectEvent = {
+      ...assignControlAction(project, { id: crypto.randomUUID(), label, action: '', detail: '', sequenceOnly: true }, action),
+      detail,
+    };
+    controls.push(button);
+    return button;
+  };
+  const show = ensureButton('overlay.background-only', 'Show only the background', 'Hide every result and show only the background.');
+  const restore = ensureButton('overlay.background-only.restore', 'Bring everything back', 'Bring back everything that was showing.');
+  const hasSequence = controls.some(c => c.action === 'sequence' && (c.label === 'Background only' || (c.chain || []).some(s => s.refId === show.id && s.kind === 'control')));
+  if (!hasSequence) {
+    controls.push({
+      id: crypto.randomUUID(),
+      label: 'Background only',
+      action: 'sequence',
+      detail: 'Press once to show only the background; press again to bring everything back.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      chain: [
+        { id: crypto.randomUUID(), kind: 'control', refId: show.id, label: 'Show only the background', timing: { mode: 'immediate' } },
+        { id: crypto.randomUUID(), kind: 'control', refId: restore.id, label: 'Bring everything back', timing: { mode: 'immediate' } },
+      ],
+    });
+  }
+  if (controls.length === (project.controls || []).length) return project;
+  return { ...project, controls };
+}
+
+/** Heal one project document AND its published snapshot, in place
+ *  order: sequence repair, wheel segment canonicalization, the
+ *  Yippee Background-only seed. This is the ONE heal every writer
+ *  must call — POST /api/projects (the choke point for Jewel, the
+ *  AI, clones and stale bundles), the project load/save helpers,
+ *  and the builder page — because the live server resolves a posted
+ *  controlId against the SAVED project and the published overlay
+ *  renders the publishedSnapshot: a repair that lives only in the
+ *  builder's in-memory project never reaches the live game (the
+ *  PR #286 failure, 2026-12-17). Idempotent: when nothing changes
+ *  it returns the same reference, so callers can tell (by
+ *  reference) whether a save-back is needed. */
+export function healProjectDocument(project: Project): Project {
+  let healed = project;
+  const { project: repaired } = repairSequenceTargets(healed);
+  healed = repaired;
+  healed = repairWheelSegments(healed);
+  healed = seedBackgroundOnly(healed);
+  if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
+    const snapshot = healed.publishedSnapshot as Project;
+    let healedSnapshot = snapshot;
+    const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
+    healedSnapshot = repairedSnapshot;
+    healedSnapshot = repairWheelSegments(healedSnapshot);
+    healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
+  }
+  return healed;
 }

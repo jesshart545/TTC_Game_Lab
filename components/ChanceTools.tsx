@@ -22,10 +22,24 @@ export function wheelRotation(winner:number,count:number,progress:number){return
 export const WHEEL_COLORS=["#e63946","#f4842c","#ffd166","#2a9d5c","#2b6cb0","#7b2fbe","#ef476f","#06a77d"];
 // The wheel's look (Jessica, 2026-12-17, from the Yippee Ki Yay wheel
 // video): 'classic' is the bright Wheel of Fortune wheel (2026-12-13
-// lock) and 'hazard' is the Die Hard wheel — black segments, red spoke
-// dividers, a yellow/black hazard-stripe rim, red lights, a dark
-// industrial backboard. The style is the wheel tool's own config
-// (wheelStyle), so one game's wheel never restyles another's.
+// lock) and 'hazard' is the Die Hard wheel — the same Die Hard
+// aesthetic as the rest of the game (the frame, the scoreboards, the
+// dynamite): gunmetal steel, the deep red of the TEAM headers, and
+// dark brass, with a yellow/black hazard-stripe rim, red lights, and
+// a dark industrial backboard. NOT simply black (Jessica, 2026-12-17
+// 17:43 CST: "The wheel isn't meant to simply be black it is meant to
+// carry the same die hard aesthetic the rest of the game uses"). And
+// NOT flat (Jessica, 2026-12-17 17:46 CST: the wheel must look better
+// than what was available in 1995 — a polished, modern gameshow
+// wheel, not a flat cheap dated rendering). So each hazard segment is
+// a radial metallic gradient centred on the hub — lighter near the
+// hub, darker toward the rim — like brushed steel, painted metal and
+// brass catching light. The six segments cycle through the three
+// materials so no two adjacent segments share a material. The style
+// is the wheel tool's own config (wheelStyle), so one game's wheel
+// never restyles another's.
+export const WHEEL_HAZARD_COLORS=["#39404a","#8a1f1d","#6e4f10"];
+export const WHEEL_HAZARD_SEGMENTS=["url(#wheel-hazard-steel)","url(#wheel-hazard-red)","url(#wheel-hazard-brass)"];
 export function wheelVariant(config:Record<string,unknown>):'classic'|'hazard'{
  return config.wheelStyle==='hazard'?'hazard':'classic';
 }
@@ -59,10 +73,13 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
   <linearGradient id="wheel-flapper" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff7a6b"/><stop offset="100%" stopColor="#c21430"/></linearGradient>
   <pattern id="wheel-hazard" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="12" height="12" fill="#f7c948"/><rect width="6" height="12" fill="#141414"/></pattern>
   <radialGradient id="wheel-hub-hazard" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#ff6b5e"/><stop offset="55%" stopColor="#a1121f"/><stop offset="100%" stopColor="#5f0a12"/></radialGradient>
+  <radialGradient id="wheel-hazard-steel" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="130"><stop offset="0%" stopColor="#525c66"/><stop offset="45%" stopColor="#39404a"/><stop offset="100%" stopColor="#1f2327"/></radialGradient>
+  <radialGradient id="wheel-hazard-red" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="130"><stop offset="0%" stopColor="#b02824"/><stop offset="45%" stopColor="#8a1f1d"/><stop offset="100%" stopColor="#5f0a12"/></radialGradient>
+  <radialGradient id="wheel-hazard-brass" gradientUnits="userSpaceOnUse" cx="100" cy="100" r="130"><stop offset="0%" stopColor="#b08a2e"/><stop offset="45%" stopColor="#6e4f10"/><stop offset="100%" stopColor="#4a3608"/></radialGradient>
  </defs>
  <circle cx="100" cy="100" r="99" fill={hazard?"url(#wheel-hazard)":"url(#wheel-rim)"}/>
  <circle cx="100" cy="100" r="98.4" fill="none" stroke={hazard?"#000000":"#7a520d"} strokeWidth=".8"/>
- <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={hazard?"#111111":colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={hazard?"#111111":colors[i%colors.length]} stroke={hazard?"#c21430":"white"} strokeWidth={hazard?1.2:.7}/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={hazard?"#ffffff":textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text><text transform={`rotate(${center} 100 100)`} x="100" y="44" textAnchor="middle" fill={hazard?"#f7c948":"#ffffff"} fontSize="11" fontWeight="800">{i+1}</text></g>;})}</g>
+ <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={hazard?WHEEL_HAZARD_SEGMENTS[0]:colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={hazard?WHEEL_HAZARD_SEGMENTS[i%WHEEL_HAZARD_SEGMENTS.length]:colors[i%colors.length]} stroke={hazard?"#f7c948":"white"} strokeWidth={hazard?1.2:.7}/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={hazard?"#ffffff":textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text><text transform={`rotate(${center} 100 100)`} x="100" y="44" textAnchor="middle" fill={hazard?"#f7c948":"#ffffff"} fontSize="11" fontWeight="800">{i+1}</text></g>;})}</g>
  <circle cx="100" cy="100" r="92" fill="url(#wheel-shade)" pointerEvents="none"/>
  {bulbs.map((b,i)=><circle key={i} className={b.alt?"chance-bulb a":"chance-bulb b"} cx={b.x} cy={b.y} r="2.1" fill={hazard?(b.alt?"#e63946":"#ff6b5e"):(b.alt?"#ffd166":"#fff6da")} stroke={hazard?"#5f0a12":"#8a5f0e"} strokeWidth=".4"/>)}
  <circle cx="100" cy="100" r="15" fill={hazard?"url(#wheel-hub-hazard)":"url(#wheel-hub)"} stroke={hazard?"#000000":"#7a520d"}/>

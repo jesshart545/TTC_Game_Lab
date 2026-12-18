@@ -191,6 +191,7 @@ function compileQuestionCards() {
     ];
     const states = {};
     if (state === 'drawn') states.cards = drawn();
+    if (state === 'drawn-sticky') states.cards = drawn({ frameDrawn: true });
     if (state === 'cleared') states.cards = cleared;
     return {
       id: 'timer-frame-runtime', name: 'Timer frame runtime', kind: 'talk', status: 'Draft', updatedAt: 'now',
@@ -252,6 +253,22 @@ function compileQuestionCards() {
     assert(timerSection(container), 'the timer renders while the framed card is drawn');
     await React.act(async () => runtimeApi.fire(project.controls[3]));
     assert.equal(timerSection(container), null, 'clearing the card hides the timer with the frame');
+    await React.act(async () => runtimeApi.reset());
+    await unmount();
+  }
+  // A card drawn and then cleared keeps the frame (the frame is one
+  // persistent card) but the timer leaves with the card: frameDrawn
+  // is sticky through a clear, so frame visibility alone would leave
+  // "00:20" in the dynamite box with nothing drawn (re-test,
+  // 2026-12-17: Show/Hide Timer produced a timer with no question
+  // drawn). The timer needs a card actually showing, not just a frame.
+  {
+    const project = framedCardProject({ state: 'drawn-sticky' });
+    const { container, unmount } = await render(React.createElement(Harness, { project, live: false }));
+    await React.act(async () => runtimeApi.fire(project.controls[0]));
+    assert(timerSection(container), 'the timer renders while the framed card is drawn, even with a sticky frame');
+    await React.act(async () => runtimeApi.fire(project.controls[3]));
+    assert.equal(timerSection(container), null, 'clearing the card hides the timer even though the frame stays drawn');
     await React.act(async () => runtimeApi.reset());
     await unmount();
   }

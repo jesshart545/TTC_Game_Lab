@@ -1,4 +1,5 @@
 import type {CardState} from "./question-cards";
+import { healProjectDocument } from "./sequence-repair";
 export type OverlayResult = {
   x: number; y: number; width: number; height: number;
   entrance: "none" | "fade" | "slide" | "zoom";
@@ -303,7 +304,7 @@ export async function saveProjectToServer(project: Project, publish = false, hos
   const response = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ project: { ...repairGameStartOnePress(project), name: titleFromProjectTools(project), updatedAt: new Date().toISOString() }, publish, hostKey }),
+    body: JSON.stringify({ project: { ...healProjectDocument(repairGameStartOnePress(project)), name: titleFromProjectTools(project), updatedAt: new Date().toISOString() }, publish, hostKey }),
   });
   if (!response.ok) throw new Error("Could not save project to Neon.");
   return response.json();
@@ -355,13 +356,13 @@ export async function loadProjectFromServer(idOrSlug: string): Promise<Project |
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load project from Neon.");
   const data = await response.json();
-  return repairGameStartOnePress(data.project as Project);
+  return healProjectDocument(repairGameStartOnePress(data.project as Project));
 }
 
 export async function loadPublishedProjectFromServer(slug: string): Promise<Project | null> {
   const response = await fetch(`/api/published/${encodeURIComponent(slug)}`, { cache: "no-store" });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Could not load the published experience.");
-  return repairGameStartOnePress((await response.json()).project as Project);
+  return healProjectDocument(repairGameStartOnePress((await response.json()).project as Project));
 }
 
