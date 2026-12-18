@@ -204,6 +204,54 @@ export function withQuestionCardFrame(project:Project,assetKey:string):{project:
  const apply=(design:Record<string,unknown>)=>({...design,backgroundKey:assetKey,...QUESTION_CARD_FRAME_BOX,marginTop:0,marginBottom:0,marginLeft:0,marginRight:0});
  return {project:{...project,gameTools:project.gameTools.map(t=>ids.has(t.id)?{...t,config:{...t.config,questionCard:apply(cardDesign(t)),answerCard:apply(cardDesign(t,true))}}:t)},count:targets.length};
 }
+/** The Library's question-card frame image — the definitive Yippee
+ *  frame (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg).
+ *  The scoreboard marks are measured from this image, so a card
+ *  background has to be this image for the marks to land inside its
+ *  squares and plates. */
+export const QUESTION_CARD_FRAME_FILE='yippee-ki-yay-frame-with-scoreboards.jpg';
+/** The asset key of the frame image in a project, if the project
+ *  holds a Library copy of it — matched by url, storage key or
+ *  name, so an uploaded copy keeps its own key. Null when the
+ *  project holds no copy: there is nothing to fill a missing
+ *  backgroundKey from, so callers leave the designs alone rather
+ *  than inventing a key. */
+export function questionCardFrameKey(project:Project):string|null{
+ const asset=(project.assets||[]).find(a=>[a.url,a.storageKey,a.name].some(v=>typeof v==='string'&&v.includes(QUESTION_CARD_FRAME_FILE)));
+ if(!asset)return null;
+ const key=asset.storageKey||asset.name;
+ return key||null;
+}
+/** Like withQuestionCardFrame, but only fills a design whose
+ *  backgroundKey is missing or empty — a creator-chosen frame is
+ *  never overwritten. A seeded card minted with backgroundKey ''
+ *  takes the frame; a reused card keeps its own styling and only
+ *  its empty side is filled. The filled side gets the frame key
+ *  plus the full-overlay box, exactly as the Library action sets
+ *  them. Returns the next project and how many tools were updated;
+ *  with nothing to fill, the project is returned unchanged. */
+export function withQuestionCardFrameIfMissing(project:Project,assetKey:string):{project:Project,count:number}{
+ if(!assetKey)return {project,count:0};
+ const targets=questionCardFrameTargets(project);
+ if(!targets.length)return {project,count:0};
+ const ids=new Set(targets.map(t=>t.id));
+ const apply=(design:Record<string,unknown>)=>{
+  const key=design.backgroundKey;
+  if(typeof key==='string'&&key)return design;
+  return {...design,backgroundKey:assetKey,...QUESTION_CARD_FRAME_BOX,marginTop:0,marginBottom:0,marginLeft:0,marginRight:0};
+ };
+ let count=0;
+ const nextTools=project.gameTools.map(t=>{
+  if(!ids.has(t.id))return t;
+  const question=cardDesign(t),answer=cardDesign(t,true);
+  const nextQuestion=apply(question),nextAnswer=apply(answer);
+  if(nextQuestion===question&&nextAnswer===answer)return t;
+  count+=1;
+  return {...t,config:{...t.config,questionCard:nextQuestion,answerCard:nextAnswer}};
+ });
+ if(!count)return {project,count:0};
+ return {project:{...project,gameTools:nextTools},count};
+}
 export function isCardTool(tool:GameTool|undefined):boolean{return tool?.type==='question-card'||tool?.type==='blank-card';}
 export function questionPool(project:Project,tool:GameTool):CardQuestion[]{
  const pool=project.gameTools.find(t=>t.id===(tool.config||{}).poolId&&t.enabled&&t.type==='trivia-list');

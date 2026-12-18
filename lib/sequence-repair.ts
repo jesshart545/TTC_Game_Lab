@@ -1,7 +1,7 @@
 import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
-import { scrubCardState, type CardState } from './question-cards';
+import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
@@ -556,6 +556,21 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
     changed = true;
   }
   const cardTool: GameTool = tool;
+  // 1b. The frame (Jessica, 2026-12-17): the seeded Trivia card
+  // was minted with backgroundKey '' and a reused card only got
+  // poolId/enabled/overlay repaired — never a missing backgroundKey
+  // — so the card rendered with the default dark design instead of
+  // the Yippee frame image. Fill a missing backgroundKey on the
+  // card tools (the one question card and every random picker
+  // sharing it) from the Library frame; a creator-chosen key is
+  // never overwritten, and without the frame asset in the project
+  // there is nothing to fill from. Idempotent: a second run finds
+  // every backgroundKey already set and changes nothing.
+  const frameKey = questionCardFrameKey({ ...project, gameTools });
+  if (frameKey) {
+    const framed = withQuestionCardFrameIfMissing({ ...project, gameTools, controls }, frameKey);
+    if (framed.count > 0) { gameTools = framed.project.gameTools; changed = true; }
+  }
   // 2. The three single-action buttons the cycle steps point at,
   // reused by action exactly as the editor and the repair do.
   const workingForButtons: Project = { ...project, gameTools, controls };
