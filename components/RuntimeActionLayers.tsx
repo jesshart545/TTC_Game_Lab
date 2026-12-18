@@ -17,7 +17,7 @@ import {plinkoBoardArtUrl} from '../lib/plinko-art';
 import {chanceArtUrl} from '../lib/chance-art';
 import {toolShowsTitle,toolTitle} from '../lib/tool-style';
 import QuestionCards,{FittedCard,StyledTimer} from './QuestionCards';
-import {cardControl,cardPhase,cardTransition,freshCardState,isAnyCardShowing,isCardTool,isQuestionCardFrameVisible,questionPool,type CardState,type CardAction} from '../lib/question-cards';
+import {cardControl,cardPhase,cardTransition,drawProducedContent,freshCardState,isAnyCardShowing,isCardTool,isQuestionCardFrameVisible,questionPool,scrubCardState,type CardState,type CardAction} from '../lib/question-cards';
 import {bankTransition,freshBankState,type BankAction,type BankState} from '../lib/bank';
 import {djTransition,freshDjState,deckTrackKeys,type DjAction,type DjState} from '../lib/dj-deck';
 import {soundBoardTransition,freshSoundBoardState,type SoundBoardAction,type SoundBoardState} from '../lib/sound-board';
@@ -33,7 +33,19 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const initialized=useRef<string|null>(null);
   const cardRef=useRef<Record<string,CardState>>({});
   const [cardStates,setCardStates]=useState<Record<string,CardState>>({});
-  const cardCommand=useCallback((id:string,action:CardAction,text='')=>{const p=latest.current,tool=p?.gameTools.find(t=>t.id===id&&t.enabled);if(!p||!tool)throw new Error('Card system unavailable.');const next=cardTransition(p,tool,cardRef.current[id]||freshCardState(),action,Date.now(),undefined,text);cardRef.current={...cardRef.current,[id]:next};setCardStates(cardRef.current);savedCallback.current?.(cardRef.current);},[]);
+  const cardCommand=useCallback((id:string,action:CardAction,text='')=>{const p=latest.current,tool=p?.gameTools.find(t=>t.id===id&&t.enabled);if(!p||!tool)throw new Error('Card system unavailable.');const previous=cardRef.current[id]||freshCardState();const next=cardTransition(p,tool,previous,action,Date.now(),undefined,text);
+   // Draw-first (Jessica, 2026-12-17 19:33 CST): the draw takes
+   // place FIRST and the card shows only after it has produced a
+   // question. A draw action that leaves the card hidden — an empty
+   // pool, no unused question, no picked card — produced nothing,
+   // so it commits nothing: the press is a no-op visually and the
+   // overlay stays on / reverts to the animated background, never
+   // a blank card. A hide/clear/new-game is not a draw and is never
+   // guarded — clearing is meant to leave nothing showing.
+   const isDraw=action==='draw'||action==='show'||action==='manual'||(action==='toggle'&&(previous.cleared||!previous.question));
+   if(isDraw&&!drawProducedContent(p,tool,next))throw new Error('No question could be drawn. Add questions to this card system first.');
+   const stored=scrubCardState(p,tool,next);
+   cardRef.current={...cardRef.current,[id]:stored};setCardStates(cardRef.current);savedCallback.current?.(cardRef.current);},[]);
   const bankRef=useRef<Record<string,BankState>>({});
   const [bankStates,setBankStates]=useState<Record<string,BankState>>({});
   const bankCommand=useCallback((id:string,action:BankAction,pressValue?:number)=>{const p=latest.current,tool=p?.gameTools.find(t=>t.id===id&&t.type==='bank'&&t.enabled);if(!p||!tool)throw new Error('Bank unavailable.');const next=bankTransition(bankRef.current[id]||freshBankState(tool.config),action,Date.now(),{pressValue,roundSeconds:tool.config.roundSeconds});bankRef.current={...bankRef.current,[id]:next};setBankStates(bankRef.current);},[]);
@@ -49,7 +61,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const sequenceProgress=useRef<SequenceProgress>({});
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
-  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now());}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
+  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now()));}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false};}soundRef.current=sounds;setSoundStates(sounds);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
@@ -143,6 +155,10 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       if (tool.type === "dice") result = String(1 + Math.floor(Math.random() * Math.min(100,Math.max(2, Math.floor(Number(config.sides) || 6)))));
       if (tool.type === "trivia-list") {
         const questions = Array.isArray(config.questions) ? config.questions : [];
+        // Draw-first: an empty pool draws nothing, so the press
+        // shows nothing — no "No questions saved" panel standing
+        // on the overlay, just the animated background.
+        if(!questions.length)throw new Error("Add questions to "+tool.name+" in Workshop.");
         const turn = trivia.current[id] || 0; trivia.current[id] = turn + 1;
         const question = questions[Math.floor(turn / 2) % Math.max(1, questions.length)];
         add({ tool, question, reveal: turn % 2 === 1 }, 60); return;
@@ -161,7 +177,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     if (control.action.startsWith("background.show.")) { setBackgroundKey(control.action.slice("background.show.".length)); return; }
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
     if (control.action === "wheel.spin" && p.wheel?.enabled) {
-      const legacy: GameTool = { id: "legacy-wheel", type: "wheel", name: p.wheel.title, enabled: true, config: { title: p.wheel.title, segments: p.wheel.segments } };
+      const legacy: GameTool = { id: "legacy-wheel", type: "wheel", name: p.wheel.title, enabled: true, config: { title: p.wheel.title, segments: p.wheel.segments, wheelStyle: "hazard" } };
       spinCounts.current['legacy-wheel']=(spinCounts.current['legacy-wheel']||0)+1;
       add({ tool: legacy, result: p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length], spinNumber: spinCounts.current['legacy-wheel'] }, 12);
     }

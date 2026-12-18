@@ -445,6 +445,15 @@ export async function POST(request: Request, context: Context) {
       if (!Number.isInteger(categoryIndex) || !Number.isInteger(questionIndex) || !category || !question) {
         return NextResponse.json({ error: "Trivia question is not in the published board." }, { status: 400 });
       }
+      // Draw-first (Jessica, 2026-12-17 19:33 CST): the draw takes
+      // place FIRST and the card shows only after the draw has
+      // produced a question. A board cell with no prompt to show
+      // draws nothing — no event is recorded, nothing renders on
+      // the overlay, and the host sees the error instead of a
+      // blank trivia card.
+      if (typeof question.prompt !== "string" || !question.prompt.trim()) {
+        return NextResponse.json({ error: "That trivia cell has no question to show." }, { status: 400 });
+      }
       payload = { action, categoryIndex, questionIndex, category: category.name || "Trivia", value: question.value || 0, prompt: question.prompt || "", source: question.source || "", sourceUrl: question.sourceUrl || "" };
       if (action === "answer") {
         // The answer joins the event stream only at the reveal itself,
@@ -570,6 +579,13 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ok:true,...done});
   }
   if(control.action==='sequence')return NextResponse.json({error:"Run this sequence from the host dashboard."},{status:400});
+  // Draw-first (Jessica, 2026-12-17 19:33 CST): a trivia-list draw
+  // with an empty pool draws nothing, so the press records no event
+  // and shows nothing — never a "No questions saved" panel on the
+  // overlay.
+  for(const tool of live.project.gameTools.filter(t=>t.enabled&&control.toolIds?.includes(t.id))){
+    if(tool.type==="trivia-list"&&!(Array.isArray(tool.config.questions)&&tool.config.questions.length))return NextResponse.json({error:"Add questions to "+tool.name+" first."},{status:400});
+  }
   const outcomes:Record<string,{result:string;segments?:string[]}>= {};
   for(const tool of live.project.gameTools.filter(t=>t.enabled&&control.toolIds?.includes(t.id))){
     if(tool.type==="wheel"){

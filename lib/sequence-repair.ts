@@ -1,6 +1,7 @@
 import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
-import { repairWheelSegments } from './wheel-segments';
+import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
+import { scrubCardState, type CardState } from './question-cards';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -484,6 +485,44 @@ function seedBackgroundOnly(project: Project): Project {
   return { ...project, controls };
 }
 
+/** Scrub any blank-card state from a project document's saved
+ *  card preview states (Jessica, 2026-12-17 19:30 CST: a blank
+ *  card must NEVER be visible on the overlay). A preview state
+ *  with no visible content (cleared, or no question and no blank
+ *  text) must never carry the sticky frameDrawn flag — a fresh
+ *  audience load opens on exactly the state the snapshot holds,
+ *  and a sticky frameDrawn there rendered the full frame image
+ *  with an empty black center before any button was ever pressed.
+ *  Scores, immunities, used history and showing states pass
+ *  through untouched. Returns the same project reference when
+ *  nothing changes. */
+function scrubBlankCardStates(project: Project): Project {
+  const states = project.cardPreviewStates;
+  if (!states || typeof states !== 'object') return project;
+  let changed = false;
+  const next: Record<string, CardState> = {};
+  for (const [toolId, state] of Object.entries(states)) {
+    if (!state || typeof state !== 'object') { next[toolId] = state; continue; }
+    const tool = (project.gameTools || []).find(t => t.id === toolId);
+    let scrubbed: CardState;
+    if (tool) {
+      scrubbed = scrubCardState(project, tool, state);
+    } else if (state.frameDrawn === true) {
+      // An orphaned state (no tool left) can never render, but it
+      // still must not carry a frame to show.
+      const copy = { ...state };
+      delete copy.frameDrawn;
+      scrubbed = copy;
+    } else {
+      scrubbed = state;
+    }
+    if (scrubbed !== state) changed = true;
+    next[toolId] = scrubbed;
+  }
+  if (!changed) return project;
+  return { ...project, cardPreviewStates: next };
+}
+
 /** Heal one project document AND its published snapshot, in place
  *  order: sequence repair, wheel segment canonicalization, the
  *  Yippee Background-only seed. This is the ONE heal every writer
@@ -502,6 +541,8 @@ export function healProjectDocument(project: Project): Project {
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
   healed = repairWheelSegments(healed);
+  healed = repairWheelStyle(healed);
+  healed = scrubBlankCardStates(healed);
   healed = seedBackgroundOnly(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
@@ -510,6 +551,8 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);
     healedSnapshot = repairWheelSegments(healedSnapshot);
+    healedSnapshot = repairWheelStyle(healedSnapshot);
+    healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
   }

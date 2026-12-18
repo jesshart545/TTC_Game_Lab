@@ -93,7 +93,7 @@ function compileQuestionCards() {
     require: id => {
       if (id === 'react') return React;
       if (id === 'react/jsx-runtime') return require('react/jsx-runtime');
-      if (id === './GameInfoTools') return { GameInfoOverlay: Null };
+      if (id === './GameInfoTools') return { GameInfoOverlay: Null, DYNAMITE_BOX: { x: 46, y: 87, width: 8, height: 7 } };
       if (id.endsWith('.css')) return {};
       if (id === '../lib/tool-style') return load('lib/tool-style.ts');
       if (id === '../lib/game-tools') return load('lib/game-tools.ts');

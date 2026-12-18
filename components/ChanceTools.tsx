@@ -40,8 +40,18 @@ export const WHEEL_COLORS=["#e63946","#f4842c","#ffd166","#2a9d5c","#2b6cb0","#7
 // never restyles another's.
 export const WHEEL_HAZARD_COLORS=["#39404a","#8a1f1d","#6e4f10"];
 export const WHEEL_HAZARD_SEGMENTS=["url(#wheel-hazard-steel)","url(#wheel-hazard-red)","url(#wheel-hazard-brass)"];
+// A wheel with no explicit style IS the Die Hard wheel (Jessica,
+// 2026-12-17 19:35 CST: if the ugly wheel ever appears as a tool
+// created by this site, the site has a fatal flaw). The hazard
+// metallic wheel is the site's quality standard — a wheel created
+// without a style defaults to it, never to the plain-black / flat
+// one. An explicit 'classic' is the creator's own choice (the
+// bright Wheel of Fortune wheel they picked in the editor) and is
+// always honored — the default never overpowers a creator's
+// explicit design. Anything else (missing, mistyped, the old
+// plain-black style) falls through to hazard.
 export function wheelVariant(config:Record<string,unknown>):'classic'|'hazard'{
- return config.wheelStyle==='hazard'?'hazard':'classic';
+ return config.wheelStyle==='classic'?'classic':'hazard';
 }
 export function wheelColors(config:Record<string,unknown>):string[]{
  const slot=typeof config.slotColor==="string"&&config.slotColor?config.slotColor:"";
@@ -56,7 +66,7 @@ export function wheelColors(config:Record<string,unknown>):string[]{
 // the labels — is still drawn by the code above it, unchanged, because
 // the artwork never carries labels. Without artSrc the wheel renders
 // exactly as it always has.
-export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc,spinCount=0,variant="classic"}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string;spinCount?:number;variant?:'classic'|'hazard'}) {
+export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc,spinCount=0,variant="hazard"}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string;spinCount?:number;variant?:'classic'|'hazard'}) {
  const winner=Math.max(0,entries.indexOf(result));
  const slice=360/Math.max(1,entries.length);
  const progress=preview?0:Math.min(1,Math.max(0,elapsed/duration));
@@ -79,7 +89,8 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  </defs>
  <circle cx="100" cy="100" r="99" fill={hazard?"url(#wheel-hazard)":"url(#wheel-rim)"}/>
  <circle cx="100" cy="100" r="98.4" fill="none" stroke={hazard?"#000000":"#7a520d"} strokeWidth=".8"/>
- <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={hazard?WHEEL_HAZARD_SEGMENTS[0]:colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={hazard?WHEEL_HAZARD_SEGMENTS[i%WHEEL_HAZARD_SEGMENTS.length]:colors[i%colors.length]} stroke={hazard?"#f7c948":"white"} strokeWidth={hazard?1.2:.7}/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={hazard?"#ffffff":textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800">{label.length>22?label.slice(0,21)+'…':label}</text><text transform={`rotate(${center} 100 100)`} x="100" y="44" textAnchor="middle" fill={hazard?"#f7c948":"#ffffff"} fontSize="11" fontWeight="800">{i+1}</text></g>;})}</g>
+ <g transform={`rotate(${rotation} 100 100)`}>{entries.map((label,i)=>{const start=point(i*slice),end=point((i+1)*slice),center=(i+.5)*slice;return <g key={i} className={landed&&i===winner?"chance-wheel-win":undefined}>{entries.length===1?<circle cx="100" cy="100" r="92" fill={hazard?WHEEL_HAZARD_SEGMENTS[0]:colors[0]}/>:<path d={`M100 100 L${start.join(' ')} A92 92 0 ${slice>180?1:0} 1 ${end.join(' ')} Z`} fill={hazard?WHEEL_HAZARD_SEGMENTS[i%WHEEL_HAZARD_SEGMENTS.length]:colors[i%colors.length]} stroke={hazard?"#f7c948":"white"} strokeWidth={hazard?1.2:.7}/>}<text transform={`rotate(${center} 100 100)`} x="100" y="30" textAnchor="middle" fill={hazard?"#ffffff":textColor} fontSize={entries.length>16?9:entries.length>10?10:12} fontWeight="800" {...(hazard?{stroke:"rgba(10,8,6,0.65)",strokeWidth:.9,paintOrder:"stroke"}:{})}>{label.length>22?label.slice(0,21)+'…':label}</text><text transform={`rotate(${center} 100 100)`} x="100" y="44" textAnchor="middle" fill={hazard?"#f7c948":"#ffffff"} fontSize="11" fontWeight="800" {...(hazard?{stroke:"rgba(10,8,6,0.65)",strokeWidth:.9,paintOrder:"stroke"}:{})}>{i+1}</text></g>;})}</g>
+ {hazard&&<g pointerEvents="none" aria-hidden="true">{[26,38,50,62,74,86].map(r=><circle key={r} cx="100" cy="100" r={r} fill="none" stroke="#ffffff" strokeOpacity=".05" strokeWidth=".6"/>)}</g>}
  <circle cx="100" cy="100" r="92" fill="url(#wheel-shade)" pointerEvents="none"/>
  {bulbs.map((b,i)=><circle key={i} className={b.alt?"chance-bulb a":"chance-bulb b"} cx={b.x} cy={b.y} r="2.1" fill={hazard?(b.alt?"#e63946":"#ff6b5e"):(b.alt?"#ffd166":"#fff6da")} stroke={hazard?"#5f0a12":"#8a5f0e"} strokeWidth=".4"/>)}
  <circle cx="100" cy="100" r="15" fill={hazard?"url(#wheel-hub-hazard)":"url(#wheel-hub)"} stroke={hazard?"#000000":"#7a520d"}/>

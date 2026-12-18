@@ -2,7 +2,7 @@
 import {overlayToolPlacement} from "../lib/tool-style";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameTool, Project } from '../lib/project';
-import {GameInfoOverlay} from "./GameInfoTools";
+import {GameInfoOverlay, DYNAMITE_BOX} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
 import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, type CardState } from '../lib/question-cards';
 import './question-cards.css';
@@ -38,7 +38,7 @@ export function FittedCard({project,tool,text,answer=false,phase='question',show
  return <><div ref={probe} aria-hidden="true" className="card-measure">{text}</div><div ref={root} role="region" aria-label={answer?'Answer card':tool.type==='random-picker'?'Picked card':tool.type==='blank-card'?'Blank card':'Question card'} className="fitted-card" style={style}><div style={{width:'100%',whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'normal',hyphens:'none'}}>{text}</div></div></>;
 }
 export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:number;total:number}){
- const a=(tool.config.appearance||{}) as Record<string,unknown>,p=(tool.config.placement||{x:15,y:78,width:20,height:12}) as Record<string,number>,mode=String(tool.config.display||'numbers');
+ const a=(tool.config.appearance||{}) as Record<string,unknown>,p=(tool.config.placement||{x:DYNAMITE_BOX.x,y:DYNAMITE_BOX.y,width:DYNAMITE_BOX.width,height:DYNAMITE_BOX.height}) as Record<string,number>,mode=String(tool.config.display||'numbers');
  const fraction=Math.max(0,Math.min(1,remaining/total));
  // Detonation ticker (Yippee Ki Yay fix pass, 2026-12-17): a bomb
  // timer reads as large tabular LED numerals on near-black, the
@@ -54,7 +54,7 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
  const text=String(a.textColor||'#ff453a'),accent=String(a.accentColor||'#ff453a');
  const urgent=remaining<=5&&remaining>0;
  const glow=urgent?`0 0 8px ${text}, 0 0 28px ${text}, 0 0 52px ${accent}`:`0 0 10px ${text}, 0 0 26px ${accent}`;
- return <section aria-label={String(tool.config.label||tool.name)} className="styled-timer" style={{left:bounded(p.x,15,0,95)+'%',top:bounded(p.y,78,0,95)+'%',width:bounded(p.width,20,1,100-bounded(p.x,15,0,95))+'%',height:bounded(p.height,12,1,100-bounded(p.y,78,0,95))+'%',color:text,background:a.transparentBackground===true?'transparent':String(a.backgroundColor||'#0a0a0a'),border:a.showBorder===false?'none':undefined,borderColor:accent,borderWidth:3,borderRadius:a.shape==='rectangle'?0:a.shape==='circle'||a.shape==='oval'?'50%':bounded(a.borderRadius,12,0,200),fontFamily:String(a.fontFamily||'Arial, sans-serif'),boxShadow:`inset 0 0 22px ${accent}, 0 0 14px ${accent}`}}>
+ return <section aria-label={String(tool.config.label||tool.name)} className="styled-timer" style={{left:bounded(p.x,DYNAMITE_BOX.x,0,95)+'%',top:bounded(p.y,DYNAMITE_BOX.y,0,95)+'%',width:bounded(p.width,DYNAMITE_BOX.width,1,100-bounded(p.x,DYNAMITE_BOX.x,0,95))+'%',height:bounded(p.height,DYNAMITE_BOX.height,1,100-bounded(p.y,DYNAMITE_BOX.y,0,95))+'%',color:text,background:a.transparentBackground===true?'transparent':String(a.backgroundColor||'#0a0a0a'),border:a.showBorder===false?'none':undefined,borderColor:accent,borderWidth:3,borderRadius:a.shape==='rectangle'?0:a.shape==='circle'||a.shape==='oval'?'50%':bounded(a.borderRadius,12,0,200),fontFamily:String(a.fontFamily||'Arial, sans-serif'),boxShadow:`inset 0 0 22px ${accent}, 0 0 14px ${accent}`}}>
  {mode.includes('numbers')&&<span role="timer" style={{fontSize:Math.max(4,Number(a.fontSize)||28)/28*32+"cqh",fontFamily:'"Share Tech Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, "Courier New", monospace',fontVariantNumeric:'tabular-nums',fontWeight:700,letterSpacing:'0.08em',textShadow:glow}}>{clock}</span>}
  {mode.includes('bar')&&<div className="countdown-bar"><div style={{width:fraction*100+'%',background:accent}}/></div>}
  {mode.includes('circle')&&<svg viewBox="0 0 100 100" aria-label={`${clock} remaining`}><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" opacity=".2" strokeWidth="8"/><circle cx="50" cy="50" r="40" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="251.33" strokeDashoffset={251.33*(1-fraction)} transform="rotate(-90 50 50)"/></svg>}
@@ -66,32 +66,22 @@ export default function QuestionCards({project,states}:{project:Project;states:R
  // in the four corner boards, in every state (Jessica, 2026-12-17).
  const frameVisible=isQuestionCardFrameVisible(project,states,now);
  // The frame is ONE persistent card (Jessica, 2026-12-17): once drawn
- // it stays, and a new question lands on it. So when the frame is up
- // but no card is currently showing (idle between questions, after a
- // Reset), the frame image itself still renders as the overlay
- // background — the scoreboard's corner boards, black center and
- // dynamite stay visible, and the next question lands on it. When a
- // card IS showing, that card's own render carries the frame (its
- // background), so no separate background is needed.
- const frameAsset=(()=>{
-  for(const t of project.gameTools){
-   if(!t.enabled||!t.inOverlayBuild)continue;
-   if(t.type!=='question-card'&&t.type!=='random-picker')continue;
-   const key=cardDesign(t).backgroundKey;
-   if(typeof key!=='string'||!key)continue;
-   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
-   if(asset?.url)return asset;
-  }
-  return undefined;
- })();
- const anyCardShowing=project.gameTools.some(t=>{
-  if(!t.enabled||!t.inOverlayBuild)return false;
-  if(t.type!=='question-card'&&t.type!=='blank-card'&&t.type!=='random-picker')return false;
-  const s=states[t.id];
-  if(!s)return false;
-  return cardPhase(project,t,s,now)!=='hidden';
- });
- return <>{frameVisible&&frameAsset&&!anyCardShowing&&<div aria-hidden="true" style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameAsset.url)})`,backgroundSize:'100% 100%',zIndex:30}}/>}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
+ // it stays, and a new question lands on it. But the frame image
+ // itself is only ever VISIBLE while a card is actually showing on
+ // it (Jessica, 2026-12-17 19:30 CST: a blank card must NEVER be
+ // visible on the overlay; the card is only visible when it
+ // actually has a question on it). When a card IS showing, that
+ // card's own render carries the frame (its background), so no
+ // separate background is needed — and when no card is showing,
+ // NOTHING renders here: no idle frame image with an empty black
+ // center, so the overlay reverts to the looping animated
+ // background behind it (with the scoreboard marks in the four
+ // corners). The idle-frame background div that used to render
+ // here whenever frameDrawn was sticky through a clear was the
+ // blank card: it covered the background with an empty frame after
+ // every clear and every Reset, and on every fresh audience load
+ // whose snapshot carried a sticky frameDrawn. It is gone.
+ return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
  if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
   // An image draw sits on the tool's card frame when one is set (the
   // question-card frame, Jessica 2026-12-17): the frame fills the

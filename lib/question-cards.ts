@@ -98,27 +98,59 @@ export function questionCardFrameTargets(project:Project):GameTool[]{
 }
 /** The question-card frame is ONE persistent card (Jessica,
  *  2026-12-17): once drawn it stays — a new question lands on it,
- *  it is not redrawn. So the frame is visible while a card is
- *  showing OR after it has been drawn (frameDrawn), even with no
- *  question currently on it (idle, after Reset, after hiding a
- *  card — hiding a card removes the question from the frame, it
- *  does not undraw the frame; only "Background only" hides the
- *  overlay). The countdown timer lives on the frame's dynamite box,
- *  so it exists only while the frame is visible: no frame, no timer. */
+ *  it is not redrawn. But the frame is only ever VISIBLE while a
+ *  drawn card sits on it (Jessica, 2026-12-17 19:30 CST: a blank
+ *  card must NEVER be visible on the overlay; the card is only
+ *  visible when it actually has a question on it). A frameDrawn
+ *  flag left over from an earlier draw is sticky through a clear
+ *  and through a Reset, so it must never drive visibility on its
+ *  own — a cleared card with a sticky frameDrawn rendered the
+ *  full frame image with an empty black center, a blank card
+ *  sitting on the overlay and covering the looping background.
+ *  Visibility is the current phase only: a card showing on a
+ *  framed design. The countdown timer lives on the frame's
+ *  dynamite box, so it exists only while the frame is visible:
+ *  no frame, no timer. */
 export function isQuestionCardFrameVisible(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
  return questionCardFrameTargets(project).some(tool=>{
   if(!tool.inOverlayBuild)return false;
   const state=states[tool.id];
   if(!state)return false;
   const phase=cardPhase(project,tool,state,now);
+  if(phase==='hidden')return false;
   const design=cardDesign(tool,phase==='answer');
   const key=design.backgroundKey;
   if(typeof key!=='string'||!key)return false;
   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
   if(!asset?.url)return false;
-  if(state.frameDrawn)return true;
-  return phase!=='hidden';
+  return true;
  });
+}
+/** A card state that can never reach the live game as a blank
+ *  card: when the state carries no visible content (cleared, or
+ *  no question and no blank text) the sticky frameDrawn flag is
+ *  stripped, so a stored state can never again render the frame
+ *  image with an empty black center. A showing state passes
+ *  through untouched — its question, scores, immunities and
+ *  frameDrawn are the live game. Returns the same reference when
+ *  nothing changes. */
+export function scrubCardState(project:Project,tool:GameTool,state:CardState):CardState{
+ if(!state||state.frameDrawn!==true)return state;
+ if(cardPhase(project,tool,state)!=='hidden')return state;
+ const next={...state};
+ delete next.frameDrawn;
+ return next;
+}
+/** Whether a draw-producing action actually produced a card: a
+ *  press must draw a real question and put it on the card, and
+ *  the draw is the FIRST thing that happens — the card shows only
+ *  after the draw has produced a question (Jessica, 2026-12-17
+ *  19:33 CST). A draw that leaves the card hidden (empty pool,
+ *  no unused question, no picked card) produced nothing, so the
+ *  press must commit nothing and show nothing — the overlay stays
+ *  on / reverts to the animated background, never a blank card. */
+export function drawProducedContent(project:Project,tool:GameTool,state:CardState,now=Date.now()):boolean{
+ return cardPhase(project,tool,state,now)!=='hidden';
 }
 /** Whether any question card (or random picker — a Pick Five draw
  *  is a card) is currently showing a question or an answer. Unlike

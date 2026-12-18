@@ -71,3 +71,29 @@ export function repairWheelSegments(project: Project): Project {
   if (!changed) return project;
   return { ...project, gameTools: nextTools };
 }
+
+/** Normalize every wheel tool's style to the Die Hard metallic
+ *  wheel (Jessica, 2026-12-17 19:35 CST: if the ugly wheel ever
+ *  appears as a tool created by this site, the site has a fatal
+ *  flaw). A wheel created without an explicit style defaults to
+ *  the hazard Die Hard wheel — gunmetal steel, TEAM-header red,
+ *  dark brass — never the plain-black / flat one. An explicit
+ *  'classic' is the creator's own choice (the bright Wheel of
+ *  Fortune wheel they picked in the editor) and is always
+ *  preserved: the heal never overpowers a creator's explicit
+ *  design. Only a missing, mistyped, or otherwise unrecognized
+ *  style is normalized to hazard. Returns the same project
+ *  reference when nothing changes. */
+export function repairWheelStyle(project: Project): Project {
+  const tools = project.gameTools || [];
+  let changed = false;
+  const nextTools = tools.map(tool => {
+    if (tool.type !== 'wheel' || !tool.enabled) return tool;
+    const style = (tool.config as Record<string, unknown> | undefined)?.wheelStyle;
+    if (style === 'classic' || style === 'hazard') return tool;
+    changed = true;
+    return { ...tool, config: { ...tool.config, wheelStyle: 'hazard' } };
+  });
+  if (!changed) return project;
+  return { ...project, gameTools: nextTools };
+}
