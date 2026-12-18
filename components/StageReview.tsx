@@ -528,7 +528,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
             {dashboardExtras?.()}
             {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t)).map(t => (
-              <WheelHostPanel key={t.id} tool={t} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
+              <WheelHostPanel key={t.id} tool={t} assets={project.assets} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
             ))}
           </div>
           </div>
