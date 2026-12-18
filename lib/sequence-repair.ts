@@ -1,8 +1,9 @@
 import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
-import { scrubCardState, type CardState } from './question-cards';
+import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
+import { assetIsReferenced } from './published-assets';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -556,6 +557,21 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
     changed = true;
   }
   const cardTool: GameTool = tool;
+  // 1b. The frame (Jessica, 2026-12-17): the seeded Trivia card
+  // was minted with backgroundKey '' and a reused card only got
+  // poolId/enabled/overlay repaired — never a missing backgroundKey
+  // — so the card rendered with the default dark design instead of
+  // the Yippee frame image. Fill a missing backgroundKey on the
+  // card tools (the one question card and every random picker
+  // sharing it) from the Library frame; a creator-chosen key is
+  // never overwritten, and without the frame asset in the project
+  // there is nothing to fill from. Idempotent: a second run finds
+  // every backgroundKey already set and changes nothing.
+  const frameKey = questionCardFrameKey({ ...project, gameTools });
+  if (frameKey) {
+    const framed = withQuestionCardFrameIfMissing({ ...project, gameTools, controls }, frameKey);
+    if (framed.count > 0) { gameTools = framed.project.gameTools; changed = true; }
+  }
   // 2. The three single-action buttons the cycle steps point at,
   // reused by action exactly as the editor and the repair do.
   const workingForButtons: Project = { ...project, gameTools, controls };
@@ -652,6 +668,38 @@ function scrubBlankCardStates(project: Project): Project {
   return { ...project, cardPreviewStates: next };
 }
 
+/** Copy draft assets the published snapshot references into the
+ *  snapshot, so the snapshot stays playable on its own.
+ *
+ *  Publish is the only write that copies the draft's assets into
+ *  the snapshot (app/project/[id]/page.tsx publish), so a clip
+ *  uploaded to the Library after the last publish never reached
+ *  the live game: the snapshot's tools named it, but the snapshot
+ *  carried no asset for it. Worse, healing that stale snapshot
+ *  then "repaired" the sound-board pads' storage keys down to bare
+ *  file names (see lib/yippee-sound-board convergedPads), so the
+ *  live Yippee Ki Yay dashboard showed "Missing sound" for all 17
+ *  pads and the overlay engine found no audio element to play —
+ *  even though the draft held the real mp3 files all along.
+ *  Additive only: nothing already in the snapshot is removed or
+ *  replaced, and only assets the snapshot's tools, compositions or
+ *  controls reference are copied — never the whole draft library.
+ *  Returns the same snapshot reference when nothing is missing. */
+function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
+  const draftAssets = draft.assets || [];
+  if (!draftAssets.length) return snapshot;
+  const snapshotAssets = snapshot.assets || [];
+  const have = new Set(snapshotAssets.map(a => a.storageKey || a.name));
+  const referenced = JSON.stringify({ gameTools: snapshot.gameTools, compositions: snapshot.compositions, controls: snapshot.controls });
+  const missing = draftAssets.filter(asset => {
+    const key = asset.storageKey || asset.name;
+    if (!key || have.has(key)) return false;
+    return assetIsReferenced(referenced, asset);
+  });
+  if (!missing.length) return snapshot;
+  return { ...snapshot, assets: [...snapshotAssets, ...missing] };
+}
+
 /** Heal one project document AND its published snapshot, in place
  *  order: sequence repair, wheel segment canonicalization, the
  *  Yippee Background-only seed, the Yippee sound-board seed. This is
@@ -687,6 +735,13 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
+    // The snapshot's assets go stale the moment a clip lands in the
+    // Library after publish: copy the referenced ones in from the
+    // draft, then re-bind the board now the clips are there — a pad
+    // whose key was degraded to a bare file name by an earlier heal
+    // of the stale snapshot re-binds to its storage key.
+    const syncedSnapshot = syncSnapshotAssets(healed, healedSnapshot);
+    if (syncedSnapshot !== healedSnapshot) healedSnapshot = seedYippeeSoundBoard(syncedSnapshot);
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
   }
   return healed;

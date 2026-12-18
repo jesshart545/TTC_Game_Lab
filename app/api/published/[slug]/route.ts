@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb } from "../../../../lib/db";
 import { getAssetUrl } from "../../../../lib/object-storage";
+import { assetIsPublished } from "../../../../lib/published-assets";
 import type { Project } from "../../../../lib/project";
 import { convertPrizeWheelTools } from "../../../../lib/game-tools";
 
@@ -21,7 +22,14 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
   const gameTools = (snapshot.gameTools || []).filter(tool => tool.enabled && (tool.inToolbox || tool.inOverlayBuild));
   const compositions = (snapshot.compositions || []).filter(comp => comp.inProject);
   const referenced = JSON.stringify({ gameTools, compositions, controls: snapshot.controls });
-  const assets = await Promise.all((snapshot.assets || []).filter(asset => asset.inProject || asset.inOverlayBuild || referenced.includes(asset.storageKey || asset.name)).map(async asset => ({
+  // An asset reaches the published page when it is filed/placed or
+  // when something the snapshot serves references it — by storage
+  // key, by display name, or by the original file name its storage
+  // key was minted from. Checking only `storageKey || name` dropped
+  // sound-board clips whose pads held a bare file name (Yippee Ki
+  // Yay, 2026-12-17: every pad read "Missing sound" and the overlay
+  // played nothing), so the reference check tests every identity.
+  const assets = await Promise.all((snapshot.assets || []).filter(asset => assetIsPublished(referenced, asset)).map(async asset => ({
     ...asset, url: asset.storageKey?.startsWith("projects/") ? await getAssetUrl(asset.storageKey) : asset.url,
   })));
   const project = {
