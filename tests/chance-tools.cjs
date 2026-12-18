@@ -22,7 +22,10 @@ console.log('PASS: both coin outcomes; selected result is hidden during the flip
 // the wrong order. The locked order is 1 TRIVIA, 2 PICK FIVE, 3 TV THEME
 // SONGS, 4 MOVIE CLIP, 5 WOULD YOU RATHER, 6 NAME THAT ARTIST, and the
 // heal canonicalizes any recognizable spelling of those six into it.
-// Hazard wheels draw black segments; "Total spins" counts every spin.
+// Hazard wheels carry the Die Hard aesthetic (Jessica, 2026-12-17
+// 17:43 CST): gunmetal steel, TEAM-header red, dark brass — NOT simply
+// black — rendered as polished metallic gradients, better than 1995
+// (Jessica, 2026-12-17 17:46 CST). "Total spins" counts every spin.
 const {canonicalWheelSegments,repairWheelSegments,YIPPEE_WHEEL_SEGMENTS}=require('./load.cjs')('lib/wheel-segments.ts');
 const wrongOrder=['Trivia','Movie','Pick 5','T.V. Themes','W U Rather','Music'];
 assert.deepEqual([...canonicalWheelSegments(wrongOrder)], [...YIPPEE_WHEEL_SEGMENTS], 'the saved wrong labels and order canonicalize to the locked order');
@@ -55,9 +58,15 @@ html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'
 assert(html.includes('Spinning\u2026'),'the result stays hidden while spinning');
 assert(!html.includes('Total spins'),'the counter stays hidden while spinning');
 html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000,variant:'hazard'}));
-assert.equal((html.match(/fill="#111111"/g)||[]).length,6,'a hazard wheel draws all six segments black');
+assert(!(html.match(/fill="#111111"/g)||[]).length,'a hazard wheel is not simply black');
+assert.equal((html.match(/fill="url\(#wheel-hazard-steel\)"/g)||[]).length,2,'two hazard segments are metallic gunmetal steel');
+assert.equal((html.match(/fill="url\(#wheel-hazard-red\)"/g)||[]).length,2,'two hazard segments are metallic TEAM-header red');
+assert.equal((html.match(/fill="url\(#wheel-hazard-brass\)"/g)||[]).length,2,'two hazard segments are metallic dark brass');
+assert(html.includes('id="wheel-hazard-steel"')&&html.includes('#39404a'),'the steel gradient is a metallic gunmetal');
+assert(html.includes('id="wheel-hazard-red"')&&html.includes('#8a1f1d'),'the red gradient is the TEAM-header red');
+assert(html.includes('id="wheel-hazard-brass"')&&html.includes('#6e4f10'),'the brass gradient is a dark brass');
 assert(html.includes('url(#wheel-hazard)'),'a hazard wheel has the hazard-stripe rim');
 assert(html.includes('url(#wheel-hub-hazard)'),'a hazard wheel has the red hub');
 html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:six,result:'PICK FIVE',elapsed:4000}));
 assert(!(html.match(/fill="#111111"/g)||[]).length,'a classic wheel keeps its colours');
-console.log('PASS: the Yippee wheel canonicalizes to the locked labels and order, hazard wheels draw black segments, and Total spins counts every spin.');
+console.log('PASS: the Yippee wheel canonicalizes to the locked labels and order, hazard wheels carry the Die Hard aesthetic as polished metallic gradients (steel, red, brass — not simply black, not flat), and Total spins counts every spin.');
