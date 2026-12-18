@@ -8,7 +8,7 @@ import { TOOL_CHANGES, JEWEL_ONLY_TILES, TOOL_ICONS, demoTool, projectWheelSegme
 import { freshCardState, type CardState } from "../lib/question-cards";
 import { plinkoBoardArtUrl } from "../lib/plinko-art";
 import { chanceArtUrl } from "../lib/chance-art";
-import { WheelDisplay, DiceDisplay, CoinDisplay, PlinkoDisplay, HigherLowerDisplay, CliffhangerDisplay } from "./ChanceTools";
+import { WheelDisplay, DiceDisplay, CoinDisplay, PlinkoDisplay, HigherLowerDisplay, CliffhangerDisplay, wheelVariant } from "./ChanceTools";
 import { StyledTimer } from "./QuestionCards";
 import { GameInfoOverlay } from "./GameInfoTools";
 import { AskStrip, BareStageContext, ChangeList, StepShell, useNow, type GameshowWorkshopProps } from "./GameshowWorkshop";
@@ -55,6 +55,7 @@ function WheelDemo(props: GameshowWorkshopProps) {
           colors={[String(cfg.slotColor || "#154c69"), String(cfg.alternateSlotColor || "#512b75")]}
           textColor={appearanceColor(tool)}
           artSrc={chanceArtUrl(tool, project.assets)}
+          variant={wheelVariant(cfg)}
         />
         <div className="gsw-chipsrow" style={{ justifyContent: "center" }}>
           <button type="button" className="gsw-demobtn gold" onClick={() => {

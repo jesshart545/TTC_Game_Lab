@@ -275,6 +275,12 @@ export function countdownDragPlacement(project:Project,tool:GameTool):{x:number;
  if(deliberate?.overlayResult)return {x:deliberate.overlayResult.x,y:deliberate.overlayResult.y,width:deliberate.overlayResult.width,height:deliberate.overlayResult.height};
  const p=(tool.config.placement||{}) as {x?:unknown;y?:unknown;width?:unknown;height?:unknown};
  if(Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))return {x:Number(p.x),y:Number(p.y),width:Number(p.width)||20,height:Number(p.height)||12};
- // The timer's own default (StyledTimer): bottom-left, 20 by 12.
- return {x:15,y:78,width:20,height:12};
+ // The timer's own default (StyledTimer): the dynamite box on the
+ // question-card frame (components/GameInfoTools DYNAMITE_BOX —
+ // x 46, y 87, 8 by 7). The timer lives only on the frame's
+ // dynamite box (Jessica, 2026-12-17), so a timer with nothing
+ // saved sits in its designed home, never bottom-left on the
+ // backdrop. The literal is duplicated here because lib/ must not
+ // import from components/; it must stay equal to DYNAMITE_BOX.
+ return {x:46,y:87,width:8,height:7};
 }

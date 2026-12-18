@@ -52,15 +52,41 @@ export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
 /** The frame's black center, where a framed image draw sits: measured
  *  from the CLEAN definitive frame now used as the question-card
  *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
- *  1344x756 — pure-black scan: the panel runs about x 22–78%,
- *  y 21–79%). The old box (x 15–85%) was measured from the earlier
- *  frame art (image_9c05f11a.jpg) and overhangs this panel onto the
- *  steel rails and the inner edges of the TEAM boards. A framed image
- *  draw uses this box, never the tool's staged placement — that
- *  placement is the standing slot the picker occupies before a draw.
- *  The box is very nearly 16:9, so a 16:9 card image fills it with
- *  almost no crop (objectFit cover in QuestionCards). */
-export const QUESTION_CARD_FRAME_CENTER={x:22,y:21,width:56,height:58};
+ *  1344x756 — pure-black scan: the panel runs about x 22–78%, but the
+ *  VISIBLE black center is smaller: the "YIPPEE KI YAY" title covers
+ *  the top down to ~24% (median title bottom 23.8%) and the dynamite
+ *  bundle starts at ~79% (median dynamite top 79.2%). The old box
+ *  (x 22, y 21, w 56, h 58) started at y 21%, above the title's
+ *  bottom edge, so a drawn image overlapped the title — "slightly
+ *  too big in the frame" (Jessica, 2026-12-17). This box sits inside
+ *  the visible black center (x 23–77%, y 25–78%), clear of the title,
+ *  the dynamite, and the side rails. A framed image draw uses this
+ *  box, never the tool's staged placement — that placement is the
+ *  standing slot the picker occupies before a draw. The box is very
+ *  nearly 16:9, so a 16:9 card image fills it with almost no crop
+ *  (objectFit cover in QuestionCards). */
+export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
+/** The drawn-image placement for a card tool (question-card or
+ *  random-picker): the box a picked image sits in on the frame. The
+ *  host resizes it by drag-and-pull in the staging area (Jessica,
+ *  2026-12-17: sizing is a basic function, available via drag and
+ *  drop and click and pull), and the size persists in the tool's
+ *  config — so a host who drags the Would You Rather image smaller
+ *  keeps it smaller. No saved placement means the frame's black
+ *  center above; the placement is never the tool's staged slot. */
+export function cardImagePlacement(tool:GameTool):{x:number;y:number;width:number;height:number}{
+ const raw=record((tool.config as Record<string,unknown>).cardImagePlacement);
+ return {
+  x:bounded(raw.x,QUESTION_CARD_FRAME_CENTER.x,0,100),
+  y:bounded(raw.y,QUESTION_CARD_FRAME_CENTER.y,0,100),
+  width:bounded(raw.width,QUESTION_CARD_FRAME_CENTER.width,1,100),
+  height:bounded(raw.height,QUESTION_CARD_FRAME_CENTER.height,1,100)};
+}
+/** Write a drawn-image placement into a card tool's config,
+ *  preserving every other design field. */
+export function withCardImagePlacement(tool:GameTool,placement:{x:number;y:number;width:number;height:number}):GameTool{
+ return {...tool,config:{...tool.config,cardImagePlacement:{...placement}}};
+}
 /** Tools whose draws render as question cards: the one Question Cards
  *  tool (owner ruling, one per project) and every random picker — a
  *  picker draw renders through FittedCard (text cards) or as the
@@ -72,27 +98,59 @@ export function questionCardFrameTargets(project:Project):GameTool[]{
 }
 /** The question-card frame is ONE persistent card (Jessica,
  *  2026-12-17): once drawn it stays — a new question lands on it,
- *  it is not redrawn. So the frame is visible while a card is
- *  showing OR after it has been drawn (frameDrawn), even with no
- *  question currently on it (idle, after Reset, after hiding a
- *  card — hiding a card removes the question from the frame, it
- *  does not undraw the frame; only "Background only" hides the
- *  overlay). The countdown timer lives on the frame's dynamite box,
- *  so it exists only while the frame is visible: no frame, no timer. */
+ *  it is not redrawn. But the frame is only ever VISIBLE while a
+ *  drawn card sits on it (Jessica, 2026-12-17 19:30 CST: a blank
+ *  card must NEVER be visible on the overlay; the card is only
+ *  visible when it actually has a question on it). A frameDrawn
+ *  flag left over from an earlier draw is sticky through a clear
+ *  and through a Reset, so it must never drive visibility on its
+ *  own — a cleared card with a sticky frameDrawn rendered the
+ *  full frame image with an empty black center, a blank card
+ *  sitting on the overlay and covering the looping background.
+ *  Visibility is the current phase only: a card showing on a
+ *  framed design. The countdown timer lives on the frame's
+ *  dynamite box, so it exists only while the frame is visible:
+ *  no frame, no timer. */
 export function isQuestionCardFrameVisible(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
  return questionCardFrameTargets(project).some(tool=>{
   if(!tool.inOverlayBuild)return false;
   const state=states[tool.id];
   if(!state)return false;
   const phase=cardPhase(project,tool,state,now);
+  if(phase==='hidden')return false;
   const design=cardDesign(tool,phase==='answer');
   const key=design.backgroundKey;
   if(typeof key!=='string'||!key)return false;
   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
   if(!asset?.url)return false;
-  if(state.frameDrawn)return true;
-  return phase!=='hidden';
+  return true;
  });
+}
+/** A card state that can never reach the live game as a blank
+ *  card: when the state carries no visible content (cleared, or
+ *  no question and no blank text) the sticky frameDrawn flag is
+ *  stripped, so a stored state can never again render the frame
+ *  image with an empty black center. A showing state passes
+ *  through untouched — its question, scores, immunities and
+ *  frameDrawn are the live game. Returns the same reference when
+ *  nothing changes. */
+export function scrubCardState(project:Project,tool:GameTool,state:CardState):CardState{
+ if(!state||state.frameDrawn!==true)return state;
+ if(cardPhase(project,tool,state)!=='hidden')return state;
+ const next={...state};
+ delete next.frameDrawn;
+ return next;
+}
+/** Whether a draw-producing action actually produced a card: a
+ *  press must draw a real question and put it on the card, and
+ *  the draw is the FIRST thing that happens — the card shows only
+ *  after the draw has produced a question (Jessica, 2026-12-17
+ *  19:33 CST). A draw that leaves the card hidden (empty pool,
+ *  no unused question, no picked card) produced nothing, so the
+ *  press must commit nothing and show nothing — the overlay stays
+ *  on / reverts to the animated background, never a blank card. */
+export function drawProducedContent(project:Project,tool:GameTool,state:CardState,now=Date.now()):boolean{
+ return cardPhase(project,tool,state,now)!=='hidden';
 }
 /** Whether any question card (or random picker — a Pick Five draw
  *  is a card) is currently showing a question or an answer. Unlike

@@ -7,7 +7,7 @@ import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/proje
 import { titleFromToolSave } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
-import { cardControl, cardDesignPlacement, isCardTool, withCardDesignPlacement } from "../lib/question-cards";
+import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
 import type { YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
@@ -405,6 +405,31 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                   onSelect={() => setSelection({ kind: "tool", id: t.id })}
                   onCommit={placement => saveTool({ ...currentProject.current.gameTools.find(x => x.id === t.id)!, config: { ...currentProject.current.gameTools.find(x => x.id === t.id)!.config, placement } })} />
               ))}
+              {/* A showing card image (a Would You Rather image draw) gets
+                  its own drag frame, so the host can resize it by
+                  click-and-pull in staging (Jessica, 2026-12-17: sizing
+                  is a basic function, available via drag and drop and
+                  click and pull). Card tools are excluded from the
+                  selected-tool frame above, and a sequence control has
+                  no visual-result frame, so without this the drawn
+                  image had no handle at all — the host could not grab
+                  it to make it smaller. The frame commits the size
+                  into the tool's card-image placement, so it persists
+                  after save; the image's default is the frame's black
+                  center. Only a showing image gets a frame — there is
+                  nothing to grab before a draw. */}
+              {(project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && (t.type === 'question-card' || t.type === 'random-picker')).map(t => {
+                const st = cardStates[t.id];
+                if (!st || !st.selectedAssetKey) return null;
+                if (cardPhase(project, t, st) === 'hidden') return null;
+                return (
+                  <StageDragBox key={'card-image-' + t.id} label={t.name + ' image'} canvasRef={stageFrameRef}
+                    placement={cardImagePlacement(t)}
+                    selected={selection?.kind === "tool" && selection.id === t.id}
+                    onSelect={() => setSelection({ kind: "tool", id: t.id })}
+                    onCommit={placement => { const current = currentProject.current.gameTools.find(x => x.id === t.id)!; saveTool(withCardImagePlacement(current, placement)); }} />
+                );
+              })}
               {tool && tool.type !== 'youtube' && tool.type !== 'question-card' && tool.type !== 'blank-card' && tool.type !== 'random-picker' && tool.inOverlayBuild && !placedBoards.some(t => t.id === tool.id) && !standingDragTools.some(t => t.id === tool.id) && (
                 <StageDragBox key={'tool-' + tool.id} label={tool.name} canvasRef={stageFrameRef}
                   placement={tool.type === 'countdown' ? normalizePlacement(countdownDragPlacement(project, tool)) : toolPlacement(tool)}

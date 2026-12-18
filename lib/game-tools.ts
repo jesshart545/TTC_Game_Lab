@@ -18,7 +18,7 @@ export function cleanInfoEntries(raw:unknown):Record<string,unknown>[]{
 }
 export function toolDefaults(type:GameToolType):Record<string,unknown>{
  const defaults:Partial<Record<GameToolType,Record<string,unknown>>>={
-  wheel:{title:'Game Wheel',segments:['Prize','Challenge','Bonus','Mystery']},
+  wheel:{title:'Game Wheel',segments:['Prize','Challenge','Bonus','Mystery'],wheelStyle:'hazard'},
   'random-picker':{source:'cards',listId:'',placement:{x:15,y:20,width:70,height:60}},
   countdown:{seconds:10},poll:{question:'Choose what happens next',options:['Option A','Option B']},dice:{sides:6},'coin-toss':{placement:{x:35,y:20,width:30,height:55}},plinko:{title:'Plinko',slots:['10','50','100','500','1000','500','100','50','10'],rows:9,pegColor:'#8b9bb4',ballColor:'#ff5d5d',slotColor:'#154c69',alternateSlotColor:'#512b75'},
   'higher-lower':{title:'Higher or Lower',cards:[{label:'4',value:4},{label:'9',value:9},{label:'2',value:2},{label:'7',value:7},{label:'K',value:13},{label:'5',value:5},{label:'A',value:1},{label:'Q',value:12},{label:'6',value:6},{label:'J',value:11}]},

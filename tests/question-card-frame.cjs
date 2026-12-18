@@ -39,7 +39,7 @@ const pickerTool = (id, overrides = {}) => ({
 // compare through JSON (the existing tests do the same for
 // vm-created values) rather than by prototype.
 assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
-assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 22, y: 21, width: 56, height: 58 }, 'the black-center box is the clean frame art\'s black panel (pure-black scan: x 22–78%, y 21–79%), inside its border and above its dynamite bundle');
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 23, y: 25, width: 54, height: 53 }, 'the black-center box is the clean frame art\'s VISIBLE black panel (pure-black scan: panel x 22–78%, but the title covers the top to ~24% and the dynamite starts at ~79% — so the box sits inside the visible black, clear of the title and the dynamite)');
 
 const base = projectWith([
   cardTool('cards'),
@@ -86,9 +86,15 @@ console.log('PASS: the Library frame action sets the image as the background of 
 // ---------- Part A2: the frame is ONE persistent card (pure lib) ----------
 // Jessica, 2026-12-17: the frame (scoreboards, timer) IS a card — one
 // card, the same card. A new question lands ON it; the card is not
-// redrawn for each question. So once drawn the frame stays — through
-// idle and through a Reset — and only the question on it changes.
-// Hiding a card (clear) is the explicit frame-hide.
+// redrawn for each question. The frameDrawn RECORD stays once drawn
+// (through idle, through a Reset, through hiding a card) — but the
+// frame is only ever VISIBLE while a drawn card sits on it
+// (Jessica, 2026-12-17 19:30 CST: a blank card must NEVER be visible
+// on the overlay; the card is only visible when it actually has a
+// question on it). A Reset or a clear leaves no card showing, so the
+// frame is not up — the overlay reverts to the animated background
+// (with the scoreboard marks in the four corners) instead of showing
+// the frame image with an empty black center.
 {
   const { cardTransition, freshCardState, isQuestionCardFrameVisible } = qc;
   const framedProject = withQuestionCardFrame(projectWith([
@@ -123,17 +129,19 @@ console.log('PASS: the Library frame action sets the image as the background of 
   assert.equal(boardAfterReset.cleared, false, 'a Reset restarts the scoreboard shown, never vanished');
   assert.equal(boardAfterReset.blankText, 'Scoreboard', 'a Reset restarts the scoreboard shown, never vanished');
   states = { cards: cardState, board: boardAfterReset };
-  assert.equal(isQuestionCardFrameVisible(framedProject, states), true, 'after a Reset the frame is still up');
-  // Hiding a card removes the question from the frame — it does NOT
-  // undraw the frame (the staging test, 2026-12-17: hiding a Would
-  // You Rather card must not hide the frame/scoreboard with it).
-  // Only "Background only" hides the overlay.
+  assert.equal(isQuestionCardFrameVisible(framedProject, states), false, 'after a Reset no card is showing, so the frame is not up — the overlay reverts to the animated background, never a blank card');
+  // Hiding a card removes the question from the frame — and the frame
+  // goes with it (Jessica, 2026-12-17 19:30 CST: a blank card must
+  // NEVER be visible). The frameDrawn record stays (the card is one
+  // persistent card; the next draw lands on it), but nothing renders
+  // from a sticky frameDrawn alone. Only "Background only" hides the
+  // overlay — and a clear hides the card.
   cardState = cardTransition(framedProject, card, cardState, 'clear', 4);
   assert.equal(cardState.frameDrawn, true, 'hiding a card leaves the frame card drawn');
   states = { cards: cardState, board: boardAfterReset };
-  assert.equal(isQuestionCardFrameVisible(framedProject, states), true, 'after hiding a card the frame is still up');
+  assert.equal(isQuestionCardFrameVisible(framedProject, states), false, 'after hiding a card the frame is not up — no question on it means no card visible');
 }
-console.log('PASS: the frame is one persistent card — a draw marks it drawn, a new question lands on it, a Reset keeps it up with the scoreboard shown, and hiding a card leaves it up.');
+console.log('PASS: the frame is one persistent card — a draw marks it drawn, a new question lands on it, a Reset keeps the scoreboard shown, and the frame is visible only while a card is actually showing on it (never a blank card after a Reset or a clear).');
 
 // ---------- Shared jsdom + compile harness for the render tests ----------
 const Null = () => null;
@@ -147,7 +155,7 @@ function compileQuestionCards() {
     require: id => {
       if (id === 'react') return React;
       if (id === 'react/jsx-runtime') return require('react/jsx-runtime');
-      if (id === './GameInfoTools') return { GameInfoOverlay: Null };
+      if (id === './GameInfoTools') return { GameInfoOverlay: Null, DYNAMITE_BOX: { x: 46, y: 87, width: 8, height: 7 } };
       if (id.endsWith('.css')) return {};
       if (id === '../lib/tool-style') return load('lib/tool-style.ts');
       if (id === '../lib/game-tools') return load('lib/game-tools.ts');
@@ -250,10 +258,10 @@ function compileQuestionCards() {
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
     const img = container.querySelector('img[src*="wyr.png"]');
     assert(img, 'a framed image draw renders the picked image');
-    assert.equal(img.style.left, '22%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.top, '21%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.width, '56%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.height, '58%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.left, '23%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.top, '25%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.width, '54%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.height, '53%', 'the framed image sits in the black center, not the staged slot');
     assert.equal(img.style.objectFit, 'cover', 'the framed image fills the black center completely — full-screen on the frame, not a medium letterboxed card');
     const frame = img.closest('div[style*="frame.png"]');
     assert(frame, 'the frame fills the overlay behind the picked image');

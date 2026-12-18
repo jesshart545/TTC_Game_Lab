@@ -321,6 +321,12 @@ const guessTheWord: GameTemplate = {
           config: { placement: {x:63,y:8,width:35,height:52},
             title: "Word Wheel",
             segments: wheelSegments,
+            // The Word Wheel IS the bright Wheel of Fortune wheel
+            // (Jessica, 2026-12-13): bright wedges, big dark numbers,
+            // a green centre. That is this template's explicit design,
+            // so it carries an explicit 'classic' style — the hazard
+            // default for style-less wheels never overrides it.
+            wheelStyle: "classic",
           },
         },
         {

@@ -249,7 +249,7 @@ export const TOOL_ICONS: Record<string, string> = {
 export function demoTool(project: Project, type: GameToolType): { tool: GameTool; fromProject: boolean } {
   const own = (project.gameTools || []).find(tool => tool.type === type && tool.enabled)
     || (type === "wheel" && project.wheel?.enabled
-      ? { id: "legacy-wheel", type: "wheel" as GameToolType, name: project.wheel.title || "Game Wheel", enabled: true, config: { title: project.wheel.title, segments: project.wheel.segments } }
+      ? { id: "legacy-wheel", type: "wheel" as GameToolType, name: project.wheel.title || "Game Wheel", enabled: true, config: { title: project.wheel.title, segments: project.wheel.segments, wheelStyle: "hazard" } }
       : undefined);
   if (own) return { tool: own, fromProject: true };
   return {

@@ -62,13 +62,16 @@ const timerTool = (id, overrides = {}) => ({
   );
 }
 // No control and no tool placement falls back to the timer's own
-// default — the same spot StyledTimer renders at.
+// default — the same spot StyledTimer renders at: the dynamite box
+// on the question-card frame (Jessica, 2026-12-17: the timer lives
+// only in the dynamite box, so a timer with nothing saved sits in
+// its designed home, never bottom-left on the backdrop).
 {
   const project = projectWith([timerTool('timer1')]);
   assert.deepEqual(
     JSON.parse(JSON.stringify(countdownDragPlacement(project, project.gameTools[0]))),
-    { x: 15, y: 78, width: 20, height: 12 },
-    'with nothing saved, the drag frame falls back to the timer default',
+    { x: 46, y: 87, width: 8, height: 7 },
+    'with nothing saved, the drag frame falls back to the timer default — the dynamite box',
   );
 }
 // A control for another tool does not move this timer's frame.
