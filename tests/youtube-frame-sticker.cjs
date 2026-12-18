@@ -67,7 +67,7 @@ assert(!playerSource.includes('Scoreboard') && !playerSource.includes('type==="s
 // browser tab), which IS activation; (3) a host-pressed "Enable
 // audio on overlay", which tries sound once and restores muted
 // playback at once if Chrome pauses the clip for it.
-assert(playerSource.includes('autoplay: 1'),'the player tries autoplay, so the clip can begin');
+assert(playerSource.includes('autoplay: latest.current?.backstage ? 0 : 1'),'the player tries autoplay once the clip is displayed, so the clip can begin — and stays paused while a Clip Card is prepared backstage, so it loads invisibly and waits for the host to display it');
 assert(playerSource.includes('mute: latest.current?.startMuted === true ? 1 : 0'),'the player tries with sound when the host asked for it, muted only when asked');
 const blockedHandler=playerSource.slice(playerSource.indexOf('onAutoplayBlocked'));
 assert(blockedHandler.includes('player.current?.mute()') && blockedHandler.includes('player.current?.playVideo()') && blockedHandler.includes('report("playing-muted")'),'a blocked audible start falls back to muted playback at once, honestly reported — never a frozen clip');

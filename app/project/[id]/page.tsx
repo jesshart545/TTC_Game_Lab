@@ -32,7 +32,7 @@ import { instantiateTemplateTools } from "../../../lib/game-templates";
 import { assetCategory, categoryMatchesFilter } from "../../../lib/asset-folders";
 import { assetPlaced, fileEditedCopy, fileGeneratedAsset, nextEditName } from "../../../lib/asset-filing";
 import YouTubeOverlayPlayer from "../../../components/YouTubeOverlayPlayer";
-import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../lib/youtube";
+import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker, safeYoutubeClipCard, defaultYoutubeClipCard, YOUTUBE_CLIP_CARD_ID } from "../../../lib/youtube";
 import type { YouTubeState } from "../../../lib/youtube";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -806,9 +806,36 @@ export default function ProjectWorkspace() {
   }
 
   async function previewYoutube(command: Record<string, unknown>): Promise<YouTubeState> {
-    const action = command.action as YouTubeState["action"] | "stage";
+    const action = command.action as YouTubeState["action"] | "stage" | "prepare" | "display" | "hide";
     let next: YouTubeState;
-    if (action === "play" || action === "stage") {
+    if (action === "prepare") {
+      // The Clip Card's prepare step, draft-side: verify the clip the
+      // same way a stage does, then hold the complete staged card
+      // backstage — invisible, player loading — until the host
+      // displays it. Same shape as the live server's prepare.
+      const card = safeYoutubeClipCard(command.card, defaultYoutubeClipCard(safeYoutubePlacement(command.placement)));
+      const clip = card?.currentClip;
+      if (!clip) throw new Error("Choose a video for the Clip Card first.");
+      const response = await fetch("/api/youtube?" + new URLSearchParams({video:clip.videoId,region:String(command.region || "US")}), {cache:"no-store"});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Video is not embeddable.");
+      const start = clip.startSeconds, end = clip.startSeconds + clip.durationSeconds;
+      if (data.video.durationSeconds && (start >= data.video.durationSeconds || end > data.video.durationSeconds + 1)) throw new Error("Choose clip times within the video's length.");
+      const frame = card.permanentCard.videoFrame, sticker = card.permanentCard.sticker;
+      next = {action:"pause",backstage:true,card,videoId:data.video.id,title:data.video.title,durationSeconds:data.video.durationSeconds,startMuted:clip.muted,start,end,position:start,at:Date.now(),volume:clip.volume,
+        placement:{x:frame.x/1280*100,y:frame.y/720*100,width:frame.width/1280*100,height:frame.height/720*100},
+        sticker:{x:(sticker.x-frame.x)/frame.width*100,y:(sticker.y-frame.y)/frame.height*100,width:sticker.width/frame.width*100,height:sticker.height/frame.height*100},
+        playbackId:crypto.randomUUID()};
+    } else if (action === "display" || action === "hide") {
+      // Display and hide act on the prepared card already held
+      // backstage (or displayed) — same playbackId, no reload, no
+      // reposition; the position resets to the clip's start.
+      if (!youtubePreview?.card || youtubePreview.card.cardId !== YOUTUBE_CLIP_CARD_ID) throw new Error("Card is not ready.");
+      if (action === "display" && !youtubePreview.backstage) throw new Error("Card is not ready.");
+      if (action === "hide" && youtubePreview.backstage) throw new Error("Card is not ready.");
+      next = {...youtubePreview,action:"pause",backstage:action === "hide",position:youtubePreview.start,at:Date.now()};
+      youtubeActualPosition.current = youtubePreview.start;
+    } else if (action === "play" || action === "stage") {
       const response = await fetch("/api/youtube?" + new URLSearchParams({video:String(command.videoId),region:String(command.region || "US")}), {cache:"no-store"});
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Video is not embeddable.");
@@ -821,7 +848,7 @@ export default function ProjectWorkspace() {
       next = {...youtubePreview,action:action as YouTubeState["action"],position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
     }
     if (action === "play") youtubeActualPosition.current = Number(command.start);
-    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it.");
+    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it."); if(action==="prepare") setAssetStatus("Clip Card is prepared backstage on the draft overlay, ready to display. Use the Clip Card button to show it, play it, then hide it.");
     return next;
   }
   const builtWheels=useRef<{projectId:string;segments:Record<string,string[]>}|null>(null);

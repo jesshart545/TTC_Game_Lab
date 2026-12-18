@@ -8,9 +8,15 @@ import { isOverlayCardShowing, type CardState } from "./question-cards";
  *  counts; a stopped clip does not, and a clip whose position has
  *  reached its end does not. A clip that ends clears its state on
  *  the overlay page (onStatus "ended"), so the background comes
- *  back either way. */
+ *  back either way. A Clip Card prepared backstage is NOT showing —
+ *  the live content stays up while the next card is prepared — but
+ *  a displayed card still counts even once its configured duration
+ *  has elapsed and the video is paused, because the card stays up
+ *  until the host hides it. */
 export function youtubeClipShowing(state: YouTubeState | null): boolean {
-  return Boolean(state && state.action !== "stop" && (state.end === null || state.position < state.end));
+  if (!state || state.action === "stop" || state.backstage) return false;
+  if (state.card) return true;
+  return state.end === null || state.position < state.end;
 }
 
 /** Whether the overlay's main background (the looping backdrop

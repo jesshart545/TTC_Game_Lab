@@ -43,6 +43,16 @@ export type YouTubeState = {
   // overlay. Undefined means the default bottom-left sticker; null means
   // no sticker. A clip never reaches the overlay without its sticker.
   sticker?: YouTubeSticker | null;
+  // Reusable YouTube Clip Card (Jessica, 2026-12-18): when `card` is
+  // present this state is the staged Clip Card, not a one-off clip —
+  // the complete card (permanent frame/video-frame/bow + current clip)
+  // travels in the state so the overlay needs nothing else.
+  // `backstage` means the card is prepared on the overlay but
+  // invisible: the live content stays up until the host displays it.
+  // A displayed card (backstage false) hides the background; a
+  // backstage one does not.
+  card?: YouTubeClipCard;
+  backstage?: boolean;
 };
 export function youtubeDuration(value: unknown): number | null {
   if (typeof value !== "string") return null;
@@ -89,4 +99,231 @@ export function safeYoutubePlacement(value: unknown): YouTubePlacement {
   };
   const width = number("width", 20, 100), height = number("height", 20, 100);
   return { width, height, x: number("x", 0, 100-width), y: number("y", 0, 100-height) };
+}
+
+// ---------------------------------------------------------------------------
+// Reusable YouTube Clip Card (Jessica, 2026-12-18).
+//
+// One permanent card/template. The card (frame, video-frame box, red bow
+// sticker, button) stays the same between rounds; only the current clip
+// (the YouTube video and its adjustments) is replaced. The dashboard
+// prepares the card; the live overlay displays only the completed card.
+// The card is designed in a fixed 1280x720 coordinate space and scales
+// as one object to fill the 1920x1080 overlay — positions are stored
+// in card px and rendered as % of the card, so the dashboard preview
+// and the live overlay share one coordinate system and nothing is
+// recalculated or repositioned on the live transition.
+// ---------------------------------------------------------------------------
+
+export const YOUTUBE_CLIP_CARD_ID = "youtube-clip-card-1";
+export const YOUTUBE_CLIP_CARD_BUTTON_ID = "youtube-clip-card-1-button";
+export const YOUTUBE_CLIP_CARD_WIDTH = 1280;
+export const YOUTUBE_CLIP_CARD_HEIGHT = 720;
+export const DEFAULT_CLIP_DURATION_SECONDS = 30;
+
+export type YouTubeClipFit = "contain" | "cover";
+/** A box in the card's 1280x720 coordinate space (pixels). */
+export type YouTubeClipCardBox = { x: number; y: number; width: number; height: number };
+export type YouTubeClipCurrent = {
+  videoId: string; title: string;
+  startSeconds: number; durationSeconds: number;
+  fit: YouTubeClipFit; scale: number; offsetX: number; offsetY: number;
+  volume: number; muted: boolean;
+};
+export type YouTubeClipCard = {
+  cardId: typeof YOUTUBE_CLIP_CARD_ID;
+  type: "youtube-clip-card";
+  designSize: { width: 1280; height: 720 };
+  permanentCard: {
+    frame: { asset: string };
+    videoFrame: YouTubeClipCardBox;
+    sticker: { asset: string; x: number; y: number; width: number; height: number; zIndex: number; visible: boolean };
+    buttonId: string;
+  };
+  currentClip: YouTubeClipCurrent | null;
+};
+
+/** The video-frame box for a new card, converted from the clip's
+ *  existing overlay placement (the live look today, in % of the
+ *  1920x1080 overlay) into card px — the card starts exactly where
+ *  the clip already lands. */
+export function defaultClipVideoFrame(placement?: YouTubePlacement): YouTubeClipCardBox {
+  const p = safeYoutubePlacement(placement ?? youtubePlacement);
+  return {
+    x: Math.round(p.x / 100 * YOUTUBE_CLIP_CARD_WIDTH),
+    y: Math.round(p.y / 100 * YOUTUBE_CLIP_CARD_HEIGHT),
+    width: Math.round(p.width / 100 * YOUTUBE_CLIP_CARD_WIDTH),
+    height: Math.round(p.height / 100 * YOUTUBE_CLIP_CARD_HEIGHT),
+  };
+}
+/** The bow sticker for a new card, converted from the existing default
+ *  sticker (% of the clip box) into card px relative to the video frame
+ *  — it starts bottom-left of the video area, over the video title,
+ *  exactly where it sits today. */
+export function defaultClipSticker(videoFrame?: YouTubeClipCardBox): YouTubeClipCard["permanentCard"]["sticker"] {
+  const frame = videoFrame ?? defaultClipVideoFrame();
+  const s = defaultYoutubeSticker;
+  return {
+    asset: YOUTUBE_BOW_STICKER_ART,
+    x: Math.round(frame.x + s.x / 100 * frame.width),
+    y: Math.round(frame.y + s.y / 100 * frame.height),
+    width: Math.round(s.width / 100 * frame.width),
+    height: Math.round(s.height / 100 * frame.height),
+    zIndex: 20, visible: true,
+  };
+}
+export function defaultYoutubeClipCard(placement?: YouTubePlacement): YouTubeClipCard {
+  const videoFrame = defaultClipVideoFrame(placement);
+  return {
+    cardId: YOUTUBE_CLIP_CARD_ID,
+    type: "youtube-clip-card",
+    designSize: { width: YOUTUBE_CLIP_CARD_WIDTH, height: YOUTUBE_CLIP_CARD_HEIGHT },
+    permanentCard: {
+      frame: { asset: YOUTUBE_FRAME_ART },
+      videoFrame,
+      sticker: defaultClipSticker(videoFrame),
+      buttonId: YOUTUBE_CLIP_CARD_BUTTON_ID,
+    },
+    currentClip: null,
+  };
+}
+function clipCardNumber(value: unknown, fallback: number, minimum: number, maximum: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(minimum, Math.min(maximum, n)) : fallback;
+}
+export function safeClipCardBox(value: unknown, fallback: YouTubeClipCardBox): YouTubeClipCardBox {
+  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const width = clipCardNumber(input.width, fallback.width, 20, YOUTUBE_CLIP_CARD_WIDTH);
+  const height = clipCardNumber(input.height, fallback.height, 20, YOUTUBE_CLIP_CARD_HEIGHT);
+  return {
+    width, height,
+    x: clipCardNumber(input.x, fallback.x, 0, YOUTUBE_CLIP_CARD_WIDTH - width),
+    y: clipCardNumber(input.y, fallback.y, 0, YOUTUBE_CLIP_CARD_HEIGHT - height),
+  };
+}
+function safeClipSticker(value: unknown, fallback: YouTubeClipCard["permanentCard"]["sticker"]): YouTubeClipCard["permanentCard"]["sticker"] {
+  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const width = clipCardNumber(input.width, fallback.width, 5, YOUTUBE_CLIP_CARD_WIDTH);
+  const height = clipCardNumber(input.height, fallback.height, 5, YOUTUBE_CLIP_CARD_HEIGHT);
+  return {
+    asset: YOUTUBE_BOW_STICKER_ART,
+    width, height,
+    x: clipCardNumber(input.x, fallback.x, 0, YOUTUBE_CLIP_CARD_WIDTH - width),
+    y: clipCardNumber(input.y, fallback.y, 0, YOUTUBE_CLIP_CARD_HEIGHT - height),
+    zIndex: 20, visible: input.visible === false ? false : true,
+  };
+}
+/** The current clip (the replaceable video and its adjustments) from
+ *  untrusted input. Returns null when there is no valid video — a card
+ *  with no valid clip is empty and must never be sent to the overlay. */
+export function safeYoutubeClipCurrent(value: unknown): YouTubeClipCurrent | null {
+  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const videoId = youtubeId(input.videoId);
+  if (!videoId) return null;
+  const fit = input.fit === "contain" ? "contain" : "cover";
+  return {
+    videoId,
+    title: typeof input.title === "string" && input.title.trim() ? input.title.slice(0, 200) : "YouTube video",
+    startSeconds: clipCardNumber(input.startSeconds ?? input.start, 0, 0, 86400),
+    durationSeconds: clipCardNumber(input.durationSeconds, DEFAULT_CLIP_DURATION_SECONDS, 1, 86400),
+    fit,
+    scale: clipCardNumber(input.scale, 1, 0.5, 3),
+    offsetX: clipCardNumber(input.offsetX, 0, -YOUTUBE_CLIP_CARD_WIDTH, YOUTUBE_CLIP_CARD_WIDTH),
+    offsetY: clipCardNumber(input.offsetY, 0, -YOUTUBE_CLIP_CARD_HEIGHT, YOUTUBE_CLIP_CARD_HEIGHT),
+    volume: clipCardNumber(input.volume, 50, 0, 100),
+    muted: input.muted === undefined ? true : Boolean(input.muted),
+  };
+}
+/** The whole staged card from untrusted input. The permanent frame and
+ *  bow assets are forced to the known package art — no arbitrary URL
+ *  ever reaches the overlay. A creator-chosen video frame or sticker
+ *  position/size is kept; anything out of bounds is clamped into the
+ *  card. Returns null when the shape is not a Clip Card at all. */
+export function safeYoutubeClipCard(value: unknown, fallback?: YouTubeClipCard): YouTubeClipCard | null {
+  const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (input.cardId !== YOUTUBE_CLIP_CARD_ID) return null;
+  const base = fallback ?? defaultYoutubeClipCard();
+  const permanent = input.permanentCard && typeof input.permanentCard === "object" ? input.permanentCard as Record<string, unknown> : {};
+  const videoFrame = safeClipCardBox(permanent.videoFrame, base.permanentCard.videoFrame);
+  return {
+    cardId: YOUTUBE_CLIP_CARD_ID,
+    type: "youtube-clip-card",
+    designSize: { width: YOUTUBE_CLIP_CARD_WIDTH, height: YOUTUBE_CLIP_CARD_HEIGHT },
+    permanentCard: {
+      frame: { asset: YOUTUBE_FRAME_ART },
+      videoFrame,
+      sticker: safeClipSticker(permanent.sticker, base.permanentCard.sticker),
+      buttonId: YOUTUBE_CLIP_CARD_BUTTON_ID,
+    },
+    currentClip: safeYoutubeClipCurrent(input.currentClip),
+  };
+}
+/** A card box (px in the 1280x720 card space) as a placement (% of the
+ *  card) — the shape YouTubePlacementEditor drags. */
+export function clipCardBoxToPlacement(box: YouTubeClipCardBox): YouTubePlacement {
+  return {
+    x: box.x / YOUTUBE_CLIP_CARD_WIDTH * 100,
+    y: box.y / YOUTUBE_CLIP_CARD_HEIGHT * 100,
+    width: box.width / YOUTUBE_CLIP_CARD_WIDTH * 100,
+    height: box.height / YOUTUBE_CLIP_CARD_HEIGHT * 100,
+  };
+}
+/** A placement (% of the card) back to a card box, clamped inside the
+ *  1280x720 card. */
+export function clipCardPlacementToBox(p: YouTubePlacement, fallback: YouTubeClipCardBox): YouTubeClipCardBox {
+  return safeClipCardBox({
+    x: p.x / 100 * YOUTUBE_CLIP_CARD_WIDTH,
+    y: p.y / 100 * YOUTUBE_CLIP_CARD_HEIGHT,
+    width: p.width / 100 * YOUTUBE_CLIP_CARD_WIDTH,
+    height: p.height / 100 * YOUTUBE_CLIP_CARD_HEIGHT,
+  }, fallback);
+}
+/** The rect (in card px, absolute within the 1280x720 card) the video
+ *  element occupies inside the video-frame box. `contain` fits the
+ *  16:9 video inside the box; `cover` fills the box and crops the
+ *  overflow (the box has overflow:hidden). `scale` zooms about the
+ *  box center; `offsetX`/`offsetY` then shift the video — the crop
+ *  window / focal position. Pure: the dashboard preview and the live
+ *  overlay use the same numbers, so what the host stages is what the
+ *  audience sees. */
+export function clipVideoRect(frame: YouTubeClipCardBox, fit: YouTubeClipFit, scale: number, offsetX: number, offsetY: number): YouTubeClipCardBox {
+  const videoAspect = 16 / 9;
+  const boxAspect = frame.width / Math.max(1, frame.height);
+  let width: number, height: number;
+  if (fit === "contain") {
+    if (boxAspect >= videoAspect) { height = frame.height; width = height * videoAspect; }
+    else { width = frame.width; height = width / videoAspect; }
+  } else {
+    if (boxAspect >= videoAspect) { width = frame.width; height = width / videoAspect; }
+    else { height = frame.height; width = height * videoAspect; }
+  }
+  const s = Number.isFinite(scale) && scale > 0 ? Math.min(3, Math.max(0.5, scale)) : 1;
+  width *= s; height *= s;
+  const cx = frame.x + frame.width / 2 + (Number.isFinite(offsetX) ? offsetX : 0);
+  const cy = frame.y + frame.height / 2 + (Number.isFinite(offsetY) ? offsetY : 0);
+  return { x: cx - width / 2, y: cy - height / 2, width, height };
+}
+/** The card's runtime state, derived from the live (or draft) YouTube
+ *  state alone — no local counter, so it survives reloads and new
+ *  tabs. `staged` is the prepared card waiting backstage (and the
+ *  hidden card after a hide — the two behave identically: the next
+ *  press displays it). `held` is the card still up, paused, after its
+ *  configured duration elapsed. */
+export type YouTubeClipCardRuntime = "empty" | "staged" | "displayed" | "playing" | "held";
+export function clipCardRuntime(state: YouTubeState | null): YouTubeClipCardRuntime {
+  if (!state || !state.card || state.card.cardId !== YOUTUBE_CLIP_CARD_ID || state.action === "stop") return "empty";
+  if (state.backstage) return "staged";
+  if (state.action === "play" || state.action === "resume") return "playing";
+  if (state.end !== null && state.position >= state.end) return "held";
+  return "displayed";
+}
+/** The next step of the card's three-press cycle for a runtime state:
+ *  display the staged card paused, play the displayed card, hide the
+ *  playing (or held) card. Empty has no next step — the card must be
+ *  staged first. */
+export function clipCardNextAction(runtime: YouTubeClipCardRuntime): "display" | "play" | "hide" | null {
+  if (runtime === "staged") return "display";
+  if (runtime === "displayed") return "play";
+  if (runtime === "playing" || runtime === "held") return "hide";
+  return null;
 }
