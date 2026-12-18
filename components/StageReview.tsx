@@ -8,7 +8,7 @@ import { titleFromToolSave } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
 import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
-import type { YouTubeState } from "../lib/youtube";
+import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
@@ -540,7 +540,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             {youtube && (
               <div className="youtube-draft-testing">
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
-                <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} />
+                <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} card={youtube.config.clipCard as YouTubeClipCard | undefined} onCardChange={card => onChange({ ...project, gameTools: (project.gameTools || []).map(t => t.id === youtube.id ? { ...t, config: { ...t.config, clipCard: card } } : t) })} />
               </div>
             )}
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}

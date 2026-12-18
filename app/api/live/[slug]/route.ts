@@ -14,7 +14,7 @@ import { randomUUID, randomInt } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, accusationVerdict, readCityCrimeSceneLiveState, ccssProgress, ccssUnlocksForRevealedClues, ccssQuestioningOpen, ccssHelperAvailable, generalizedKeyEvidence } from "../../../../lib/city-crime-scene";
 import { verifyYoutube } from "../../../../lib/youtube-server";
 import { recordFailure } from "../../../../lib/failure-log";
-import { youtubeId, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../../lib/youtube";
+import { youtubeId, youtubePosition, safeYoutubePlacement, safeYoutubeSticker, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, YOUTUBE_CLIP_CARD_WIDTH, YOUTUBE_CLIP_CARD_HEIGHT } from "../../../../lib/youtube";
 import type { YouTubeState } from "../../../../lib/youtube";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -291,7 +291,9 @@ export async function GET(request: Request, context: Context) {
         const reported=report?.playbackId===state.playbackId && Number.isFinite(report.position) && report.at>=state.at;
         const position=reported ? Math.max(state.start,report.position + (["playing","playing-muted"].includes(report.status) ? Math.max(0,Date.now()-report.at)/1000 : 0)) : youtubePosition(state);
         const end=state.end ?? state.durationSeconds;
-        if (end != null && position>=end) youtube.splice(0);
+        // A displayed Clip Card holds paused at its end until the host
+        // hides it — its position reaching its end must not prune it.
+        if (end != null && position>=end && !state.card) youtube.splice(0);
         else youtube[0].payload={...state,position,at:Date.now(),action:reported && report.status==="paused" ? "pause" : state.action};
       }
     }
@@ -392,11 +394,48 @@ export async function POST(request: Request, context: Context) {
   if (body.youtube) {
     try {
       const action = body.youtube.action;
-      if (!["play","pause","resume","stop","stage","unmute"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
+      if (!["play","pause","resume","stop","stage","unmute","prepare","display","hide"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
       const latest = await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube' AND created_at > NOW() - INTERVAL '4 hours' ORDER BY id DESC LIMIT 1`;
       const previous = latest[0]?.payload as YouTubeState | undefined;
       let state: YouTubeState;
-      if (action === "play" || action === "stage") {
+      if (action === "prepare") {
+        // The Clip Card's prepare step: the dashboard sends the whole
+        // staged card (permanent frame/video-frame/bow + current clip)
+        // and the overlay prepares it backstage — invisible, player
+        // loading — until the host displays it. The clip times come
+        // from the card's current clip (start + configured duration);
+        // the wire placement/sticker mirror the card so existing
+        // consumers keep working. The card itself is sanitized: the
+        // frame and bow assets are forced to the known package art.
+        const card = safeYoutubeClipCard(body.youtube.card);
+        const clip = card?.currentClip;
+        if (!clip) return NextResponse.json({ error: "Choose a video for the Clip Card first." }, { status: 400 });
+        const start = clip.startSeconds;
+        const end = clip.startSeconds + clip.durationSeconds;
+        const volume = clip.volume;
+        const region = /^[A-Z]{2}$/.test(body.youtube.region || "") ? body.youtube.region : "US";
+        const verified = await verifyYoutube(clip.videoId, region);
+        if (verified.durationSeconds && (start >= verified.durationSeconds || end > verified.durationSeconds + 1)) return NextResponse.json({error:"Choose clip times within the video's length."},{status:400});
+        const frame = card.permanentCard.videoFrame;
+        const sticker = card.permanentCard.sticker;
+        state = { action: "pause", backstage: true, card, videoId: clip.videoId, title: verified.title, durationSeconds: verified.durationSeconds, startMuted: clip.muted, start, end, position: start, at: Date.now(), volume,
+          placement: { x: frame.x / YOUTUBE_CLIP_CARD_WIDTH * 100, y: frame.y / YOUTUBE_CLIP_CARD_HEIGHT * 100, width: frame.width / YOUTUBE_CLIP_CARD_WIDTH * 100, height: frame.height / YOUTUBE_CLIP_CARD_HEIGHT * 100 },
+          sticker: { x: (sticker.x - frame.x) / frame.width * 100, y: (sticker.y - frame.y) / frame.height * 100, width: sticker.width / frame.width * 100, height: sticker.height / frame.height * 100 },
+          playbackId: randomUUID() };
+      } else if (action === "display" || action === "hide") {
+        // The Clip Card's display and hide act on the prepared card
+        // the server already holds — the client sends only the card
+        // id, never a fresh card, so the prepared video, frame and
+        // bow cannot be swapped mid-show. Both keep the prepared
+        // player's playbackId (no reload, no reposition) and reset
+        // the position to the clip's start. Display requires a
+        // backstage card; hide requires a displayed one.
+        if (!previous?.card || previous.card.cardId !== YOUTUBE_CLIP_CARD_ID) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
+        if (body.youtube.cardId && body.youtube.cardId !== YOUTUBE_CLIP_CARD_ID) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
+        if (action === "display" && !previous.backstage) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
+        if (action === "hide" && previous.backstage) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
+        state = { ...previous, action: "pause", backstage: action === "hide", position: previous.start, at: Date.now() };
+      } else if (action === "play" || action === "stage") {
         const id = youtubeId(body.youtube.videoId);
         const start = Number(body.youtube.start ?? 0);
         const end = body.youtube.end == null ? null : Number(body.youtube.end);

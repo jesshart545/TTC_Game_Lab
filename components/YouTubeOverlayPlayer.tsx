@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatYoutubeDuration, youtubePosition, YOUTUBE_BOW_STICKER_ART, YOUTUBE_FRAME_ART, defaultYoutubeSticker, safeYoutubeSticker } from "../lib/youtube";
 import type { YouTubeState } from "../lib/youtube";
+import YouTubeClipCardView from "./YouTubeClipCardView";
 
 type Player = { destroy(): void; playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void; isMuted(): boolean; setVolume(n: number): void; getCurrentTime(): number; getPlayerState(): number; seekTo(n: number, allow: boolean): void; loadVideoById(options: Record<string, unknown>): void; cueVideoById(options: Record<string, unknown>): void };
 export type PrivatePlaybackControls = { play(volume:number):void; pause():void };
@@ -27,10 +28,21 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   const statusCallback = useRef(onStatus); statusCallback.current = onStatus;
   const [ready, setReady] = useState(false), [hidden, setHidden] = useState(false), [error, setError] = useState("");
   const soundMuted = useRef(true), autoplayBlocked = useRef(false), failed = useRef(false);
+  // A Clip Card whose configured duration has elapsed and is holding
+  // paused on the overlay: reported once, so the hold does not spam
+  // the dashboard with a "paused" report every 200 ms.
+  const durationHeld = useRef(false);
   // A host "Enable audio" request the player has already acted on, and
   // the moment of the last server-requested unmute attempt (see below).
   const lastUnmuteRequest = useRef(0), unmuteHealAt = useRef(0);
-  const active = Boolean(state && state.action !== "stop" && (state.end === null || state.position < state.end));
+  // A Clip Card stays mounted (and its player stays loaded) while it
+  // is displayed, even once its position reaches its end — the card
+  // holds paused until the host hides it. A backstage card is active
+  // too: its player loads invisibly so the card is ready the moment
+  // the host displays it. A plain clip keeps the old rule (it ends
+  // and clears once its position reaches its end).
+  const isCard = Boolean(state?.card);
+  const active = Boolean(state && state.action !== "stop" && (isCard || state.end === null || state.position < state.end));
   const playbackId = active ? state?.playbackId : undefined;
   const report = (status: string, errorCode?: number) => {
     const current = latest.current;
@@ -43,7 +55,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   useEffect(() => {
     if (!playbackId || !root.current) { player.current?.destroy(); player.current = null; setReady(false); return; }
     let cancelled = false;
-    setReady(false); setHidden(false); setError(""); loadedId.current = ""; failed.current=false; autoplayBlocked.current=false;
+    setReady(false); setHidden(false); setError(""); loadedId.current = ""; failed.current=false; autoplayBlocked.current=false; durationHeld.current=false;
     const waitingSince=Date.now();
     const readinessTimer=window.setInterval(()=>{
       if (Date.now()-waitingSince>=20000) {clearInterval(readinessTimer);if (!cancelled) report("stalled");}
@@ -69,7 +81,12 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
         // when the browser allows autoplay with sound for this site
         // (Media Engagement Index on the browser-source machine);
         // otherwise the clip plays muted, honestly reported.
-        playerVars: { autoplay: 1, mute: latest.current?.startMuted === true ? 1 : 0, start: latest.current?.position ?? 0, ...(latest.current?.end != null ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
+        // A backstage Clip Card cues at its start instead of
+        // autoplaying invisibly — it must still be at its start,
+        // paused, when the host displays it. A card never takes the
+        // native `end` playerVar: reaching its configured duration
+        // pauses and holds the card visible (below), it never ends it.
+        playerVars: { autoplay: latest.current?.backstage ? 0 : 1, mute: latest.current?.startMuted === true ? 1 : 0, start: latest.current?.position ?? 0, ...(latest.current?.end != null && !latest.current?.card ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
         events: {
           onReady: () => { clearInterval(readinessTimer);if (!cancelled && !failed.current) { setReady(true); if (monitor && player.current) {const p=player.current;privateCallback.current?.({play:(volume)=>{p.setVolume(volume);p.unMute();p.playVideo();},pause:()=>p.pauseVideo()});} } },
           onStateChange: (event: { data: number }) => {
@@ -82,7 +99,15 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
               soundMuted.current=player.current?.isMuted() ?? true;  report(soundMuted.current ? "playing-muted" : "playing"); }
             if (event.data === 3) report("buffering");
             if (event.data === 2) report("paused");
-            if (event.data === 0) { if (!monitor) setHidden(true); report("ended"); }
+            if (event.data === 0) {
+              // A Clip Card never ends: its configured duration pauses
+              // and holds it (below), and a resume after a hold plays
+              // to the video's natural end — the card still stays up,
+              // paused, until the host hides it. A plain clip ends
+              // and clears, as before.
+              if (latest.current?.card) { if (!durationHeld.current) { durationHeld.current = true; report("paused"); } }
+              else { if (!monitor) setHidden(true); report("ended"); }
+            }
           },
           onAutoplayBlocked: () => { if (!cancelled && !failed.current) { autoplayBlocked.current=true; // The browser refused autoplay with sound — fall back
             // to muted playback at once, instead of leaving the clip
@@ -130,7 +155,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
       if (state.startMuted === true) { p.mute(); soundMuted.current = true; }
       if (state.action === "pause") p.pauseVideo(); else p.playVideo();
     } else if (state.action === "pause") { unmuteHealAt.current = 0; p.pauseVideo(); }
-    else if (state.action === "resume" || state.action === "play") { p.seekTo(youtubePosition(state), true); p.playVideo(); }
+    else if (state.action === "resume" || state.action === "play") { durationHeld.current = false; p.seekTo(youtubePosition(state), true); p.playVideo(); }
     // Sound on the overlay, path two: the host pressed "Enable audio
     // on overlay" on the dashboard, which stamps the state with a
     // fresh unmuteRequestedAt. Try it — once per request, only while
@@ -169,12 +194,33 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
       }
       if (playerState === 1 && soundMuted.current !== p.isMuted()) {soundMuted.current=p.isMuted();report(soundMuted.current ? "playing-muted" : "playing");}
       if (latest.current && (playerState === 1 || playerState === 2)) statusCallback.current?.({playbackId:latest.current.playbackId,status:playerState === 1 ? p.isMuted() ? "playing-muted" : "playing" : "paused",position:Math.max(latest.current.start,position)});
-      if (state.end !== null && p.getCurrentTime() >= state.end) { clearInterval(timer); p.stopVideo(); setHidden(true); report("ended"); }
+      if (state.end !== null && p.getCurrentTime() >= state.end) {
+        if (state.card) {
+          // The card's configured duration elapsed: pause and HOLD
+          // the completed card visible. Never stop it, hide it, or
+          // report "ended" — the overlay only clears the card on
+          // "ended", and the card must stay up until the host hides
+          // it with the next press.
+          if (!durationHeld.current) { durationHeld.current = true; p.pauseVideo(); report("paused"); }
+        } else { clearInterval(timer); p.stopVideo(); setHidden(true); report("ended"); }
+      }
     }, 200);
     return () => clearInterval(timer);
   }, [ready, state?.playbackId, state?.action, state?.at, active]);
   useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true)player.current.mute();/* Never unmute here: unmuting without a user gesture pauses the video (Chrome autoplay policy), and no gesture can ever reach the overlay page. Muted playback is the fallback, not a state to escape from. */}},[ready,state?.volume,state?.startMuted]);
   if (!active || !state) return null;
+  // A Clip Card renders as one finished object — frame, fitted video,
+  // bow sticker — in its 1280x720 card space, scaled by the card view
+  // to fill the overlay. While the card is prepared backstage it stays
+  // mounted (its player keeps loading) but invisible, so the live
+  // content underneath is untouched until the host displays it. The
+  // card has no "Video length" label: the live composition is exactly
+  // frame + video + bow.
+  if (state.card && !monitor) {
+    return <section aria-label="YouTube Clip Card" style={{ position: "absolute", inset: 0, zIndex: 80, display: hidden ? "none" : "block", visibility: state.backstage ? "hidden" : "visible" }}>
+      <YouTubeClipCardView card={state.card} video={<><div ref={root} style={{ width: "100%", height: "100%" }} />{error && <p role="alert" style={{ position: "absolute", inset: 0, padding: 24, background: "#101827", color: "white" }}>{error}</p>}</>} />
+    </section>;
+  }
   // The YouTube frame and the bow sticker are a package with the clip, not
   // layers of their own: they render only while a clip is active, and the
   // whole package hides again the moment the clip ends, errors, or stops —

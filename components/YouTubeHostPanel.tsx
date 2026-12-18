@@ -1,16 +1,18 @@
 "use client";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { clipTime, formatYoutubeDuration, safeYoutubePlacement, youtubeId, youtubePlacement, defaultYoutubeSticker, safeYoutubeSticker } from "../lib/youtube";
-import type { YouTubeState, YouTubeVideo, YouTubePlacement, YouTubeSticker } from "../lib/youtube";
+import type { YouTubeClipCard, YouTubeState, YouTubeVideo, YouTubePlacement, YouTubeSticker } from "../lib/youtube";
 import type { PrivatePlaybackControls } from "./YouTubeOverlayPlayer";
 import YouTubeOverlayPlayer from "./YouTubeOverlayPlayer";
 import YouTubePlacementPreview from "./YouTubePlacementPreview";
+import YouTubeClipCardPanel from "./YouTubeClipCardPanel";
 import "./youtube.css";
 const countryNames = new Intl.DisplayNames(["en"], {type:"region"});
 const playbackCountries = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ").map(code=>({code,name:countryNames.of(code)||code})).sort((a,b)=>a.name.localeCompare(b.name,"en"));
 
-export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlacement, onCommand, previewState, previewFeedback, canShow = true }: {
+export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlacement, card, onCardChange, onCommand, previewState, previewFeedback, canShow = true }: {
   slug?: string; hostKey?: string; placement?: YouTubePlacement; canShow?:boolean;
+  card?: YouTubeClipCard; onCardChange?: (card: YouTubeClipCard) => void;
   previewState?: YouTubeState | null; previewFeedback?: {playbackId:string;status:string;errorCode?:number}|null;
   onCommand?: (command: Record<string, unknown>) => Promise<YouTubeState>;
 }) {
@@ -63,6 +65,22 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
   // The host starts it from this dashboard with Play package on overlay.
   // There is no play control on the overlay itself: it is strictly the
   // broadcast version of the package stacked here.
+  // The shared sender for YouTube commands — the plain package actions
+  // below and the reusable Clip Card's prepare/display/play/hide cycle
+  // both go through it, live (POST) or draft (onCommand). It stores
+  // the new live state so the dashboard status follows at once.
+  async function sendYoutube(body: Record<string, unknown>): Promise<YouTubeState> {
+    let next: YouTubeState;
+    if (onCommand) next = await onCommand(body);
+    else {
+      const response = await fetch("/api/live/"+encodeURIComponent(slug!), { method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({youtube:body}) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not send the player command.");
+      next = data.state;
+    }
+    setState(next); setFeedback(null);
+    return next;
+  }
   async function command(action: "play"|"pause"|"resume"|"stop"|"stage"|"unmute") {
     if (busy) return; setBusy(true); setError(""); setMessage("");
     try {
@@ -70,15 +88,7 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
       if ((action === "play" || action === "stage") && (!selected || begin === null || end.trim() && finish === null || finish !== null && begin !== null && finish <= begin)) throw new Error("Choose a video and a valid start/end range.");
       if ((action === "play" || action === "stage") && selected?.durationSeconds && (begin! >= selected.durationSeconds || finish !== null && finish > selected.durationSeconds + 1)) throw new Error("Choose clip times within the video's length ("+formatYoutubeDuration(selected.durationSeconds)+").");
       const body = { action, ...(action === "play" || action === "stage" ? { videoId:selected!.id,region,startMuted:false,start:begin,end:finish,volume,placement,sticker } : {}) };
-      let next: YouTubeState;
-      if (onCommand) next = await onCommand(body);
-      else {
-        const response = await fetch("/api/live/"+encodeURIComponent(slug!), { method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify({youtube:body}) });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Could not send the player command.");
-        next = data.state;
-      }
-      setState(next); setFeedback(null);
+      await sendYoutube(body);
       setMessage(action === "stop" ? `YouTube stopped and hidden on the ${destination}.` : action === "stage" ? `Package is on the ${destination}, paused in its frame with the bow sticker placed. Press Play package on overlay when ready.` : action === "play" ? `Play sent to the ${destination}. Waiting for the player…` : action === "pause" ? `Pause sent to the ${destination}.` : action === "unmute" ? `Enable audio sent to the ${destination} — the clip tries sound; if the browser still blocks it, it keeps playing muted.` : `Resume sent to the ${destination}.`);
     } catch(e) { setError(e instanceof Error ? e.message : "Could not send the player command."); }
     finally { setBusy(false); }
@@ -117,6 +127,7 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
     <div className="youtube-player-controls" aria-label="YouTube package controls"><button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("stage")}>Push package to overlay (paused)</button><button type="button" disabled={busy || !packagePaused} onClick={()=>void command("resume")}>Play package on overlay</button></div>
     <p><small>Push sends the clip in its frame with the bow sticker placed — all at once, paused. Play package on overlay starts it. The overlay has no controls of its own.</small></p>
     <div className="youtube-player-controls"><button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("play")}>Play on overlay</button><button type="button" disabled={busy || !active} onClick={()=>void command("pause")}>Pause</button><button type="button" disabled={busy || !active} onClick={()=>void command("resume")}>Resume</button><button type="button" disabled={busy || !active} onClick={()=>void command("stop")}>Stop & hide</button>{!onCommand && <button type="button" disabled={busy || !active || (playerStatus !== "playing-muted" && playerStatus !== "blocked")} onClick={()=>void command("unmute")}>Enable audio on overlay</button>}</div>
+    <YouTubeClipCardPanel card={card} placement={placement} selected={selected} region={region} connected={Boolean((slug && hostKey) || onCommand)} liveState={currentState} feedback={currentFeedback ?? null} sendCommand={sendYoutube} onCardChange={onCardChange} />
     {busy && <p role="status">Working…</p>}{error && <p role="alert">{error}</p>}{!error && <p role="status">{statusText[playerStatus] || message}</p>}
   </section>;
 }

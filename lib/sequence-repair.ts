@@ -4,6 +4,7 @@ import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
 import { assetIsReferenced } from './published-assets';
+import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, type YouTubeClipCard, type YouTubePlacement } from './youtube';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -502,6 +503,56 @@ function seedBackgroundOnly(project: Project): Project {
   return { ...project, controls };
 }
 
+/** Whether two Clip Cards carry the same saved card (same permanent
+ *  frame/video-frame/bow and same current clip). Only the fields the
+ *  sanitizer keeps are compared, so a second heal of an already-good
+ *  card changes nothing and returns the same project reference. */
+function sameClipCard(a: YouTubeClipCard, b: YouTubeClipCard): boolean {
+  const box = (x: { x: number; y: number; width: number; height: number }, y: { x: number; y: number; width: number; height: number }) =>
+    x.x === y.x && x.y === y.y && x.width === y.width && x.height === y.height;
+  const sticker = (x: YouTubeClipCard["permanentCard"]["sticker"], y: YouTubeClipCard["permanentCard"]["sticker"]) =>
+    x.asset === y.asset && box(x, y) && x.zIndex === y.zIndex && x.visible === y.visible;
+  const clip = (x: YouTubeClipCard["currentClip"], y: YouTubeClipCard["currentClip"]): boolean => {
+    if (!x || !y) return x === y;
+    return x.videoId === y.videoId && x.title === y.title && x.startSeconds === y.startSeconds && x.durationSeconds === y.durationSeconds
+      && x.fit === y.fit && x.scale === y.scale && x.offsetX === y.offsetX && x.offsetY === y.offsetY && x.volume === y.volume && x.muted === y.muted;
+  };
+  return a.cardId === b.cardId && a.permanentCard.frame.asset === b.permanentCard.frame.asset
+    && box(a.permanentCard.videoFrame, b.permanentCard.videoFrame)
+    && sticker(a.permanentCard.sticker, b.permanentCard.sticker)
+    && a.permanentCard.buttonId === b.permanentCard.buttonId
+    && clip(a.currentClip, b.currentClip);
+}
+
+/** The reusable YouTube Clip Card for Yippee Ki Yay (Jessica,
+ *  2026-12-18): one permanent card/template on the project's
+ *  `youtube` tool (`config.clipCard`). The card — frame, video-frame
+ *  box, red bow sticker, button — stays the same between rounds;
+ *  only the current clip is replaced. The seed mints the card from
+ *  the clip's existing placement (the live look today) when none is
+ *  saved, and sanitizes a malformed one into shape. A creator-chosen
+ *  video frame or sticker position/size is never overwritten, and a
+ *  staged current clip is kept. No button or sequence is minted:
+ *  the card's one permanent button lives in the YouTube panel and
+ *  runs its display → play → hide cycle from the live card state.
+ *
+ *  Gated on the Yippee project only, like seedBackgroundOnly.
+ *  Idempotent: a second run finds the saved card already matching
+ *  and returns the same project reference. */
+function seedYippeeClipCard(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  let gameTools = project.gameTools || [];
+  const youtube = gameTools.find(t => t.type === 'youtube' && t.enabled) || gameTools.find(t => t.type === 'youtube');
+  if (!youtube) return project;
+  const fallback = defaultYoutubeClipCard((youtube.config || {}).placement as YouTubePlacement | undefined);
+  const card = safeYoutubeClipCard((youtube.config || {}).clipCard, fallback) ?? fallback;
+  const saved = (youtube.config || {}).clipCard as YouTubeClipCard | undefined;
+  if (saved && saved.cardId === YOUTUBE_CLIP_CARD_ID && sameClipCard(saved, card)) return project;
+  const next: GameTool = { ...youtube, config: { ...youtube.config, clipCard: card } };
+  gameTools = gameTools.map(t => t.id === youtube.id ? next : t);
+  return { ...project, gameTools };
+}
+
 /** The working "Trivia" question-card cycle for Yippee Ki Yay, as
  *  project data (Jessica, 2026-12-17 20:33 CST: Trivia must be
  *  functioning correctly — the game is published with a complete
@@ -722,6 +773,7 @@ export function healProjectDocument(project: Project): Project {
   healed = repairWheelStyle(healed);
   healed = scrubBlankCardStates(healed);
   healed = seedBackgroundOnly(healed);
+  healed = seedYippeeClipCard(healed);
   healed = seedYippeeSoundBoard(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
@@ -734,6 +786,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairWheelStyle(healedSnapshot);
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    healedSnapshot = seedYippeeClipCard(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     // The snapshot's assets go stale the moment a clip lands in the
     // Library after publish: copy the referenced ones in from the
