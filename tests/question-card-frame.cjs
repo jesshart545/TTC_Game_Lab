@@ -312,8 +312,8 @@ function compileQuestionCards() {
     assert.equal(img.style.objectFit, 'contain', 'the card image is fitted contain — never stretched, never cropped');
     const bands = [...container.querySelectorAll('div')].filter(d => d.style.clipPath);
     assert.equal(bands.length, 2, 'the frame title and dynamite are layered in front of the card edges');
-    assert(bands.some(d => d.style.clipPath.includes('75.74%')), 'the title band covers the top down to the title letters (~y262)');
-    assert(bands.some(d => d.style.clipPath.includes('77.31%')), 'the dynamite band covers from the dynamite top (~y835)');
+    assert(bands.some(d => d.style.clipPath.includes('76.32%')), 'the title band covers the top down to the title letters (~y179)');
+    assert(bands.some(d => d.style.clipPath.includes('77.12%')), 'the dynamite band covers from the dynamite top (~y583)');
     await unmount();
   }
   // If the frame image fails to load, nothing renders at all — a card

@@ -215,14 +215,13 @@ export function withQuestionCardFrame(project:Project,assetKey:string):{project:
  *  background has to be this image for the marks to land inside its
  *  squares and plates. */
 export const QUESTION_CARD_FRAME_FILE='yippee-ki-yay-frame-with-scoreboards.jpg';
-/** The bundled URL of the definitive frame image above — the same
- *  art as the 1920x1080 Yippee Ki Yay question-card frame PNG
- *  (yippee-ki-yay-question-card-frame.png, with the Team 1–4
- *  scoreboards), at the resolution shipped in the repo. The PNG
- *  itself is not yet in the repo (binary upload); until it lands
- *  under public/game-art/, this JPG is the frame to use — never
- *  the old 1152x864 image_9c05f11a.jpg, which is different art
- *  with no scoreboards. */
+/** The bundled URL of the definitive frame image above. The file
+ *  in the repo is the frame Jessica provided on 2026-12-18 —
+ *  1344x756, Team 1–4 scoreboards, blank timer display (no
+ *  baked-in digits). The 1920x1080 frame PNG is a different
+ *  scoreboard layout and is NOT the frame. Never the old
+ *  1152x864 image_9c05f11a.jpg, which is different art with
+ *  no scoreboards. */
 export const QUESTION_CARD_FRAME_IMAGE_URL='/game-art/'+QUESTION_CARD_FRAME_FILE;
 /** Whether a Library asset is the old 1152x864 question-card
  *  frame (image_9c05f11a.jpg): different art, no scoreboards —

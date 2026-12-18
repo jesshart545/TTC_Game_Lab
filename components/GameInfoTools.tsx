@@ -38,8 +38,10 @@ export function StrikeTally({count}:{count:number}){
 // (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg): the
 // marks below are measured from it, so the project's question-card
 // background has to be that image for the marks to land inside its
-// squares and plates. The older frame image has larger squares in
-// different places and does NOT match these positions.
+// squares and plates. The file in the repo is the frame Jessica
+// provided on 2026-12-18 (1344x756, blank timer display). The older
+// frame image has larger squares in different places and does NOT
+// match these positions.
 // Strike-square centers on the definitive frame (1344x756).
 // Square size ~2.7% wide x 4.6% tall; the mark is sized so the X
 // spans ~75% of the square, landing clearly inside it.

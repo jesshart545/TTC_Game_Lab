@@ -60,18 +60,18 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
  {mode.includes('circle')&&<svg viewBox="0 0 100 100" aria-label={`${clock} remaining`}><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" opacity=".2" strokeWidth="8"/><circle cx="50" cy="50" r="40" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="251.33" strokeDashoffset={251.33*(1-fraction)} transform="rotate(-90 50 50)"/></svg>}
  </section>;
 }
-// The frame's foreground art, measured from the 1920x1080 frame
-// itself (percent of overlay height): the "YIPPEE KI YAY" title
-// letters dip to ~y 262, and the dynamite bundle starts at ~y 835.
-// Both overlap the card's box, so the frame is layered above the
-// card in these two clipped bands — the title and the dynamite
-// stay visible in front of the card's edges, exactly as on the
-// frame art itself. The bands show only frame art that is
+// The frame's foreground art, measured from the 1344x756 frame
+// Jessica provided (percent of overlay height): the "YIPPEE KI YAY"
+// title letters dip to ~y 179, and the dynamite bundle starts at
+// ~y 583. Both overlap the card's box, so the frame is layered
+// above the card in these two clipped bands — the title and the
+// dynamite stay visible in front of the card's edges, exactly as on
+// the frame art itself. The bands show only frame art that is
 // identical to what sits underneath them (same image, same spot),
 // so they change nothing except restoring the title and the
 // dynamite over the card.
-const FRAME_TITLE_BOTTOM_PCT=24.26;
-const FRAME_DYNAMITE_TOP_PCT=77.31;
+const FRAME_TITLE_BOTTOM_PCT=23.68;
+const FRAME_DYNAMITE_TOP_PCT=77.12;
 /** The frame-first draw wrapper (Jessica, 2026-12-17/18): the
  *  1920x1080 frame is the parent layer and the drawn card is its
  *  child, so a card can never appear without the frame — and the
