@@ -1,0 +1,169 @@
+// The Yippee Ki Yay sound board — 17 pads, seeded by code.
+//
+// Jessica locked this board (2026-12-17): 15 iconic lines she kept
+// plus 2 short clips cut from the video she sent 2026-12-17 06:10
+// ("we are in charge" and "and now I've got a machine gun
+// ho-ho-ho"). The earlier 24-pad plan and the proposed 9
+// sound-effects pads are superseded — it is 17 pads. The clips are
+// cut and uploaded to the Library; this module is the one place
+// that names them, in the manifest's order, so the board, the heal
+// and the test all read the same list.
+//
+// The board is a SURPRISE for smoothent1: it is seeded, never
+// announced — no bulletin, no message, no "surprise" wording
+// anywhere, and no overlay face (the board's visual only shows
+// when the host toggles it; the sounds play from the overlay page
+// either way). Its dashboard label is the plain functional name,
+// "Sound Board", the same label the "Create sound board" button
+// (PR #276) mints.
+//
+// Seeding follows the Background-only pattern (lib/sequence-repair):
+// the heal adds the board when Yippee has none, converges it to
+// the 17 pads when it is missing any, and wires the one dashboard
+// toggle button (the Bank's model, via the same shape
+// lib/build-controls addCreationControl mints for a sound board).
+// Gated on the Yippee project only — any other project is left
+// untouched, because nothing appears on a dashboard or overlay
+// until the user puts it there from the Library. Idempotent: a
+// board that already has the 17 pads comes back unchanged.
+
+import { cleanSoundPads, type SoundPad } from './sound-board';
+import { YIPPEE_KI_YAY_PROJECT_ID } from './project';
+import type { GameTool, Project, ProjectEvent } from './project';
+
+/** The seeded board's stable id, so the heal never duplicates it
+ *  and the live-audio state keys (lib/audio-live-server) never
+ *  churn across saves. */
+export const YIPPEE_SOUND_BOARD_TOOL_ID = 'yippee-sound-board';
+
+/** The 17 pads, in the manifest's order
+ *  (~/workspace/yippee-soundboard/manifest.json, entries with
+ *  soundboard: true). `file` is the clip's file name as uploaded
+ *  to the Library; the seed resolves it against the project's
+ *  assets (storageKey or name) at heal time. */
+export const YIPPEE_SOUND_BOARD_PADS: { id: string; label: string; file: string }[] = [
+  { id: 'yippee-pad-01', label: 'Yippee-ki-yay', file: 'segment-01.mp3' },
+  { id: 'yippee-pad-02', label: 'Stay in your seats', file: 'segment-04.mp3' },
+  { id: 'yippee-pad-03', label: "Let's rock!", file: 'segment-07.mp3' },
+  { id: 'yippee-pad-04', label: 'Nice move, motorhead', file: 'segment-09.mp3' },
+  { id: 'yippee-pad-05', label: 'Scream 1', file: 'segment-15.mp3' },
+  { id: 'yippee-pad-06', label: 'Eat this!', file: 'segment-22.mp3' },
+  { id: 'yippee-pad-07', label: "Don't shoot!", file: 'segment-23.mp3' },
+  { id: 'yippee-pad-08', label: 'Officer down', file: 'segment-25.mp3' },
+  { id: 'yippee-pad-09', label: 'SWAT team to the new terminal', file: 'segment-30.mp3' },
+  { id: 'yippee-pad-10', label: "You're going to hell", file: 'segment-36.mp3' },
+  { id: 'yippee-pad-11', label: 'ETA 90 seconds', file: 'segment-37.mp3' },
+  { id: 'yippee-pad-12', label: "That's McClane!", file: 'segment-41.mp3' },
+  { id: 'yippee-pad-13', label: 'Someone give me some aspirins', file: 'segment-42.mp3' },
+  { id: 'yippee-pad-14', label: 'That hurt', file: 'segment-53.mp3' },
+  { id: 'yippee-pad-15', label: "I've got a machine gun", file: 'segment-70.mp3' },
+  { id: 'yippee-pad-16', label: 'We are in charge', file: 'we-are-in-charge.mp3' },
+  { id: 'yippee-pad-17', label: 'Ho-ho-ho', file: 'ho-ho-ho.mp3' },
+];
+
+/** The asset key a pad binds to: the project's own audio asset,
+ *  matched by storageKey or name (the engine looks assets up the
+ *  same way — components/SoundBoardPlayer). A clip that has not
+ *  landed in the project yet keeps its file name as the key, so
+ *  the pad resolves the moment the asset arrives and the next
+ *  heal re-binds it. */
+export function yippeeSoundBoardAssetKey(project: Project, file: string): string {
+  const assets = project.assets || [];
+  const exact = assets.find(a => (a.storageKey || a.name) === file);
+  if (exact) return exact.storageKey || exact.name;
+  const byName = assets.find(a => a.name === file);
+  if (byName) return byName.storageKey || byName.name;
+  const base = file.replace(/\.[^.]+$/, '').toLowerCase();
+  const byBase = assets.find(a => (a.name || '').replace(/\.[^.]+$/, '').toLowerCase() === base);
+  if (byBase) return byBase.storageKey || byBase.name;
+  return file;
+}
+
+/** The 17 pads as the board stores them, bound to this project's
+ *  assets. An existing pad keeps its own label (a host edit is
+ *  never reverted) unless its key names no asset while the file
+ *  does resolve — then the key is repaired, never the label. */
+function convergedPads(project: Project, existing: SoundPad[]): SoundPad[] {
+  const byId = new Map(existing.map(p => [p.id, p]));
+  const pads: SoundPad[] = [];
+  for (const def of YIPPEE_SOUND_BOARD_PADS) {
+    const key = yippeeSoundBoardAssetKey(project, def.file);
+    const kept = byId.get(def.id);
+    if (kept) {
+      const resolves = (project.assets || []).some(a => (a.storageKey || a.name) === kept.assetKey);
+      pads.push(resolves || kept.assetKey === key ? kept : { ...kept, assetKey: key });
+    } else {
+      pads.push({ id: def.id, label: def.label, assetKey: key });
+    }
+  }
+  return pads;
+}
+
+const samePads = (a: SoundPad[], b: SoundPad[]): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** Seed (and converge) the Yippee Ki Yay sound board. Returns the
+ *  same project reference when nothing changes, so callers can
+ *  tell (by reference) whether a save-back is needed. */
+export function seedYippeeSoundBoard(project: Project): Project {
+  if (!project || project.id !== YIPPEE_KI_YAY_PROJECT_ID) return project;
+  const tools = [...(project.gameTools || [])];
+  let board = tools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID && t.type === 'sound-board' && t.enabled);
+  let changed = false;
+  if (!board) {
+    // Adopt an empty board (e.g. made via the "Create sound board"
+    // button) instead of making a second one; a finished board is
+    // never duplicated — the creator's board stands.
+    const empty = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length === 0);
+    const finished = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length > 0);
+    if (finished) return project;
+    if (empty) {
+      board = empty;
+    } else {
+      board = {
+        id: YIPPEE_SOUND_BOARD_TOOL_ID,
+        type: 'sound-board',
+        name: 'Sound Board',
+        enabled: true,
+        config: { title: 'Sound Board', pads: [] },
+      };
+      tools.push(board);
+      changed = true;
+    }
+  }
+  const existingPads = cleanSoundPads((board.config as Record<string, unknown> | undefined)?.pads);
+  const pads = convergedPads(project, existingPads);
+  const config = (board.config as Record<string, unknown> | undefined) || {};
+  const flagsChanged = board.inToolbox !== true || board.inOverlayBuild !== true
+    || config.triggerOnly !== true || !(typeof config.title === 'string' && config.title);
+  if (!samePads(pads, existingPads) || flagsChanged) {
+    const index = tools.findIndex(t => t.id === board!.id);
+    const nextBoard: GameTool = {
+      ...board,
+      inToolbox: true,
+      inOverlayBuild: true,
+      config: { ...board.config, title: typeof config.title === 'string' && config.title ? config.title : 'Sound Board', triggerOnly: true, pads },
+    };
+    tools[index] = nextBoard;
+    board = nextBoard;
+    changed = true;
+  }
+  // The one dashboard toggle button (the Bank's model): "Show Sound
+  // Board" shows the board's face on the overlay; the sounds play
+  // from the overlay page either way. Reused by action, never
+  // duplicated — the same shape addCreationControl mints.
+  const controls = [...(project.controls || [])];
+  const toggleAction = `audio.toggle.${board.id}`;
+  if (!controls.some(c => c.action === toggleAction)) {
+    const control: ProjectEvent = {
+      id: crypto.randomUUID(),
+      label: `Show ${board.name}`,
+      action: toggleAction,
+      detail: 'Press once to show; press the same button again to remove.',
+      toolIds: [board.id],
+    };
+    controls.push(control);
+    changed = true;
+  }
+  if (!changed) return project;
+  return { ...project, gameTools: tools, controls };
+}
