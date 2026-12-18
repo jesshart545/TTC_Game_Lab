@@ -97,6 +97,33 @@ body[data-stage-review="true"] .ttc-support-root {
   font-size: 13px;
 }
 
+/* The Preview / Arrange switch on the Overlay review: Preview (the
+   default) shows exactly what the audience will see; Arrange is
+   the staging editor, where the drag frames appear. */
+.sr-arrange-toggle {
+  margin-left: auto;
+  border: 1px solid #3a3159;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: #120d20;
+  color: #cfc8e6;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sr-arrange-toggle[aria-pressed="true"] {
+  background: #e9c979;
+  border-color: #e9c979;
+  color: #17131f;
+}
+
+.sr-arrange-toggle:focus-visible {
+  outline: 2px solid #e9c979;
+  outline-offset: 2px;
+}
+
 .sr-canvas {
   position: relative;
 }

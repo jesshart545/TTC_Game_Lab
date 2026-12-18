@@ -320,6 +320,10 @@ function legacyProject() {
   assert(spotEl && jewelEl && (spotEl.compareDocumentPosition(jewelEl) & 4), 'in the rendered page the review spot precedes Jewel\'s conversation — the review is the first, most prominent thing; Jewel sits below');
   const toggleButtons = [...container.querySelectorAll('.sr-review-toggle button')];
   assert.deepEqual(toggleButtons.map(b => b.textContent), ['Overlay', 'Dashboard'], 'the toggle offers exactly the two reviews');
+  // The Overlay preview shows exactly what the audience will see:
+  // no drag handles in the default preview, even with a placed
+  // asset on the stage (Jessica, 2026-12-17).
+  assert(!container.querySelector('.sr-dragbox') && !container.textContent.includes('drag to move'), 'the default Overlay preview carries no drag handles — a placed asset shows clean, exactly as the audience will see it');
   assert(container.querySelector('[aria-label="Overlay review"]'), 'the overlay review renders first in the spot');
   assert(!container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review does not render until toggled to — one spot, one side at a time');
   assert.equal(document.body.dataset.stageReview, 'true', 'the global Ask Jewel launcher is flagged off while this page is mounted');
@@ -364,6 +368,10 @@ function legacyProject() {
   // looking at the Dashboard side — Jessica, 2026-12-17).
   assert(container.querySelector('[aria-label="Overlay review"]'), 'firing a dashboard button flips the review to the Overlay side, where its result shows');
   assert(!container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review leaves the spot when the flip happens');
+  // The fired control is selected, and still no handle: the
+  // preview is clean even for the selected control — its drag
+  // frame waits in Arrange mode, never on the preview.
+  assert(!container.querySelector('.sr-dragbox') && !container.textContent.includes('drag to move'), 'firing a dashboard button shows its result clean — the selected control carries no drag handle in the preview');
   const dashboardToggle = [...container.querySelectorAll('.sr-review-toggle button')].find(b => b.textContent === 'Dashboard');
   await React.act(async () => dashboardToggle.click());
   assert(container.querySelector('[aria-label="Dashboard review"]'), 'the dashboard review returns on its toggle');
@@ -394,11 +402,18 @@ function legacyProject() {
     'the dragged button lands in its new slot; the hidden sequence step keeps its place at the end');
   await React.act(async () => renderWith(reordered));
 
-  // Flip back to the Overlay side for the drag round-trip.
+  // Flip back to the Overlay side for the drag round-trip. The
+  // preview is clean by default, so the round-trip enters Arrange
+  // mode first — the staging editor — where the drag frames live.
   const overlayToggle = [...container.querySelectorAll('.sr-review-toggle button')].find(b => b.textContent === 'Overlay');
   await React.act(async () => overlayToggle.click());
   assert(container.querySelector('[aria-label="Overlay review"]'), 'the overlay review returns to the same spot');
-  assert([...container.querySelectorAll('.sr-dragbox-move')].some(b => (b.getAttribute('aria-label') || '').includes('Winner.gif')), 'the placed legacy asset is draggable in the overlay review');
+  assert(!container.querySelector('.sr-dragbox'), 'the preview is still clean after the flip back — no drag frames until Arrange mode');
+  const arrangeButton = [...container.querySelectorAll('.sr-review-head button')].find(b => b.textContent === 'Arrange positions');
+  assert(arrangeButton, 'the Overlay review offers Arrange positions');
+  await React.act(async () => arrangeButton.click());
+  assert.equal(arrangeButton.textContent, 'Done arranging', 'entering Arrange mode offers the way back to the clean preview');
+  assert([...container.querySelectorAll('.sr-dragbox-move')].some(b => (b.getAttribute('aria-label') || '').includes('Winner.gif')), 'the placed legacy asset is draggable in Arrange mode');
 
   // Selecting the placed asset (a press that does not move) opens
   // NOTHING — no inspector, no editor panel; editing is Jewel's.
@@ -572,5 +587,86 @@ function legacyProject() {
   assert(!container4.querySelector('.preview-stub'), 'answer showing — still no appearance preview');
   await React.act(async () => root4.unmount());
   console.log('PASS: press-3 ghost guard — a card cycle control never gets an appearance preview, cleared or live.');
+
+  // DEFECT 2 (Jessica, 2026-12-17, verified live): two drag
+  // handles sat on the Overlay preview — "W U Rather Draw · drag
+  // to move" (the selected control's frame) and "Pick Five Timer ·
+  // drag to move" (a countdown tool's always-on frame) — over the
+  // title, on a surface labelled "Exactly what your audience will
+  // see". The preview must show exactly what the audience will
+  // see, so neither frame renders there; both render in Arrange
+  // mode, and dragging still commits there.
+  const dom5 = freshDom();
+  const container5 = document.getElementById('root');
+  const StageReviewDefect2 = compile('components/StageReview.tsx', {
+    './DashboardRemote': DashboardRemote,
+    // The timer drag selects the tool, so the review evaluates the
+    // appearance-preview branch that asks StandingToolFace whether
+    // the tool already stands on the overlay — a countdown does not.
+    './StandingToolFace': { standsOnOverlay: () => false },
+  }).default;
+  const defect2Project = {
+    ...legacyProject(), id: 'defect2-1', name: 'Defect 2 Check',
+    gameTools: [
+      { id: 'timer1', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: false, inOverlayBuild: true, config: {} },
+    ],
+    controls: [{ id: 'c-wur', label: 'W U Rather Draw', detail: 'Draw a Would You Rather card', action: 'asset.show.projects/legacy/winner.gif', overlayResult: { x: 15, y: 12, width: 70, height: 30, layer: 10, entrance: 'fade', exit: 'fade', entranceSeconds: 0.3, exitSeconds: 0.3 } }],
+  };
+  const changes5 = [];
+  const root5 = createRoot(container5);
+  const renderDefect2 = p => root5.render(React.createElement(StageReviewDefect2, {
+    jewelPanel: React.createElement('div', { className: 'jewel-stub' }, 'Jewel conversation'),
+    onEnterJewel: noop,
+    sequenceRunning: false, sequenceError: '', onStopSequence: noop, onResetGame: noop,
+    cardStates: {}, onSelect: noop, focusControl: null,
+    project: p, onChange: next => changes5.push(next),
+    overlay: React.createElement('div', null, 'overlay'),
+    onTrigger: noop, onWorkshop: noop,
+    youtubeOpen: false, onOpenYoutube: noop, onCloseYoutube: noop,
+    onYoutubeCommand: async () => null, youtubeState: null, youtubeFeedback: null,
+    dashboardExtras: () => null, feedback: '',
+  }));
+  await React.act(async () => renderDefect2(defect2Project));
+  // The countdown tool's frame was always-on, so it showed before
+  // anything was even selected.
+  assert(!container5.querySelector('.sr-dragbox') && !container5.textContent.includes('drag to move'), 'the default preview shows no countdown drag handle — the timer sits clean on the overlay');
+  const dashTab5 = [...container5.querySelectorAll('.sr-review-toggle button')].find(b => b.textContent === 'Dashboard');
+  await React.act(async () => dashTab5.click());
+  const wurButton = [...container5.querySelectorAll('.sr-buttonwrap > button:first-child')].find(b => b.textContent.includes('W U Rather Draw'));
+  assert(wurButton, 'the Would You Rather draw control is on the dashboard review');
+  await React.act(async () => wurButton.click());
+  assert(container5.querySelector('[aria-label="Overlay review"]'), 'firing flips to the Overlay side');
+  assert(!container5.querySelector('.sr-dragbox') && !container5.textContent.includes('drag to move'), 'the fired control shows clean — no "W U Rather Draw · drag to move" handle on the preview');
+  const arrange5 = [...container5.querySelectorAll('.sr-review-head button')].find(b => b.textContent === 'Arrange positions');
+  assert(arrange5, 'the Overlay review offers Arrange positions');
+  await React.act(async () => arrange5.click());
+  assert(container5.textContent.includes('Pick Five Timer · drag to move'), 'Arrange mode shows the countdown timer drag handle');
+  assert(container5.textContent.includes('W U Rather Draw · drag to move'), 'Arrange mode shows the selected control drag handle');
+  assert(container5.querySelectorAll('.sr-dragbox-resize').length >= 2, 'Arrange mode shows the resize corners too');
+  // Dragging still works in the staging editor: carry the timer
+  // +5% / +5% of the canvas and the commit lands in
+  // config.placement (the timer's default home is the dynamite
+  // box, x 46 y 87; a bigger downward drag would hit the frame's
+  // own clamp, y at most 100 minus the timer's height).
+  const dragLayer5 = container5.querySelector('.sr-draglayer');
+  dragLayer5.getBoundingClientRect = () => ({ left: 0, right: 960, top: 0, bottom: 540, width: 960, height: 540 });
+  const timerBox = [...container5.querySelectorAll('.sr-dragbox-move')].find(b => (b.getAttribute('aria-label') || '').includes('Pick Five Timer'));
+  const changesBeforeTimerDrag = changes5.length;
+  const dragPointer5 = (type, x, y) => new dom5.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+  await React.act(async () => {
+    timerBox.dispatchEvent(dragPointer5('pointerdown', 100, 100));
+    timerBox.dispatchEvent(dragPointer5('pointermove', 148, 127));
+    timerBox.dispatchEvent(dragPointer5('pointerup', 148, 127));
+  });
+  assert(changes5.length > changesBeforeTimerDrag, 'the timer drag saves in Arrange mode');
+  const savedTimer = changes5[changes5.length - 1].gameTools.find(t => t.id === 'timer1');
+  assert(Math.abs(savedTimer.config.placement.x - 51) < 0.01 && Math.abs(savedTimer.config.placement.y - 92) < 0.01,
+    `the timer drag moved its placement from (46, 87) to (51, 92) — got (${savedTimer.config.placement.x}, ${savedTimer.config.placement.y})`);
+  // And leaving Arrange mode returns the preview to clean.
+  const done5 = [...container5.querySelectorAll('.sr-review-head button')].find(b => b.textContent === 'Done arranging');
+  await React.act(async () => done5.click());
+  assert(!container5.querySelector('.sr-dragbox') && !container5.textContent.includes('drag to move'), 'leaving Arrange mode takes the handles off the preview again');
+  await React.act(async () => root5.unmount());
+  console.log('PASS: defect 2 — no drag handles on the Overlay preview (selected control or countdown tool); both appear in Arrange mode and the timer drag still commits.');
   console.log('PASS: stage review spaces — Jewel plus one toggled review spot, and legacy survival.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

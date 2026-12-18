@@ -13,8 +13,10 @@ export default function OverlayAsset({asset,background=false,className,playing=f
  // OverlayAsset set sound on and play() was rejected with no
  // fallback. Muted autoplay is always allowed, so the fallback
  // plays the VISUALS (the countdown numbers) muted instead of
- // nothing; the host can still turn sound on with the Enable audio
- // button, which is a gesture and unmuted play is then allowed.
+ // nothing; any gesture on the overlay document itself (a click,
+ // or a key press) turns sound on at once, with no visible button
+ // (Jessica, 2026-12-17 20:26) — the overlay shows only what the
+ // user put on it, never an Enable audio button.
  const [mutedFallback,setMutedFallback]=useState(false);
  const userEnabledAudio=useRef(false);
  const lastUrl=useRef(asset.url);
@@ -47,7 +49,23 @@ export default function OverlayAsset({asset,background=false,className,playing=f
   }
  },[e.volume,e.sound,asset.url,shouldPlay,mutedFallback]);
  const enable=()=>{userEnabledAudio.current=true;setMutedFallback(false);const el=media.current;if(!el)return;el.muted=!(e.sound??true);void el.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true));};
- const notice=<>{shouldPlay&&(blocked||mutedFallback)&&!failed&&<button type="button" onClick={enable} style={{position:'absolute',left:'35%',top:'85%',zIndex:60}}>Enable audio for {asset.name}</button>}{failed&&<p role="alert">Unable to load {asset.name}. Check this media in Workshop.</p>}</>;
+ // Sound on the overlay (Jessica, 2026-12-17 20:26): the audio must
+ // PLAY — it must never sit behind an "Enable audio" button on the
+ // audience overlay. The button is gone: it was UI the user never
+ // put on the overlay, and it meant the audio was blocked until
+ // someone clicked it. Instead, ANY gesture on the overlay document
+ // itself — the host clicking the overlay in a browser tab, or
+ // through OBS Interact — is activation, so it enables sound here
+ // at once, with no visible UI. The muted fallback above still
+ // keeps the visuals playing until then, and every new play
+ // (a new asset, a dashboard trigger) tries with sound again.
+ useEffect(()=>{
+  if(!shouldPlay||!(blocked||mutedFallback))return;
+  window.addEventListener("pointerdown",enable);
+  window.addEventListener("keydown",enable);
+  return ()=>{window.removeEventListener("pointerdown",enable);window.removeEventListener("keydown",enable);};
+ },[shouldPlay,blocked,mutedFallback]);
+ const notice=<>{failed&&<p role="alert">Unable to load {asset.name}. Check this media in Workshop.</p>}</>;
 
  const style=overlayAssetStyle(asset,background);
  if(video)return <><video ref={media} aria-label={asset.name} src={asset.url} className={className} style={style} autoPlay={shouldPlay} playsInline loop={e.loop??background} muted={!(e.sound??true)||mutedFallback} preload={shouldPlay?"auto":"metadata"} onError={()=>setFailed(true)}/>{notice}</>;
