@@ -481,7 +481,10 @@ export async function POST(request: Request, context: Context) {
   const card=legacyPicker?{toolId:legacyPicker.id,action:'draw' as const}:cardControl(control.action);if(card){try{return NextResponse.json({ok:true,state:await changeCard(live.db,live.project,card.toolId,card.action,undefined,String(live.project.gameTools.find(t=>t.id===card.toolId)?.config.text||""))});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Card action failed."},{status:409});}}
   const timer=timerAction(control.action);
   if(timer){
-    const seconds=Math.max(1,Math.min(86400,Number(live.project.gameTools.find(t=>t.id===timer.toolId)!.config.seconds)||10)),at=Date.now(),operation=timer.operation;
+    // Timer length is the host's choice on the dashboard (5/10/15/20/30):
+    // a validated dashboard choice wins, otherwise the tool's saved seconds.
+    const requestedSeconds=Number((body as any)?.timerSeconds);
+    const seconds=[5,10,15,20,30].includes(requestedSeconds)?requestedSeconds:Math.max(1,Math.min(86400,Number(live.project.gameTools.find(t=>t.id===timer.toolId)!.config.seconds)||10)),at=Date.now(),operation=timer.operation;
     await live.db`CREATE TABLE IF NOT EXISTS live_timer_states (project_id TEXT NOT NULL,tool_id TEXT NOT NULL,visible BOOLEAN NOT NULL,running BOOLEAN NOT NULL,remaining DOUBLE PRECISION NOT NULL,at DOUBLE PRECISION NOT NULL,PRIMARY KEY(project_id,tool_id))`;
     const rows=await live.db`WITH next_timer AS (
       INSERT INTO live_timer_states(project_id,tool_id,visible,running,remaining,at) VALUES(${live.project.id},${timer.toolId},${operation==='show'||operation==='toggle'},${operation==='toggle'},${seconds},${at})
