@@ -2,6 +2,7 @@ import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, type CardState } from './question-cards';
+import { seedYippeeSoundBoard } from './yippee-sound-board';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -525,16 +526,16 @@ function scrubBlankCardStates(project: Project): Project {
 
 /** Heal one project document AND its published snapshot, in place
  *  order: sequence repair, wheel segment canonicalization, the
- *  Yippee Background-only seed. This is the ONE heal every writer
- *  must call — POST /api/projects (the choke point for Jewel, the
- *  AI, clones and stale bundles), the project load/save helpers,
- *  and the builder page — because the live server resolves a posted
- *  controlId against the SAVED project and the published overlay
- *  renders the publishedSnapshot: a repair that lives only in the
- *  builder's in-memory project never reaches the live game (the
- *  PR #286 failure, 2026-12-17). Idempotent: when nothing changes
- *  it returns the same reference, so callers can tell (by
- *  reference) whether a save-back is needed. */
+ *  Yippee Background-only seed, the Yippee sound-board seed. This is
+ *  the ONE heal every writer must call — POST /api/projects (the
+ *  choke point for Jewel, the AI, clones and stale bundles), the
+ *  project load/save helpers, and the builder page — because the
+ *  live server resolves a posted controlId against the SAVED project
+ *  and the published overlay renders the publishedSnapshot: a repair
+ *  that lives only in the builder's in-memory project never reaches
+ *  the live game (the PR #286 failure, 2026-12-17). Idempotent: when
+ *  nothing changes it returns the same reference, so callers can
+ *  tell (by reference) whether a save-back is needed. */
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   const { project: repaired } = repairSequenceTargets(healed);
@@ -544,6 +545,7 @@ export function healProjectDocument(project: Project): Project {
   healed = repairWheelStyle(healed);
   healed = scrubBlankCardStates(healed);
   healed = seedBackgroundOnly(healed);
+  healed = seedYippeeSoundBoard(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
@@ -554,6 +556,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairWheelStyle(healedSnapshot);
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
   }
   return healed;

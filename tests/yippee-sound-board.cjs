@@ -1,0 +1,140 @@
+const assert = require('node:assert/strict'), load = require('./load.cjs');
+const roundTrip = value => JSON.parse(JSON.stringify(value));
+const { seedYippeeSoundBoard, YIPPEE_SOUND_BOARD_TOOL_ID, YIPPEE_SOUND_BOARD_PADS } = load('lib/yippee-sound-board.ts');
+const { healProjectDocument } = load('lib/sequence-repair.ts');
+const { cleanSoundPads } = load('lib/sound-board.ts');
+const { hasFinishedSoundBoard, availableAdditionTypes } = load('lib/build-guide.ts');
+const { addCreationControl } = load('lib/build-controls.ts');
+
+const YIPPEE = 'project-1794933069810';
+const files = ['segment-01.mp3', 'segment-04.mp3', 'segment-07.mp3', 'segment-09.mp3', 'segment-15.mp3', 'segment-22.mp3', 'segment-23.mp3', 'segment-25.mp3', 'segment-30.mp3', 'segment-36.mp3', 'segment-37.mp3', 'segment-41.mp3', 'segment-42.mp3', 'segment-53.mp3', 'segment-70.mp3', 'we-are-in-charge.mp3', 'ho-ho-ho.mp3'];
+const labels = ['Yippee-ki-yay', 'Stay in your seats', "Let's rock!", 'Nice move, motorhead', 'Scream 1', 'Eat this!', "Don't shoot!", 'Officer down', 'SWAT team to the new terminal', "You're going to hell", 'ETA 90 seconds', "That's McClane!", 'Someone give me some aspirins', 'That hurt', "I've got a machine gun", 'We are in charge', 'Ho-ho-ho'];
+
+// The 17 pads Jessica locked (2026-12-17): the 15 iconic lines she
+// kept plus the 2 short clips cut from the video she sent 2026-12-17
+// 06:10 ("we are in charge" and "and now I've got a machine gun
+// ho-ho-ho"). The earlier 24-pad plan and the proposed 9
+// sound-effects pads are superseded — it is 17 pads, in the
+// manifest's order, with stable ids.
+assert.equal(YIPPEE_SOUND_BOARD_PADS.length, 17);
+assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.file)), files);
+assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.label)), labels);
+assert.equal(new Set(YIPPEE_SOUND_BOARD_PADS.map(p => p.id)).size, 17);
+
+const assets = files.map(file => ({ name: file, type: 'audio/mpeg', url: `https://example.test/${file}` }));
+const yippee = () => ({ id: YIPPEE, name: 'Yippee Ki Yay', assets: roundTrip(assets), gameTools: [], controls: [], compositions: [] });
+const boardOf = project => project.gameTools.find(t => t.type === 'sound-board');
+const toggleOf = project => project.controls.find(c => c.action === `audio.toggle.${YIPPEE_SOUND_BOARD_TOOL_ID}`);
+
+// No board: the heal seeds the 17-pad board and wires the one
+// dashboard toggle (the Bank's model). The pads bind to the
+// Library clips by name, so every pad resolves to an asset the
+// overlay engine can play — the same lookup SoundBoardEngine uses.
+const seeded = healProjectDocument(yippee());
+const board = boardOf(seeded);
+assert(board, 'heal seeds the sound board');
+assert.equal(board.id, YIPPEE_SOUND_BOARD_TOOL_ID);
+assert.equal(board.name, 'Sound Board');
+assert.equal(board.enabled, true);
+assert.equal(board.inToolbox, true);
+assert.equal(board.inOverlayBuild, true);
+assert.equal(board.config.triggerOnly, true);
+assert.deepEqual(roundTrip(cleanSoundPads(board.config.pads).map(p => p.label)), labels);
+assert.deepEqual(roundTrip(cleanSoundPads(board.config.pads).map(p => p.assetKey)), files);
+for (const pad of cleanSoundPads(board.config.pads)) {
+  const asset = seeded.assets.find(a => (a.storageKey || a.name) === pad.assetKey);
+  assert(asset?.url, `pad ${pad.label} resolves to a playable asset`);
+}
+const toggle = toggleOf(seeded);
+assert(toggle, 'heal wires the one dashboard toggle');
+assert.equal(toggle.label, 'Show Sound Board');
+assert.deepEqual(roundTrip(toggle.toolIds), [YIPPEE_SOUND_BOARD_TOOL_ID]);
+assert.equal(seeded.controls.filter(c => c.action === toggle.action).length, 1);
+
+// The seeded wiring matches the established "Create sound board"
+// path exactly: the same control addCreationControl mints for the
+// same tool, and the same flags — so the seed is the button's
+// result, not a second mechanism.
+const fresh = yippee();
+fresh.gameTools = [roundTrip(board)];
+fresh.controls = [];
+const wired = addCreationControl(fresh, 'tool', YIPPEE_SOUND_BOARD_TOOL_ID).project;
+const minted = wired.controls.find(c => c.action === toggle.action);
+assert.equal(minted.label, toggle.label);
+assert.equal(minted.detail, toggle.detail);
+assert.deepEqual(roundTrip(minted.toolIds), roundTrip(toggle.toolIds));
+assert.equal(wired.gameTools[0].inToolbox, true);
+assert.equal(wired.gameTools[0].inOverlayBuild, true);
+assert.equal(wired.gameTools[0].config.triggerOnly, true);
+
+// The seed is idempotent: healing a finished board changes nothing,
+// so no save-back is triggered on every load.
+assert.equal(healProjectDocument(seeded), seeded, 'second heal returns the same reference');
+
+// Converge: a seeded board missing pads is topped back up to 17,
+// keeping the pads it already has in place.
+const partial = roundTrip(seeded);
+partial.gameTools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID).config.pads =
+  cleanSoundPads(board.config.pads).slice(0, 14);
+const topped = healProjectDocument(partial);
+assert.equal(cleanSoundPads(boardOf(topped).config.pads).length, 17);
+assert.deepEqual(roundTrip(cleanSoundPads(boardOf(topped).config.pads).map(p => p.label)), labels);
+
+// An empty board (e.g. made via "Create sound board") is adopted
+// and filled, not duplicated — one board, 17 pads.
+const emptyBoard = { id: 'board-empty', type: 'sound-board', name: 'Sound Board', enabled: true, config: { title: 'Sound Board', pads: [] } };
+const withEmpty = yippee();
+withEmpty.gameTools = [emptyBoard];
+const filled = healProjectDocument(withEmpty);
+assert.equal(filled.gameTools.filter(t => t.type === 'sound-board').length, 1);
+assert.equal(cleanSoundPads(boardOf(filled).config.pads).length, 17);
+assert(toggleOf(filled) || filled.controls.some(c => c.action === 'audio.toggle.board-empty'), 'adopted board gets its toggle');
+
+// A finished board is never duplicated, and its pads are never
+// touched — the creator's board stands. (The heal still seeds the
+// unrelated Background-only buttons, so the check is on the board
+// itself, not the whole document reference.)
+const other = { id: 'board-other', type: 'sound-board', name: 'My board', enabled: true, inToolbox: true, inOverlayBuild: true, config: { title: 'My board', triggerOnly: true, pads: [{ id: 'p1', label: 'Custom', assetKey: 'segment-01.mp3' }] } };
+const withOther = yippee();
+withOther.gameTools = [other];
+const otherHealed = healProjectDocument(withOther);
+assert.equal(otherHealed.gameTools.filter(t => t.type === 'sound-board').length, 1);
+assert.deepEqual(roundTrip(boardOf(otherHealed)), roundTrip(other));
+assert(!otherHealed.controls.some(c => c.action.startsWith('audio.toggle.')), 'no sound-board toggle added');
+
+// Any other project is left untouched — no auto-wiring.
+const otherProject = yippee();
+otherProject.id = 'project-someone-else';
+assert.equal(healProjectDocument(otherProject), otherProject);
+
+// The published snapshot is healed too, so the board reaches the
+// live game at publish time — the PR #286 failure (a repair living
+// only in the builder's in-memory project never reaches the live
+// game) does not repeat for the board.
+const withSnapshot = yippee();
+withSnapshot.publishedSnapshot = yippee();
+const snapHealed = healProjectDocument(withSnapshot);
+assert(boardOf(snapHealed.publishedSnapshot), 'snapshot gets the board');
+assert.equal(cleanSoundPads(boardOf(snapHealed.publishedSnapshot).config.pads).length, 17);
+assert(toggleOf(snapHealed.publishedSnapshot), 'snapshot gets the toggle');
+
+// The seeded board counts as finished, so the temporary "Create
+// sound board" button (PR #276) leaves the add list once the board
+// is in place — and the board lists as a creation to edit.
+assert.equal(hasFinishedSoundBoard(seeded), true);
+assert(!availableAdditionTypes(seeded).map(t => t.id).includes('sound-board'), 'finished board: Create sound board leaves the add list');
+
+// Pads bind by storageKey too: a clip stored under a key resolves
+// to that key, the same lookup the overlay engine uses.
+const keyed = yippee();
+keyed.assets = files.map((file, i) => ({ name: file, storageKey: `snd-${String(i + 1).padStart(2, '0')}`, type: 'audio/mpeg', url: `https://example.test/${file}` }));
+const keyedHealed = healProjectDocument(keyed);
+assert.deepEqual(roundTrip(cleanSoundPads(boardOf(keyedHealed).config.pads).map(p => p.assetKey)), keyed.assets.map(a => a.storageKey));
+
+// No overlay text about the board: the board's face only shows when
+// the host toggles it (visible starts false), and the seeded tool
+// carries no surprise wording anywhere in its name, title, labels
+// or control detail.
+const haystack = JSON.stringify([board.name, board.config.title, toggle.label, toggle.detail, ...cleanSoundPads(board.config.pads).map(p => p.label)]).toLowerCase();
+assert(!haystack.includes('surprise') && !haystack.includes('smoothent'), 'no surprise wording');
+console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; one dashboard toggle; idempotent; snapshot healed; Create sound board leaves the add list once in place.');
