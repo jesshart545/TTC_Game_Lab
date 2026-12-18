@@ -80,9 +80,16 @@ export const SCOREBOARD_MAX_TEAMS=4;
 export const SCOREBOARD_MAX_STRIKES=3;
 // The dynamite display box on the question-card frame, percent of
 // the overlay — where the countdown timer's MM:SS numbers sit, and
-// only there (Jessica, 2026-12-17). The runtime already renders a
-// timer at its saved placement; this is the spot a host puts it.
-export const DYNAMITE_BOX={x:46,y:87,width:8,height:7};
+// only there (Jessica, 2026-12-17/18). Measured from the 1920x1080
+// frame art itself: the live timer element is exactly the size of
+// the "30:00" digits baked into the art — 173x56 at (874, 937) —
+// x 45.52%, y 86.76%, width 9.01%, height 5.19%. The 250x120 metal
+// display box (x 835, y 905) is the frame art around the digits,
+// NOT the timer element. The timer is glued to this spot: the live
+// overlay renders it here whenever the frame is up, and staging
+// offers no drag frame and no placement fields for it — only the
+// time value ever changes.
+export const DYNAMITE_BOX={x:45.52,y:86.76,width:9.01,height:5.19};
 
 // Chalk tally marks for an immunity count (Jessica, 2026-12-17):
 // white chalk strokes on the dark IMMUNITY plate — groups of five
