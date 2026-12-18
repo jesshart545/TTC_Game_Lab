@@ -10,6 +10,7 @@ import {propertyTycoonConfigFromSnapshot} from './property-tycoon';
 import {assetPlaced} from './asset-filing';
 import type { Project } from './project';
 import { controlConnectionError } from './control-connections';
+import { wheelFaceArtMissing } from './chance-art';
 import { questionPool } from './question-cards';
 import { timerAction } from './timer-controls';
 import { toolLinkedToDashboard } from './tool-linkage';
@@ -69,6 +70,12 @@ export function buildReadiness(project: Project): BuildIssue[] {
   // specific-button rule applies only once the timer is connected.
   const linked=toolLinkedToDashboard(project,tool);
   if(infoTypes.includes(tool.type)&&(!gameEntries(tool).length||gameEntries(tool).some(e=>!e.name.trim()||(tool.type==='game-tool-list'&&!e.meaning?.trim()))))issues.push({id:'entries-'+tool.id,message:tool.name+': add named entries'+(tool.type==='game-tool-list'?' with their game actions':'')+'.',kind:'tool',targetId:tool.id,fix:'customize'});
+  // A wheel whose face artwork could not be generated is not a
+  // finished tool (Jessica, 2026-12-17: a wheel with no artwork must
+  // never ship as a finished tool) — publishing is blocked until its
+  // face is generated. The wheel still shows the shipped default
+  // face meanwhile, never the flat disc, so nothing renders broken.
+  if(tool.type==='wheel'&&wheelFaceArtMissing(tool.config))issues.push({id:'wheel-face-'+tool.id,message:tool.name+': its wheel-face artwork could not be generated, so the wheel is not finished — ask Jewel to generate the wheel face before publishing.',kind:'tool',targetId:tool.id,fix:'customize'});
   if(tool.type==='random-picker'&&!pickerCards(project,tool).length)issues.push({id:'list-'+tool.id,message:tool.name+': choose an image pool or card list containing saved items.',kind:'tool',targetId:tool.id,fix:'customize'});
   if(tool.type==='question-card'){
    if(!questionPool(project,tool).length)issues.push({id:'pool-'+tool.id,message:tool.name+': choose a question pool with questions and answers.',kind:'tool',targetId:tool.id,fix:'customize'});

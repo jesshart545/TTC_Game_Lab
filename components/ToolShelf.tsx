@@ -6,7 +6,7 @@ import { EXAMPLE_QUESTIONS, demoTool } from "../lib/gameshow-path";
 import { freshCardState } from "../lib/question-cards";
 import { listCards, savedListEntries } from "../lib/card-lists";
 import { WheelDisplay, DiceDisplay, CoinDisplay, HigherLowerDisplay, CliffhangerDisplay, wheelVariant } from "./ChanceTools";
-import { chanceArtUrl } from "../lib/chance-art";
+import { chanceArtUrl, wheelFaceArtUrl } from "../lib/chance-art";
 import { PLINKO_DEFAULT_BOARD_ART } from "../lib/plinko-art";
 import { BankDisplay } from "./BankDisplay";
 import { DjDeckVisual } from "./DjDeckPlayer";
@@ -68,7 +68,7 @@ function ShelfFace({ item, project }: { item: LibraryItem; project: Project }) {
       return <img src={PLINKO_DEFAULT_BOARD_ART} alt="" />;
     case "wheel": {
       const segments = texts(cfg.segments);
-      return <WheelDisplay entries={segments} result={segments[0] || ""} preview colors={[String(cfg.slotColor || "#154c69"), String(cfg.alternateSlotColor || "#512b75")]} textColor={appearanceText(cfg)} artSrc={chanceArtUrl(tool, project.assets)} variant={wheelVariant(cfg as Record<string, unknown>)} />;
+      return <WheelDisplay entries={segments} result={segments[0] || ""} preview colors={[String(cfg.slotColor || "#154c69"), String(cfg.alternateSlotColor || "#512b75")]} textColor={appearanceText(cfg)} artSrc={chanceArtUrl(tool, project.assets)} faceSrc={wheelFaceArtUrl(tool, project.assets)} variant={wheelVariant(cfg as Record<string, unknown>)} />;
     }
     case "dice": {
       const sides = Number(cfg.sides) || 6;

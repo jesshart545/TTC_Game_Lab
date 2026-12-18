@@ -65,12 +65,14 @@ assert(html.includes('cliff-sky')&&html.includes('cliff-rock'),'cliffhanger rend
 assert(html.includes('#ff6b6b')&&html.includes('chance-cliff-bob'),'the danger-zone steps are marked red and the climber figure stands on the path');
 html=renderToStaticMarkup(React.createElement(CliffhangerDisplay,{outcome:{phase:'guess',item:{label:'Coffee maker',price:49},guess:10,price:49,diff:39,steps:39,position:39,fell:true,stepsToFall:25},elapsed:1500}));
 assert(html.includes('chance-cliff-fall'),'the fallen climber tumbles');
-// The wheel stands glossy (gold rim, lit bulbs, flapper) and spins
-// with the flapper live; the winning segment flashes once it lands.
-html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',preview:true}));
-assert(html.includes('wheel-rim')&&html.includes('chance-bulb')&&html.includes('chance-wheel-flapper')&&html.includes('is-idle'),'the standing wheel has a gold rim, marquee bulbs and a flapper');
-html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',elapsed:200}));
+// The wheel stands glossy (generated face art on the disc, lit
+// bulbs, flapper) and spins with the flapper live; the winning
+// segment flashes once it lands. The rim and materials live in the
+// generated face now (Jessica, 2026-12-17) — never flat wedges.
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',preview:true,faceSrc:'/game-art/wheel-face-default.jpg'}));
+assert(html.includes('wheel-face-clip')&&html.includes('href="/game-art/wheel-face-default.jpg"')&&html.includes('chance-bulb')&&html.includes('chance-wheel-flapper')&&html.includes('is-idle'),'the standing wheel shows its generated face, marquee bulbs and a flapper');
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',elapsed:200,faceSrc:'/game-art/wheel-face-default.jpg'}));
 assert(html.includes('is-spinning'),'the spinning wheel carries the spin state for the flapper animation');
-html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',elapsed:4000}));
+html=renderToStaticMarkup(React.createElement(WheelDisplay,{entries:['A','B','C'],result:'C',elapsed:4000,faceSrc:'/game-art/wheel-face-default.jpg'}));
 assert(html.includes('chance-wheel-win'),'the winning wheel segment carries the flash hook');
-console.log('PASS: the four chance games wear rich faces — artwork plinko cabinet, real suited cards, a mountain scene with a climber, and a glossy bulbed wheel.');
+console.log('PASS: the four chance games wear rich faces — artwork plinko cabinet, real suited cards, a mountain scene with a climber, and a wheel whose disc is generated face artwork with lit bulbs.');

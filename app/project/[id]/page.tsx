@@ -60,7 +60,7 @@ import {clampBankPressValue,clampBankRoundSeconds} from "../../../lib/bank";
 import {cleanSoundPads} from "../../../lib/sound-board";
 import {clampDjCrossfadeSeconds,cleanDeckKeyList} from "../../../lib/dj-deck";
 import {PLINKO_BOARD_ART_FIELD,plinkoArtStyleOf,plinkoArtTargets,plinkoBoardArtPrompt} from "../../../lib/plinko-art";
-import {CHANCE_ART_KEY_FIELD,CHANCE_ART_FALLBACK_DESIGN,chanceArtStyleOf,chanceArtTargets,chanceArtPrompt,isChanceArtType} from "../../../lib/chance-art";
+import {CHANCE_ART_KEY_FIELD,CHANCE_ART_FALLBACK_DESIGN,chanceArtStyleOf,chanceArtTargets,chanceArtPrompt,isChanceArtType,WHEEL_FACE_ART_KEY_FIELD,WHEEL_FACE_ART_MISSING_FIELD,wheelFaceArtPrompt,wheelFaceArtTargets} from "../../../lib/chance-art";
 import {PROJECT_KINDS, isKindGatedFor} from "../../../lib/project-kinds";
 import {TALK_TOOL_TYPES} from "../../../lib/talkshow-path";
 import {GameInfoHostPanel} from "../../../components/GameInfoTools";
@@ -1602,6 +1602,43 @@ export default function ProjectWorkspace() {
     return { succeeded, failed };
   }
 
+  // A wheel's FACE (lib/chance-art): the disc itself, generated from
+  // the creator's style words through the same generateAsset funnel as
+  // every Jewel image, then filed and stored on the tool's config as
+  // faceArtKey. A wheel with no face artwork is not a finished tool:
+  // if the face generation fails, the wheel is flagged faceArtMissing
+  // — it keeps showing the shipped default face, never the flat disc —
+  // and the caller tells the creator plainly that the wheel is not
+  // finished. A later retry (wheelFaceArtTargets picks flagged wheels
+  // up again) clears the flag on success.
+  async function generateWheelFaceArt(targets: GameTool[], onProgress?: (line: string) => void): Promise<{ succeeded: string[]; failed: string[] }> {
+    const succeeded: string[] = [], failed: string[] = [];
+    for (const target of targets) {
+      const current = projectRef.current;
+      const tool = current?.gameTools.find(t => t.id === target.id && t.type === "wheel");
+      if (!current || !tool) { failed.push(target.name); continue; }
+      onProgress?.(`Creating the wheel face for ${tool.name}…`);
+      try {
+        const face = await generateAsset("image", wheelFaceArtPrompt(chanceArtStyleOf(tool.config)), { sourceKey: null, baseProject: current, aspectRatio: "auto", backdropEligible: false });
+        if (!face) throw new Error("The wheel-face generation did not start.");
+        const lineage = projectRef.current || face.project;
+        const stored = [...lineage.assets].reverse().find(a => a.name === face.name) || [...face.project.assets].reverse().find(a => a.name === face.name);
+        const faceKey = stored ? (stored.storageKey || stored.name) : "";
+        if (!faceKey) throw new Error("The generated wheel face was not saved.");
+        const patched = applyBuildChanges(lineage, { gameTools: [{ id: tool.id, config: { [WHEEL_FACE_ART_KEY_FIELD]: faceKey, [WHEEL_FACE_ART_MISSING_FIELD]: false } }] });
+        if (!patched.applied || patched.warnings.length) throw new Error("The wheel face could not be attached to the tool.");
+        persist(patched.project);
+        succeeded.push(tool.name);
+      } catch {
+        failed.push(tool.name);
+        const flagged = applyBuildChanges(projectRef.current || current, { gameTools: [{ id: tool.id, config: { [WHEEL_FACE_ART_MISSING_FIELD]: true } }] });
+        if (flagged.applied && !flagged.warnings.length) persist(flagged.project);
+      }
+    }
+    return { succeeded, failed };
+  }
+
+
   function placeSceneImage(index: number, role: "background" | "layer") {
     if (!project || !(isImage(project.assets[index]) || isVideo(project.assets[index]))) return;
     const asset = project.assets[index];
@@ -1960,6 +1997,15 @@ export default function ProjectWorkspace() {
             guard();
             if (projectRef.current) result.project = projectRef.current;
           }
+          // Wheels this change created — or restyled, or whose face
+          // failed last time — get their own face artwork the same
+          // way (lib/chance-art).
+          const faceTargets = wheelFaceArtTargets(baseProject, result.project);
+          if (faceTargets.length) {
+            await generateWheelFaceArt(faceTargets, progress);
+            guard();
+            if (projectRef.current) result.project = projectRef.current;
+          }
         }
         const action = data.action;
         if (action.type === "trivia") {
@@ -2045,11 +2091,28 @@ export default function ProjectWorkspace() {
             // now that the tool itself is saved. On failure the tool
             // keeps its standard design and the reply says so plainly —
             // custom artwork is never claimed when it did not happen.
-            const art = await generateChanceArt([tool], progress);
-            guard();
-            artNote = art.succeeded.length
-              ? " Its own artwork was generated from your description and saved with it."
-              : ` It is showing ${CHANCE_ART_FALLBACK_DESIGN[action.toolType as keyof typeof CHANCE_ART_FALLBACK_DESIGN] || "the standard design"} for now — its own artwork could not be generated this time. Ask Jewel to restyle it to try again.`;
+            // A wheel gets its FACE first: a wheel with no face
+            // artwork is not a finished tool, so a face failure is
+            // told plainly as unfinished — never as the standard
+            // design, which for a wheel does not exist.
+            if (action.toolType === "wheel") {
+              const face = await generateWheelFaceArt([tool], progress);
+              guard();
+              const art = await generateChanceArt([tool], progress);
+              guard();
+              artNote = (face.succeeded.length
+                ? " Its own wheel-face artwork was generated from your description and saved with it."
+                : " Its own wheel-face artwork could not be generated this time, so the wheel is showing the shipped wheel face for now and is not finished — ask Jewel to try generating the wheel face again.")
+                + (art.succeeded.length
+                ? " Its own backboard artwork was generated from your description and saved with it."
+                : " Its backboard artwork could not be generated this time, so its panel is showing the standard dark design for now. Ask Jewel to restyle it to try again.");
+            } else {
+              const art = await generateChanceArt([tool], progress);
+              guard();
+              artNote = art.succeeded.length
+                ? " Its own artwork was generated from your description and saved with it."
+                : ` It is showing ${CHANCE_ART_FALLBACK_DESIGN[action.toolType as keyof typeof CHANCE_ART_FALLBACK_DESIGN] || "the standard design"} for now — its own artwork could not be generated this time. Ask Jewel to restyle it to try again.`;
+            }
           }
           persist({...(projectRef.current || next),messages:[...updated.messages,{role:"assistant",text:tool.name+(workflowStep===1?" is connected in your draft. Try its controls in Test.":" is saved in Imagine and Create. Customize its entries and appearance, then add it in Set the Stage.")+artNote} ]});
           setAiUndo(baseProject);
@@ -2276,8 +2339,26 @@ export default function ProjectWorkspace() {
             finalProject = projectRef.current || finalProject;
             const artNotes: string[] = [];
             if (art.succeeded.length) artNotes.push(`${art.succeeded.join(", ")} ${art.succeeded.length === 1 ? "has" : "have"} its own artwork, generated from your description.`);
-            if (art.failed.length) artNotes.push(`${art.failed.join(", ")} ${art.failed.length === 1 ? "is" : "are"} showing the standard design for now — its own artwork could not be generated this time. Ask Jewel to restyle it to try again.`);
+            const wheelBackboardFailed = art.failed.filter(n => chanceTargets.some(t => t.name === n && t.type === "wheel"));
+            const otherFailed = art.failed.filter(n => !wheelBackboardFailed.includes(n));
+            if (otherFailed.length) artNotes.push(`${otherFailed.join(", ")} ${otherFailed.length === 1 ? "is" : "are"} showing the standard design for now — its own artwork could not be generated this time. Ask Jewel to restyle it to try again.`);
+            if (wheelBackboardFailed.length) artNotes.push(`${wheelBackboardFailed.join(", ")} ${wheelBackboardFailed.length === 1 ? "is" : "are"} showing the standard dark panel for now — its own backboard artwork could not be generated this time. Ask Jewel to restyle it to try again.`);
             if (artNotes.length) finalReply = [finalReply, ...artNotes].filter(Boolean).join("\n\n");
+          }
+          // Wheels this change created — or restyled, or whose face
+          // failed last time — get their own face artwork the same
+          // way, with the same truthful reply notes. A wheel whose
+          // face could not be generated is not finished.
+          const faceTargets = wheelFaceArtTargets(baseProject, finalProject);
+          if (faceTargets.length) {
+            persist(finalProject);
+            const face = await generateWheelFaceArt(faceTargets, progress);
+            guard();
+            finalProject = projectRef.current || finalProject;
+            const faceNotes: string[] = [];
+            if (face.succeeded.length) faceNotes.push(`${face.succeeded.join(", ")} ${face.succeeded.length === 1 ? "has" : "have"} its own wheel-face artwork, generated from your description.`);
+            if (face.failed.length) faceNotes.push(`${face.failed.join(", ")} ${face.failed.length === 1 ? "is" : "are"} not finished — its own wheel-face artwork could not be generated this time, so it is showing the shipped wheel face for now. Ask Jewel to try generating the wheel face again.`);
+            if (faceNotes.length) finalReply = [finalReply, ...faceNotes].filter(Boolean).join("\n\n");
           }
         }
         persist({ ...finalProject, updatedAt: "just now", messages: [...updated.messages, { role: "assistant", text: finalReply }] });
