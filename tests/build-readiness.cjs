@@ -60,3 +60,18 @@ assert(buildSource.includes('setSelection({kind:issue.kind,id:issue.targetId});s
 assert(buildSource.includes('if(!fixFlashRequest||testing||!selection)return;')&&buildSource.includes('flashFixHighlight(target)'),'the Fix connection landing flashes the settings panel with the shared fix highlight');
 console.log('PASS: publish outcomes render in the Publish panel and checklist Fix buttons target Rename, the named fix item, and Imagine and Create for the background.');
 
+// A wheel with no artwork of its own is not finished (Jessica,
+// 2026-12-17 19:56): it blocks publishing until its disc artwork
+// exists. The explicit 'classic' wheel is the exception — its bright
+// Wheel of Fortune design is complete as drawn and needs no disc.
+const wheelProject=cards.createCardSystem({assets:[],controls:[],gameTools:[{id:'wheel',type:'wheel',name:'Game Wheel',enabled:true,inToolbox:true,config:{segments:['TRIVIA','PICK FIVE','TV THEME SONGS']}}]});
+assert(buildReadiness(wheelProject).some(i=>i.id==='artwork-wheel'),'a wheel with no artwork blocks publishing');
+wheelProject.assets.push({name:'Wheel disc',type:'image',url:'https://example.com/wheel.png',storageKey:'projects/test/wheel.png'});
+wheelProject.gameTools[0].config.artKey='projects/test/wheel.png';
+assert(!buildReadiness(wheelProject).some(i=>i.id==='artwork-wheel'),'a wheel whose disc artwork resolves to a real asset ships');
+wheelProject.gameTools[0].config.artKey='projects/test/missing.png';
+assert(buildReadiness(wheelProject).some(i=>i.id==='artwork-wheel'),'an artKey with no asset behind it still blocks publishing');
+wheelProject.gameTools[0].config={segments:['TRIVIA','PICK FIVE','TV THEME SONGS'],wheelStyle:'classic'};
+assert(!buildReadiness(wheelProject).some(i=>i.id==='artwork-wheel'),'the explicit classic wheel is complete as drawn and needs no generated disc');
+console.log('PASS: a wheel with no disc artwork blocks publishing until its artwork resolves; the explicit classic wheel ships as drawn.');
+

@@ -55,11 +55,18 @@ assert(!playerSource.includes('Scoreboard') && !playerSource.includes('type==="s
 // dashboard, a different page) — so the player tries with sound first
 // and falls back to muted playback the moment the browser blocks it
 // (staging test, 2026-12-17: "blocked playback", clip stuck paused
-// at 0:00). What it NEVER does is unmute programmatically: Chrome
-// pauses a video unmuted without a user gesture
+// at 0:00). What it NEVER does is unmute on the autoplay path:
+// Chrome pauses a video unmuted without a user gesture
 // (developer.chrome.com/blog/autoplay-2/), so an on-playing unmute
 // would stop the clip it just started — the first version of this
-// fix did exactly that and had to be corrected.
+// fix did exactly that and had to be corrected. The only
+// programmatic unmutes are the three below, each under a real
+// gesture or with a self-heal: (1) the dashboard monitor's private
+// play, inside the host's own click; (2) a gesture ON the overlay
+// document itself (the host clicking the overlay — OBS Interact or a
+// browser tab), which IS activation; (3) a host-pressed "Enable
+// audio on overlay", which tries sound once and restores muted
+// playback at once if Chrome pauses the clip for it.
 assert(playerSource.includes('autoplay: 1'),'the player tries autoplay, so the clip can begin');
 assert(playerSource.includes('mute: latest.current?.startMuted === true ? 1 : 0'),'the player tries with sound when the host asked for it, muted only when asked');
 const blockedHandler=playerSource.slice(playerSource.indexOf('onAutoplayBlocked'));
@@ -67,10 +74,14 @@ assert(blockedHandler.includes('player.current?.mute()') && blockedHandler.inclu
 const stateChangeHandler=playerSource.slice(playerSource.indexOf('onStateChange'),playerSource.indexOf('onAutoplayBlocked'));
 assert(!stateChangeHandler.includes('unMute'),'playing never unmutes programmatically — that would pause the clip');
 const unmuteUses=(playerSource.match(/\.unMute\(\)/g)||[]).length;
-assert.equal(unmuteUses,1,'the only programmatic unmute left is the dashboard monitor private control, inside the host\'s own click (a real gesture in the dashboard document)');
+assert.equal(unmuteUses,3,'programmatic unmute happens only three ways: the dashboard monitor private play (a dashboard gesture), a gesture on the overlay document itself (an overlay gesture), and a host-requested Enable audio attempt with a self-heal');
+assert(playerSource.includes('unmuteRequestedAt'),'the player watches for the host Enable audio request on the state');
+assert(playerSource.includes('unmuteHealAt'),'a refused Enable audio attempt restores muted playback instead of freezing the clip');
+assert(playerSource.includes('addEventListener("pointerdown"'),'a gesture on the overlay document can enable sound');
 const hostPanel=fs.readFileSync('components/YouTubeHostPanel.tsx','utf8');
 assert(!hostPanel.includes('browser source playback permission'),'the blocked status no longer points at a permission that does not exist');
 assert(hostPanel.includes('Sound cannot be switched on from this dashboard'),'the muted status says plainly that sound cannot be switched on from the dashboard');
+assert(hostPanel.includes('Enable audio on overlay'),'the dashboard offers Enable audio on overlay when a clip is playing muted');
 
 // ---- Part B: dashboard preview, sticker adjust, push-all-at-once, play ---
 const cache={};
@@ -140,8 +151,31 @@ await React.act(async()=>{players[0].options.events.onAutoplayBlocked();});
 assert.equal(players[0].muted,true,'the blocked fallback mutes the player');
 assert(players[0].playCalls>playCallsBefore,'the blocked fallback plays the muted clip');
 assert(statuses.includes('playing-muted'),'the blocked fallback reports muted playback, honestly');
+// Sound, path one: a gesture ON the overlay document itself is
+// activation, so it unmutes the muted clip and the clip keeps
+// playing — with sound.
+await React.act(async()=>{document.dispatchEvent(new dom.window.Event('pointerdown',{bubbles:true}));});
+assert.equal(players[0].muted,false,'a gesture on the overlay unmutes the playing clip');
+assert.equal(statuses[statuses.length-1],'playing','the gesture-unmuted clip reports playing, with sound');
+// Sound, path two: the host presses Enable audio on overlay. A
+// fresh clip (new playback) is blocked to muted again, then the
+// server request tries sound once.
+await React.act(async()=>{playerRoot.render(React.createElement(Player,{state:{...playing,playbackId:'p2',at:Date.now()},slug:'test-slug',onStatus:feedback=>statuses.push(feedback.status)}));});
+waited=0;while(players.length<2&&waited<10000){await React.act(async()=>{await sleep(100);});waited+=100;}
+await React.act(async()=>{players[1].options.events.onAutoplayBlocked();});
+assert.equal(players[1].muted,true,'the second clip falls back to muted playback too');
+await React.act(async()=>{playerRoot.render(React.createElement(Player,{state:{...playing,playbackId:'p2',at:Date.now(),unmuteRequestedAt:Date.now()},slug:'test-slug',onStatus:feedback=>statuses.push(feedback.status)}));});
+assert.equal(players[1].muted,false,'the Enable audio request unmutes the playing clip');
+// If Chrome refuses that unmute by pausing the clip, the player
+// restores muted playback at once instead of leaving the show
+// silent AND frozen.
+await React.act(async()=>{players[1].pauseVideo();});
+waited=0;while(!(players[1].muted===true&&players[1].getPlayerState()===1)&&waited<5000){await React.act(async()=>{await sleep(100);});waited+=100;}
+assert.equal(players[1].muted,true,'a refused unmute restores muted playback');
+assert.equal(players[1].getPlayerState(),1,'the restored clip is playing again, muted');
+assert.equal(statuses[statuses.length-1],'playing-muted','the restored clip reports muted playback, honestly');
 // The clip finishes: the whole package hides, the backdrop shows again.
-await React.act(async()=>{players[0].options.events.onStateChange({data:0});});
+await React.act(async()=>{players[1].options.events.onStateChange({data:0});});
 assert.equal(section.style.display,'none','frame and sticker hide the moment the clip finishes');
 assert(statuses.includes('ended'),'clip reports ended');
 await React.act(async()=>{playerRoot.render(React.createElement(Player,{state:null,slug:'test-slug'}));});

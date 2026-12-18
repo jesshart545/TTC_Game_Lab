@@ -158,9 +158,19 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
       if (st.fade) void fadeRef.current?.play().catch(() => {});
     }
   };
+  // No "Enable audio" button on the audience overlay (Jessica,
+  // 2026-12-17 20:26): the audio must play, not wait behind a
+  // button the user never put there. Any gesture on the overlay
+  // document itself enables sound here at once, with no visible UI;
+  // every new dashboard trigger already re-attempts audible play.
+  useEffect(() => {
+    if (!blocked) return;
+    window.addEventListener("pointerdown", enableAudio);
+    window.addEventListener("keydown", enableAudio);
+    return () => { window.removeEventListener("pointerdown", enableAudio); window.removeEventListener("keydown", enableAudio); };
+  }, [blocked]);
   return <>
     <audio ref={mainRef} preload="auto" onEnded={handleEnded} />
     <audio ref={fadeRef} preload="auto" />
-    {blocked && <button type="button" onClick={enableAudio} style={{ position: "absolute", left: "30%", top: "80%", zIndex: 60 }}>Enable audio</button>}
   </>;
 }

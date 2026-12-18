@@ -11,6 +11,7 @@ import {assetPlaced} from './asset-filing';
 import type { Project } from './project';
 import { controlConnectionError } from './control-connections';
 import { questionPool } from './question-cards';
+import { chanceArtUrl } from './chance-art';
 import { timerAction } from './timer-controls';
 import { toolLinkedToDashboard } from './tool-linkage';
 export type BuildIssue = { id: string; message: string; kind: 'tool'|'control'|'asset'; targetId: string; fix?: 'connect'|'customize'|'background' };
@@ -80,6 +81,22 @@ export function buildReadiness(project: Project): BuildIssue[] {
    const ops=['show','toggle','hide'];
    const missing=ops.filter(op=>!project.controls.some(c=>{const t=timerAction(c.action||'');return t&&t.toolId===tool.id&&t.operation===op;}));
    if(missing.length)issues.push({id:'timer-controls-'+tool.id,message:tool.name+': connect Show, Start/pause, and Hide dashboard buttons so the timer can run live.',kind:'tool',targetId:tool.id,fix:'connect'});
+  }
+  // A wheel with no artwork of its own is not finished and must not
+  // ship (Jessica, 2026-12-17 19:56): the wheel's disc is generated
+  // through the site's generation standard and stored on the tool's
+  // artKey — a wheel whose artKey does not resolve to a real asset
+  // in this project has no disc, only the flat code-drawn wedges,
+  // and publishing it would ship the unfinished wheel. The one
+  // exception is a wheel whose design IS complete as drawn: an
+  // explicit 'classic' style (the Guess the Word template's bright
+  // Wheel of Fortune wheel, locked 2026-12-13) needs no generated
+  // disc. Any other style — missing, unknown, or 'hazard' (the Die
+  // Hard metallic wheel, which is also the default for a wheel with
+  // no explicit style) — is a chance-art wheel and needs its disc.
+  if(tool.type==='wheel'){
+   const style=String((tool.config as Record<string,unknown>)?.wheelStyle||'');
+   if(style!=='classic'&&!chanceArtUrl(tool,project.assets))issues.push({id:'artwork-'+tool.id,message:tool.name+': generate the wheel\u2019s own disc artwork before publishing \u2014 a wheel with no artwork is not finished.',kind:'tool',targetId:tool.id,fix:'customize'});
   }
  }
  }
