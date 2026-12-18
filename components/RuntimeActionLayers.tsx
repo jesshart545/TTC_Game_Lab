@@ -11,7 +11,7 @@ import {nextCoinPhase,type CoinPhase} from "../lib/coin-cycle";
 import {timerAction,timerTransition,type TimerState} from "../lib/timer-controls";
 import {coinOutcome} from "../lib/coin-toss";
 import {BoardSurface} from "./BoardDesigner";
-import {GameInfoOverlay} from './GameInfoTools';
+import {GameInfoOverlay, DYNAMITE_BOX} from './GameInfoTools';
 import {infoTypes} from '../lib/game-tools';
 import {plinkoBoardArtUrl} from '../lib/plinko-art';
 import {chanceArtUrl,wheelFaceArtUrl} from '../lib/chance-art';
@@ -285,20 +285,22 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   // A control whose result differs from the default IS a deliberate
   // position (a drag, a named size) and keeps winning.
   const placement=run.control.overlayResult && !isDefaultOverlayResult(run.control.overlayResult) ? run.control.overlayResult : undefined;
-  // The countdown timer lives on the question-card frame's dynamite
-  // box (Jessica, 2026-12-17), so it exists only while a question is
-  // on the frame: no card showing, no timer. The frame itself is one
-  // persistent card and stays once drawn — but frameDrawn is sticky
-  // through a clear, so frame visibility alone let the timer sit in
-  // the dynamite box with no question drawn (the re-test failure,
-  // 2026-12-17: Show/Hide Timer produced "00:20" with nothing
-  // drawn). A timer shown before a question is drawn appears once
-  // the card is up; a timer whose card is cleared goes away with
-  // the card even though the frame stays. Show/Hide still
-  // creates/removes the run, so toggling within the frame context
-  // works as before.
-  if(tool.type==='countdown'){if(!frameVisible||!cardShowing)return null;return <StyledTimer tool={{...tool,config:{...tool.config,...(placement?{placement}: {})}}} remaining={run.id===0?Number(config.seconds)||10:remaining} total={Number(config.seconds)||10}/>;}
-  const revealResult = now - run.at >= 1800;
+  // The countdown timer is glued to the question-card frame's
+  //  dynamite box (Jessica, 2026-12-17/18): it is a permanent
+  //  fixture of the frame, not a fired run — so a fired countdown
+  //  run renders nothing here. The timer itself is rendered once,
+  //  by FrameTimer below, whenever the frame is up: it never leaves
+  //  the dynamite box, never moves, never resizes, and no saved
+  //  placement or control position can shift it. A preview run
+  //  (id 0, the staging appearance preview) still renders the
+  //  timer at its glued spot, so the host sees it while editing.
+  //  The expiry hook above still runs for a real countdown run:
+  //  the steal trigger fires when a running timer reaches zero
+  //  with a question on the frame, exactly as before.
+  if(tool.type==='countdown'){
+   if(run.id!==0)return null;
+   return <StyledTimer tool={{...tool,config:{...tool.config,placement:DYNAMITE_BOX,appearance:{...(tool.config.appearance as Record<string,unknown>||{}),transparentBackground:false}}}} remaining={Number(config.seconds)||10} total={Number(config.seconds)||10}/>;
+  }  const revealResult = now - run.at >= 1800;
   // A fired Plinko shows THE BOARD ITSELF (Jessica, 2026-11-15): no
   // panel slab around it — no panel background, border or padding, no
   // ToolArtwork strip, no <h3> heading (the only title is the one
@@ -395,6 +397,37 @@ function motionStyle(run:Run):import("react").CSSProperties{
  return {animation:`overlay-${mode} ${Math.min(5,seconds)}s ${exit?'reverse':'normal'} both`};
 }
 
+// The frame's timer (Jessica, 2026-12-17/18): whenever the whole
+// 1920x1080 frame shows on the overlay, a timer is on the dynamite
+// at the exact placement — 173x56 at (874, 937), the DYNAMITE_BOX
+// above — and it never leaves that placement. It is not something
+// that appears and disappears with draws: frame up = timer on the
+// dynamite, always, at the same spot. The ONLY thing that ever
+// changes is the value: a running countdown run supplies its live
+// remaining (the host's Start / pause control starts it, the
+// duration is the host's choice), and with no run active the timer
+// shows the host's configured duration, standing still. Placement,
+// size, and position are locked — the render pins them here, so no
+// saved placement, no control position, and no staging drag can
+// ever move it. The background is forced opaque so the live timer
+// covers the frame art's baked-in "30:00" exactly: one clean timer,
+// never doubled digits.
+function FrameTimer({project,runs,frameVisible,cardShowing}:{project:Project;runs:Run[];frameVisible:boolean;cardShowing:boolean}){
+ const [now,setNow]=useState(Date.now());
+ useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(timer);},[]);
+ if(!frameVisible||!cardShowing)return null;
+ const countdownTools=project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==='countdown');
+ if(!countdownTools.length)return null;
+ const activeRun=runs.find(r=>r.tool?.type==='countdown');
+ const tool=activeRun?.tool??countdownTools[0];
+ const total=Number(tool.config.seconds)||10;
+ let remaining=total;
+ if(activeRun){
+  remaining=activeRun.timerState?Math.max(0,Math.ceil(activeRun.timerState.remaining-(activeRun.timerState.running?Math.max(0,now-activeRun.timerState.at)/1000:0))):Math.max(0,Math.ceil(total-(now-activeRun.at)/1000));
+ }
+ return <StyledTimer tool={{...tool,config:{...tool.config,placement:DYNAMITE_BOX,appearance:{...(tool.config.appearance as Record<string,unknown>||{}),transparentBackground:false}}}} remaining={remaining} total={total}/>;
+}
+
 export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState> }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
@@ -422,15 +455,15 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   // live truth the cards themselves render from.
   const cardStates = liveCardStates ? { ...runtime.cardStates, ...liveCardStates } : runtime.cardStates;
   // The question-card frame is visible only while a drawn card sits
-  // on it — the countdown timer renders only then (Jessica,
-  // 2026-12-17): it lives on the frame's dynamite box, so with no
-  // frame there is no box for it to sit on and no timer on screen.
-  // The frame stays once drawn, so the timer ALSO needs a card
-  // actually showing (see ToolRun): frameVisible alone is sticky
-  // through a clear and would leave the timer up with no question.
+  // on it — and the timer belongs to the frame, so it renders
+  // whenever the frame is up (Jessica, 2026-12-17/18): frame up =
+  // timer on the dynamite, always, at its glued spot (FrameTimer
+  // below). The frame stays once drawn, so the timer ALSO needs a
+  // card actually showing: frameVisible alone is sticky through a
+  // clear and would leave the timer up with no question.
   const frameVisible=isQuestionCardFrameVisible(project,cardStates);
   const cardShowing=isAnyCardShowing(project,cardStates);
-  return <><QuestionCards project={project} states={cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  return <><QuestionCards project={project} states={cardStates}/><FrameTimer project={project} runs={displayRuns} frameVisible={frameVisible} cardShowing={cardShowing}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it

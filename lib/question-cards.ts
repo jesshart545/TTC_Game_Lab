@@ -49,31 +49,36 @@ export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:numb
  *  frame fills the whole 1920x1080 overlay, the question text sits in
  *  its black center, and the timer sits in the dynamite box below. */
 export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
-/** The frame's black center, where a framed image draw sits: measured
- *  from the CLEAN definitive frame now used as the question-card
- *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
- *  1344x756 — pure-black scan: the panel runs about x 22–78%, but the
- *  VISIBLE black center is smaller: the "YIPPEE KI YAY" title covers
- *  the top down to ~24% (median title bottom 23.8%) and the dynamite
- *  bundle starts at ~79% (median dynamite top 79.2%). The old box
- *  (x 22, y 21, w 56, h 58) started at y 21%, above the title's
- *  bottom edge, so a drawn image overlapped the title — "slightly
- *  too big in the frame" (Jessica, 2026-12-17). This box sits inside
- *  the visible black center (x 23–77%, y 25–78%), clear of the title,
- *  the dynamite, and the side rails. A framed image draw uses this
- *  box, never the tool's staged placement — that placement is the
- *  standing slot the picker occupies before a draw. The box is very
- *  nearly 16:9, so a 16:9 card image fills it with almost no crop
- *  (objectFit cover in QuestionCards). */
-export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
+/** The frame's black center, where a framed draw sits — the ONE
+ *  placement for every drawn card on the Yippee Ki Yay frame
+ *  (Jessica, 2026-12-17/18): the card is exactly 1084x720 at
+ *  top-left (420, 184) on the 1920x1080 frame — in percent,
+ *  x 21.875, y 17.04, width 56.46, height 66.67. Measured from
+ *  the 1920x1080 frame itself (the 1084x720 pre-fitted Would You
+ *  Rather files match this box exactly). The frame's title
+ *  letters dip to ~y 262 and the dynamite bundle starts at
+ *  ~y 835, both overlapping this box — so the frame's foreground
+ *  art is layered ABOVE the card in QuestionCards (never the
+ *  card on top of the title). A framed draw uses this box,
+ *  never the tool's staged placement — that placement is the
+ *  standing slot the picker occupies before a draw — and never
+ *  a saved drag size: the element stays 1084x720 at (420, 184),
+ *  no manual formatting, dragging, or resizing mid-game. The
+ *  image is fitted contain (never stretched, never cropped);
+ *  a 1084x720 card fills the box exactly, anything else
+ *  letterboxes on black, invisible against the black center. */
+export const QUESTION_CARD_FRAME_CENTER={x:21.875,y:17.04,width:56.46,height:66.67};
 /** The drawn-image placement for a card tool (question-card or
- *  random-picker): the box a picked image sits in on the frame. The
- *  host resizes it by drag-and-pull in the staging area (Jessica,
- *  2026-12-17: sizing is a basic function, available via drag and
- *  drop and click and pull), and the size persists in the tool's
- *  config — so a host who drags the Would You Rather image smaller
- *  keeps it smaller. No saved placement means the frame's black
- *  center above; the placement is never the tool's staged slot. */
+ *  random-picker) when NO frame is set: the box a picked image
+ *  sits in. The host resizes it by drag-and-pull in the staging
+ *  area (Jessica, 2026-12-17: sizing is a basic function,
+ *  available via drag and drop and click and pull), and the size
+ *  persists in the tool's config. When a frame IS set, a framed
+ *  draw ignores this placement and pins to the frame's black
+ *  center above (QUESTION_CARD_FRAME_CENTER) — the card element
+ *  stays 1084x720 at (420, 184), no manual resizing mid-game.
+ *  No saved placement means the frame's black center above; the
+ *  placement is never the tool's staged slot. */
 export function cardImagePlacement(tool:GameTool):{x:number;y:number;width:number;height:number}{
  const raw=record((tool.config as Record<string,unknown>).cardImagePlacement);
  return {
@@ -210,6 +215,32 @@ export function withQuestionCardFrame(project:Project,assetKey:string):{project:
  *  background has to be this image for the marks to land inside its
  *  squares and plates. */
 export const QUESTION_CARD_FRAME_FILE='yippee-ki-yay-frame-with-scoreboards.jpg';
+/** The bundled URL of the definitive frame image above. The file
+ *  in the repo is the frame Jessica provided on 2026-12-18 —
+ *  1344x756, Team 1–4 scoreboards, blank timer display (no
+ *  baked-in digits). The 1920x1080 frame PNG is a different
+ *  scoreboard layout and is NOT the frame. Never the old
+ *  1152x864 image_9c05f11a.jpg, which is different art with
+ *  no scoreboards. */
+export const QUESTION_CARD_FRAME_IMAGE_URL='/game-art/'+QUESTION_CARD_FRAME_FILE;
+/** Whether a Library asset is the old 1152x864 question-card
+ *  frame (image_9c05f11a.jpg): different art, no scoreboards —
+ *  it must never render as the question-card frame. */
+export function isLegacyQuestionCardFrame(asset:{name?:unknown;storageKey?:unknown;url?:unknown}|undefined):boolean{
+ if(!asset)return false;
+ return [asset.name,asset.storageKey,asset.url].some(v=>typeof v==='string'&&v.includes('image_9c05f11a'));
+}
+/** The URL to render a question-card frame from: a Library
+ *  asset's own URL, except the legacy 1152x864 frame, which is
+ *  replaced with the bundled definitive frame above. Undefined
+ *  when there is no frame asset to render — the caller renders
+ *  no card at all then: a draw card never shows without its
+ *  frame (Jessica, 2026-12-17/18). */
+export function questionCardFrameUrl(frame:{name?:unknown;storageKey?:unknown;url?:unknown}|undefined):string|undefined{
+ if(!frame)return undefined;
+ if(isLegacyQuestionCardFrame(frame))return QUESTION_CARD_FRAME_IMAGE_URL;
+ return typeof frame.url==='string'&&frame.url?frame.url:undefined;
+}
 /** The asset key of the frame image in a project, if the project
  *  holds a Library copy of it — matched by url, storage key or
  *  name, so an uploaded copy keeps its own key. Null when the
