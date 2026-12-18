@@ -392,7 +392,7 @@ export async function POST(request: Request, context: Context) {
   if (body.youtube) {
     try {
       const action = body.youtube.action;
-      if (!["play","pause","resume","stop","stage"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
+      if (!["play","pause","resume","stop","stage","unmute"].includes(action)) return NextResponse.json({ error: "Invalid YouTube action." }, { status: 400 });
       const latest = await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube' AND created_at > NOW() - INTERVAL '4 hours' ORDER BY id DESC LIMIT 1`;
       const previous = latest[0]?.payload as YouTubeState | undefined;
       let state: YouTubeState;
@@ -418,7 +418,12 @@ export async function POST(request: Request, context: Context) {
           ? Math.max(previous.start, Math.min(previous.end ?? 86400, report.position + ((report.status === "playing" || report.status === "playing-muted") ? Math.max(0, Date.now()-report.at)/1000 : 0)))
           : youtubePosition(previous);
         if (action === "resume" && previous.end !== null && position >= previous.end) return NextResponse.json({ error: "This clip has finished. Press Play on overlay to restart it." }, { status: 400 });
-        state = { ...previous, action, position, at: Date.now() };
+        if (action === "unmute" && previous.end !== null && position >= previous.end) return NextResponse.json({ error: "This clip has finished. Press Play on overlay to restart it." }, { status: 400 });
+        // "unmute" is a host request, not a player state: the stored
+        // state stays a playing clip, stamped with the request time
+        // so the overlay player tries sound once (and restores muted
+        // playback itself if the browser refuses by pausing it).
+        state = action === "unmute" ? { ...previous, action: "play", position, at: Date.now(), unmuteRequestedAt: Date.now() } : { ...previous, action, position, at: Date.now() };
       }
       const payload = state;
       const rows = await live.db`INSERT INTO live_events (project_id,control_id,event_type,payload) VALUES (${live.project.id},'youtube','youtube',${payload}) RETURNING id`;

@@ -33,6 +33,12 @@ export type YouTubeState = {
   action: "play" | "pause" | "resume" | "stop"; videoId: string; title: string;
   start: number; end: number | null; position: number; at: number; volume: number;
   placement: YouTubePlacement; playbackId: string; durationSeconds?: number | null; startMuted?: boolean;
+  // The host's "Enable audio on overlay" request (Jessica,
+  // 2026-12-17 20:18): a timestamp the overlay player watches for.
+  // A fresh value means "try sound now" — the player attempts the
+  // unmute and, if the browser refuses it by pausing the clip,
+  // restores muted playback at once instead of freezing the show.
+  unmuteRequestedAt?: number;
   // The bow sticker, placed on the dashboard before the clip reaches the
   // overlay. Undefined means the default bottom-left sticker; null means
   // no sticker. A clip never reaches the overlay without its sticker.

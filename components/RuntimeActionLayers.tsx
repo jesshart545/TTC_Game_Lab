@@ -359,8 +359,14 @@ function MediaRun({asset,onEnd}:{asset:ProjectAsset;onEnd:()=>void}) {
   const [failed,setFailed]=useState(false);
   useEffect(()=>{const element=media.current;if(element){element.volume=Math.max(0,Math.min(1,(asset.edits?.volume??80)/100));element.muted=!(asset.edits?.sound??["audio","video"].includes(mediaKind(asset)));element.loop=asset.edits?.loop??false;void element.play().catch(()=>setBlocked(true));}},[asset.edits?.volume,asset.edits?.sound,asset.edits?.loop]);
   const start=()=>{void media.current?.play().then(()=>setBlocked(false)).catch(()=>setFailed(true));};
+  // No "Enable audio" button on the audience overlay (Jessica,
+  // 2026-12-17 20:26): a fired media run must play with sound, not
+  // wait behind a button the user never put there. Any gesture on
+  // the overlay document itself starts it with sound at once, with
+  // no visible UI — and the run itself is the dashboard trigger, so
+  // every new run already tries audible play.
+  useEffect(()=>{if(!blocked||failed)return;window.addEventListener("pointerdown",start);window.addEventListener("keydown",start);return()=>{window.removeEventListener("pointerdown",start);window.removeEventListener("keydown",start);};},[blocked,failed]);
   return <>{mediaKind(asset)==="video" ? <video ref={media as import("react").Ref<HTMLVideoElement>} aria-label={asset.name} src={asset.url} autoPlay playsInline style={{width:"100%",height:"100%",objectFit:"contain"}} onEnded={onEnd} onError={()=>setFailed(true)}/> : <audio ref={media as import("react").Ref<HTMLAudioElement>} aria-label={asset.name} src={asset.url} autoPlay onEnded={onEnd} onError={()=>setFailed(true)}/>}
-    {blocked && !failed && <button onClick={start} style={{position:"absolute",left:"30%",top:"80%",zIndex:60}}>Enable audio</button>}
     {failed && <p role="alert">Unable to play {asset.name}. Reload the overlay to refresh its media.</p>}
   </>;
 }

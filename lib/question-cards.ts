@@ -168,6 +168,28 @@ export function isAnyCardShowing(project:Project,states:Record<string,CardState>
   return cardPhase(project,tool,state,now)!=='hidden';
  });
 }
+/** Whether any card that REPLACES the main background is currently
+ *  showing on the overlay (Defect 1, Jessica 2026-12-17 21:20 CST):
+ *  when a pull is triggered the main background is hidden and
+ *  replaced by the question card — the card must not sit as a panel
+ *  over the still-visible backdrop — and when the card is hidden
+ *  (press 3) the overlay reverts to the animated background. Covers
+ *  every draw that renders as a card — the one question card
+ *  (Trivia), a random picker (Pick Five, Would You Rather) and a
+ *  blank card — in any phase but hidden. Info tools are NOT counted:
+ *  the scoreboard marks sit on the background itself, and after a
+ *  Reset the scoreboard is always showing, so counting it would
+ *  hide the background forever. Unlike isAnyCardShowing above,
+ *  blank cards count here because they render as a card too. */
+export function isOverlayCardShowing(project:Project,states:Record<string,CardState>,now=Date.now()):boolean{
+ return (project.gameTools||[]).some(tool=>{
+  if(!tool.enabled||!tool.inOverlayBuild)return false;
+  if(tool.type!=='question-card'&&tool.type!=='blank-card'&&tool.type!=='random-picker')return false;
+  const state=states[tool.id];
+  if(!state)return false;
+  return cardPhase(project,tool,state,now)!=='hidden';
+ });
+}
 /** Set an image as the background of every question card in the
  *  project — the Library's "Use as question card background" action.
  *  Writes the asset key as backgroundKey and the full-overlay box

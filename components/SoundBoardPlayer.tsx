@@ -66,12 +66,22 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
       if (el) void el.play().then(() => setBlocked(false)).catch(() => {});
     }
   };
+  // No "Enable audio" button on the audience overlay (Jessica,
+  // 2026-12-17 20:26): the audio must play, not wait behind a
+  // button the user never put there. Any gesture on the overlay
+  // document itself enables sound here at once, with no visible UI;
+  // every new pad press already re-attempts audible play.
+  useEffect(() => {
+    if (!blocked) return;
+    window.addEventListener("pointerdown", enableAudio);
+    window.addEventListener("keydown", enableAudio);
+    return () => { window.removeEventListener("pointerdown", enableAudio); window.removeEventListener("keydown", enableAudio); };
+  }, [blocked, shown, pads]);
   return <>
     {pads.map(pad => {
       const asset = assetsByKey.get(pad.assetKey);
       if (!asset?.url) return null;
       return <audio key={pad.id} ref={el => { if (el) elements.current.set(pad.id, el); else elements.current.delete(pad.id); }} src={asset.url} preload="auto" loop={asset.edits?.loop ?? false} />;
     })}
-    {blocked && <button type="button" onClick={enableAudio} style={{ position: "absolute", left: "30%", top: "80%", zIndex: 60 }}>Enable audio</button>}
   </>;
 }

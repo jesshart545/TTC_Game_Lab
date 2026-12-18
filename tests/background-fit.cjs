@@ -18,13 +18,16 @@ console.log('PASS: background fit survives saved edits; background placement hon
 // gesture: without a fallback it sits paused on a black frame — the
 // Game Start countdown played but its numbers were never seen
 // (re-test, 2026-12-17). Both players that show a video fall back
-// to muted playback so the audience still sees the visuals, and
-// the host can turn sound on with the Enable audio button.
+// to muted playback so the audience still sees the visuals. The
+// Enable audio button is GONE from the overlay (Jessica,
+// 2026-12-17 20:26) — any gesture on the overlay document itself
+// turns sound on at once, with no visible button.
 {
  const overlayAsset = fs.readFileSync('components/OverlayAsset.tsx', 'utf8');
  assert.ok(overlayAsset.includes('mutedFallback'), 'OverlayAsset keeps a muted fallback for blocked autoplay');
  assert.ok(overlayAsset.includes("muted={!(e.sound??true)||mutedFallback}"), 'OverlayAsset renders muted while the fallback is on, so React never un-mutes it');
- assert.ok(overlayAsset.includes('shouldPlay&&(blocked||mutedFallback)'), 'the Enable audio button stays available while the fallback is on');
+ assert.ok(!overlayAsset.includes('>Enable audio'), 'no Enable audio button renders on the overlay');
+ assert.ok(overlayAsset.includes('window.addEventListener("pointerdown",enable)'), 'any gesture on the overlay document turns sound on at once, with no visible button');
  const compositionPlayer = fs.readFileSync('components/CompositionPlayer.tsx', 'utf8');
  assert.ok(compositionPlayer.includes("if (clip.track === 'video') { element.muted = true;"), 'CompositionPlayer falls back to muted playback for a blocked video clip');
  console.log('PASS: a video whose autoplay with sound is blocked falls back to muted playback in both players, so its visuals always show.');

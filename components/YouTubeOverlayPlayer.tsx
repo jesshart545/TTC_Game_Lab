@@ -27,6 +27,9 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   const statusCallback = useRef(onStatus); statusCallback.current = onStatus;
   const [ready, setReady] = useState(false), [hidden, setHidden] = useState(false), [error, setError] = useState("");
   const soundMuted = useRef(true), autoplayBlocked = useRef(false), failed = useRef(false);
+  // A host "Enable audio" request the player has already acted on, and
+  // the moment of the last server-requested unmute attempt (see below).
+  const lastUnmuteRequest = useRef(0), unmuteHealAt = useRef(0);
   const active = Boolean(state && state.action !== "stop" && (state.end === null || state.position < state.end));
   const playbackId = active ? state?.playbackId : undefined;
   const report = (status: string, errorCode?: number) => {
@@ -93,6 +96,25 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     }).catch(() => { clearInterval(readinessTimer);if (!cancelled && !failed.current) { failed.current=true; setHidden(!monitor); setError("YouTube player could not load."); report("error"); } });
     return () => { cancelled = true; if(monitor)privateCallback.current?.(null); clearInterval(readinessTimer);player.current?.destroy(); player.current = null; };
   }, [playbackId]);
+  // Sound on the overlay, path one (Jessica, 2026-12-17 20:18): a
+  // real user gesture ON the overlay document itself — the host
+  // clicking the overlay in a browser tab, or through OBS Interact.
+  // That gesture IS activation, so unmuting under it is allowed and
+  // the clip keeps playing, with sound. The listener adds no visible
+  // UI: the overlay still shows only what the user put on it. It
+  // never runs for the dashboard monitor, which has its own explicit
+  // play-with-sound button under the host's dashboard click.
+  useEffect(() => {
+    if (monitor || !active || !ready) return;
+    const enable = () => {
+      const p = player.current;
+      if (!p || !p.isMuted() || p.getPlayerState() !== 1) return;
+      p.unMute(); p.setVolume(latest.current?.volume ?? 80); p.playVideo();
+    };
+    window.addEventListener("pointerdown", enable);
+    window.addEventListener("keydown", enable);
+    return () => { window.removeEventListener("pointerdown", enable); window.removeEventListener("keydown", enable); };
+  }, [monitor, active, ready, playbackId]);
   const loadedId = useRef("");
   useEffect(() => {
     const p = player.current;
@@ -107,15 +129,44 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
       // never unmute anywhere on this path (see playerVars above).
       if (state.startMuted === true) { p.mute(); soundMuted.current = true; }
       if (state.action === "pause") p.pauseVideo(); else p.playVideo();
-    } else if (state.action === "pause") p.pauseVideo();
+    } else if (state.action === "pause") { unmuteHealAt.current = 0; p.pauseVideo(); }
     else if (state.action === "resume" || state.action === "play") { p.seekTo(youtubePosition(state), true); p.playVideo(); }
+    // Sound on the overlay, path two: the host pressed "Enable audio
+    // on overlay" on the dashboard, which stamps the state with a
+    // fresh unmuteRequestedAt. Try it — once per request, only while
+    // the clip is actually playing (a paused clip is never resumed
+    // by an unmute request). If Chrome refuses by pausing the clip
+    // for unmuting without a gesture, the interval below restores
+    // muted playback at once instead of leaving the show frozen.
+    if (state.unmuteRequestedAt && state.unmuteRequestedAt !== lastUnmuteRequest.current) {
+      lastUnmuteRequest.current = state.unmuteRequestedAt;
+      if (p.getPlayerState() === 1 && p.isMuted()) {
+        p.unMute(); p.setVolume(state.volume); p.playVideo();
+        unmuteHealAt.current = Date.now();
+      }
+    }
     let lastPosition=p.getCurrentTime(), lastProgress=Date.now(), stalled=false;
     const timer = window.setInterval(() => {
       if (failed.current) { clearInterval(timer); return; }
       if (p.getPlayerState() === 0) { clearInterval(timer); return; }
-      const position=p.getCurrentTime(), playerState=p.getPlayerState();
+      const position=p.getCurrentTime(); let playerState=p.getPlayerState();
       if (position !== lastPosition || playerState === 2 || state.action === "pause" || autoplayBlocked.current) {lastPosition=position;lastProgress=Date.now();stalled=false;}
       if (Date.now()-lastProgress >= 15000 && state.action !== "pause" && !autoplayBlocked.current && !stalled) { stalled=true; report("stalled"); }
+      // Self-heal for a server-requested unmute Chrome refused: the
+      // clip paused the moment it was unmuted without a gesture.
+      // Restore muted playback rather than leaving the show silent
+      // AND frozen — the dashboard hears "playing-muted" again.
+      // (A host pause inside this short window is the one thing this
+      // cannot tell apart; it resumes muted once and the host can
+      // pause again.)
+      if (unmuteHealAt.current && Date.now() - unmuteHealAt.current < 1500 && playerState === 2) {
+        unmuteHealAt.current = 0;
+        p.mute(); soundMuted.current = true; p.playVideo(); report("playing-muted");
+        // Re-read: the status line below reports this tick's state,
+        // and the heal just changed it — a stale "paused" here would
+        // contradict the restore the dashboard just heard.
+        playerState = p.getPlayerState();
+      }
       if (playerState === 1 && soundMuted.current !== p.isMuted()) {soundMuted.current=p.isMuted();report(soundMuted.current ? "playing-muted" : "playing");}
       if (latest.current && (playerState === 1 || playerState === 2)) statusCallback.current?.({playbackId:latest.current.playbackId,status:playerState === 1 ? p.isMuted() ? "playing-muted" : "playing" : "paused",position:Math.max(latest.current.start,position)});
       if (state.end !== null && p.getCurrentTime() >= state.end) { clearInterval(timer); p.stopVideo(); setHidden(true); report("ended"); }
