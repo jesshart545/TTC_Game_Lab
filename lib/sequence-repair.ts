@@ -723,6 +723,133 @@ function removeYippeeExtraButtons(project: Project): Project {
   return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
 }
 
+/** The Yippee Ki Yay timer buttons (Jessica, 2026-12-18 16:05–
+ *  16:10 CST): the timer button does ONLY start and pause — press
+ *  once to start, press again while running to pause, and press
+ *  again after it hits zero to restart from the chosen value. It
+ *  does NOT loop, and it can NOT be removed from the question card
+ *  — it lives on the card, glued to the dynamite, permanently.
+ *  The card's button does NOT control the timer — it just lets the
+ *  host determine the value. So:
+ *
+ *  - the separate Show/Hide Timer button comes OUT: Show/Hide is
+ *    handled by the card itself — when the question card shows,
+ *    the timer shows (it lives on the card); when the card hides,
+ *    the timer hides (components/RuntimeActionLayers ToolRun
+ *    renders a countdown only while a card is showing). A Reset
+ *    button comes out too: there is ONE timer button.
+ *  - the ONE remaining timer button is the start/pause toggle,
+ *    relabeled "Start / Pause Timer" — the old "Start/Stop Timer"
+ *    label says "stop", which it never does.
+ *  - five hidden value buttons are minted, one per choice the
+ *    host may pick (5/10/15/20/30 seconds, lib/timer-controls
+ *    TIMER_VALUE_CHOICES): `timer.set.<toolId>.<seconds>`. They
+ *    are sequenceOnly — they never render as dashboard buttons.
+ *    The dashboard renders them as ONE picker (components/
+ *    TimerValuePicker), shown only while a question card is on
+ *    the overlay. One timer, one settable value — never a
+ *    separate clock per value.
+ *
+ *  Gated on the Yippee project only, like the other seeds, and
+ *  keyed on the timer ACTIONS, not on a guessed tool id — the
+ *  live document's buttons are what they are, and the heal fixes
+ *  the document as it stands. Only VISIBLE (non-sequenceOnly)
+ *  show/hide/reset buttons are removed: a hidden one is an
+ *  internal step target of a sequence, and removing it would
+ *  dangle the step the repair below re-points — the repair would
+ *  just recreate it, and the heal would never settle. Runs FIRST
+ *  in the heal, next to removeYippeeExtraButtons, so a cycle step
+ *  that pointed at a removed button is re-pointed by the repair
+ *  to the proper action's button. Idempotent: a second run finds
+ *  no visible show/hide/reset button, one correctly labeled
+ *  toggle, and all five value buttons already in place, and
+ *  returns the same project reference. */
+const TIMER_VALUE_CHOICES = [5, 10, 15, 20, 30];
+const TIMER_TOGGLE_LABEL = 'Start / Pause Timer';
+const TIMER_TOGGLE_DETAIL = 'Start the timer; press again to pause. Press again after it hits zero to restart from the chosen value.';
+
+function seedYippeeTimerControls(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = [...(project.controls || [])];
+  const tools = (project.gameTools || []).filter(t => t.type === 'countdown' && t.enabled);
+  let changed = false;
+  // 1. The visible show/hide/reset buttons come out. The toggle
+  // is the only timer button on the dashboard.
+  for (let i = controls.length - 1; i >= 0; i--) {
+    const action = controls[i].action || '';
+    if (controls[i].sequenceOnly) continue;
+    if (/^timer\.(show|hide|reset)\..+$/.test(action)) {
+      controls.splice(i, 1);
+      changed = true;
+    }
+  }
+  // 2. Exactly one visible start/pause toggle per countdown tool
+  // the document already has timer buttons for — plus one for
+  // every enabled countdown tool, so a timer with no button at
+  // all still gets its single button. Extra visible toggles are
+  // duplicates of the same button and come out; a hidden
+  // (sequenceOnly) toggle is an internal step target and stays.
+  const toolIds = new Set<string>(tools.map(t => t.id));
+  for (const control of controls) {
+    const match = /^timer\.toggle\.(.+)$/.exec(control.action || '');
+    if (match) toolIds.add(match[1]);
+  }
+  for (const toolId of toolIds) {
+    const toggles = controls.filter(c => c.action === `timer.toggle.${toolId}`);
+    const visible = toggles.filter(c => !c.sequenceOnly);
+    if (visible.length > 1) {
+      const keep = visible[0];
+      for (const extra of visible.slice(1)) {
+        controls.splice(controls.indexOf(extra), 1);
+        changed = true;
+      }
+      if (keep.label !== TIMER_TOGGLE_LABEL || keep.detail !== TIMER_TOGGLE_DETAIL) {
+        controls[controls.indexOf(keep)] = { ...keep, label: TIMER_TOGGLE_LABEL, detail: TIMER_TOGGLE_DETAIL };
+        changed = true;
+      }
+    } else if (visible.length === 1) {
+      const keep = visible[0];
+      if (keep.label !== TIMER_TOGGLE_LABEL || keep.detail !== TIMER_TOGGLE_DETAIL) {
+        controls[controls.indexOf(keep)] = { ...keep, label: TIMER_TOGGLE_LABEL, detail: TIMER_TOGGLE_DETAIL };
+        changed = true;
+      }
+    } else if (tools.some(t => t.id === toolId)) {
+      const tool = tools.find(t => t.id === toolId)!;
+      const minted: ProjectEvent = {
+        ...assignControlAction(project, { id: crypto.randomUUID(), label: TIMER_TOGGLE_LABEL, action: '', detail: TIMER_TOGGLE_DETAIL, sequenceOnly: false }, `timer.toggle.${toolId}`),
+        label: TIMER_TOGGLE_LABEL,
+        detail: TIMER_TOGGLE_DETAIL,
+      };
+      controls.push(minted);
+      changed = true;
+    }
+  }
+  // 3. The five value buttons, hidden, one per choice — reused by
+  // action when already there, never duplicated.
+  for (const tool of tools) {
+    for (const seconds of TIMER_VALUE_CHOICES) {
+      const action = `timer.set.${tool.id}.${seconds}`;
+      const existing = controls.find(c => c.action === action);
+      if (existing) {
+        if (!existing.sequenceOnly || existing.label !== `Timer ${seconds} seconds` || existing.detail !== `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`) {
+          controls[controls.indexOf(existing)] = { ...existing, sequenceOnly: true, label: `Timer ${seconds} seconds`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.` };
+          changed = true;
+        }
+        continue;
+      }
+      const minted: ProjectEvent = {
+        ...assignControlAction(project, { id: crypto.randomUUID(), label: `Timer ${seconds} seconds`, action: '', detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true }, action),
+        label: `Timer ${seconds} seconds`,
+        detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`,
+      };
+      controls.push(minted);
+      changed = true;
+    }
+  }
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
 /** Scrub any blank-card state from a project document's saved
  *  card preview states (Jessica, 2026-12-17 19:30 CST: a blank
  *  card must NEVER be visible on the overlay). A preview state
@@ -808,6 +935,7 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   healed = removeYippeeExtraButtons(healed);
+  healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
@@ -822,6 +950,7 @@ export function healProjectDocument(project: Project): Project {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
     healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
+    healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;

@@ -32,3 +32,21 @@ assert.equal(timerControlRequest('Restyle my timer and hide it when it ends',[],
 
 assert.equal(timerControlRequest('Make the timer blue and only show it on the overlay',[],project),null);
 assert.equal(timerControlRequest('Set the timer to 60 seconds and hide it when it ends',[],project),null);
+
+// The timer value (Jessica, 2026-12-18): timer.set chooses the ONE
+// timer's value, and the single start/pause button uses it.
+const {timerAction,TIMER_VALUE_CHOICES}=load('lib/timer-controls.ts');
+assert.deepEqual([...TIMER_VALUE_CHOICES],[5,10,15,20,30]);
+const parsedSet=timerAction('timer.set.timer.30');assert.equal(parsedSet.operation,'set');assert.equal(parsedSet.toolId,'timer');assert.equal(parsedSet.seconds,30);
+assert.equal(timerAction('timer.set.timer'),null);
+assert.equal(timerAction('timer.show.timer').operation,'show');
+let picked=timerTransition(undefined,'set',10,1000);assert.equal(picked.running,false);assert.equal(picked.remaining,10);assert.equal(picked.seconds,10);
+picked=timerTransition(picked,'toggle',135,2000);assert.equal(picked.running,true);assert.equal(picked.remaining,10);
+let resetPicked=timerTransition(undefined,'set',15,1000);
+resetPicked=timerTransition(resetPicked,'toggle',135,2000);
+resetPicked=timerTransition(resetPicked,'reset',135,5000);assert.equal(resetPicked.remaining,15);assert.equal(resetPicked.running,false);
+// A timer that has hit zero has STOPPED: one press restarts it from
+// the chosen value — not a press to stop and another to start.
+let zero=timerTransition(undefined,'show',20,1000);
+zero=timerTransition(zero,'toggle',20,2000);assert.equal(zero.running,true);
+zero=timerTransition(zero,'toggle',20,22000);assert.equal(zero.running,true);assert.equal(zero.remaining,20);

@@ -57,15 +57,19 @@ const scoreboard={id:'sb1',type:'scoreboard',name:'Scoreboard',enabled:true,inTo
 eq(buildReadiness(base([wheel,countdown,scoreboard])),[],'the full old default shape publishes clean');
 console.log('PASS: unconnected tools are unused options and never block publishing.');
 
-// 6. A CONNECTED timer still owes its specific buttons: one timer button
-// is not enough, and wiring all three operations clears the row. The
-// specific-button rules are untouched for tools that are in the game.
+// 6. A CONNECTED timer owes its ONE specific button: the Start/pause
+// toggle (Jessica, 2026-12-18). Show and Hide are handled by the
+// question card itself, so they are no longer owed — a timer with
+// only a Show button is still missing its button, and a timer with
+// only the toggle is fully wired.
 const partial=base([countdown],[{id:'t-show',label:'Show Countdown',action:'timer.show.cd1',detail:'',toolIds:['cd1']}]);
-assert(buildReadiness(partial).some(i=>i.id==='timer-controls-cd1'),'a connected countdown still needs Show, Start/pause and Hide');
+assert(buildReadiness(partial).some(i=>i.id==='timer-controls-cd1'),'a connected countdown with only Show still needs its Start/pause button');
 const wired=base([countdown],['show','toggle','hide'].map(op=>({id:'t-'+op,label:op+' Countdown',action:'timer.'+op+'.cd1',detail:'',toolIds:['cd1']})));
 assert(!buildReadiness(wired).some(i=>i.id==='timer-controls-cd1'),'a fully wired countdown has no timer row');
-eq(buildReadiness(wired),[],'a fully wired countdown publishes clean');
-console.log('PASS: connected timers keep their specific-button rule; unconnected timers have none.');
+const single=base([countdown],[{id:'t-toggle',label:'Start / Pause Timer',action:'timer.toggle.cd1',detail:'',toolIds:['cd1']}]);
+assert(!buildReadiness(single).some(i=>i.id==='timer-controls-cd1'),'one Start/pause button is the whole timer wiring now');
+eq(buildReadiness(single),[],'a single-button countdown publishes clean');
+console.log('PASS: connected timers owe only their Start/pause button; unconnected timers have none.');
 
 // 7. Adding a tool as a feature still wires its standard dashboard
 // button in the same action — the add path is untouched.

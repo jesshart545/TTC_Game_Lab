@@ -1,0 +1,45 @@
+"use client";
+import { useState } from "react";
+import type { GameTool, Project, ProjectEvent } from "../lib/project";
+import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
+
+/**
+ * The timer-value picker (Jessica, 2026-12-18): when the question
+ * card button is pressed and the card shows on the overlay, the
+ * host chooses the timer VALUE here — 5, 10, 15, 20 or 30 seconds.
+ * The choice sets the ONE timer (Pick Five Timer); the single
+ * timer button then starts and pauses it. The five choices are
+ * hidden dashboard controls (`timer.set.<toolId>.<seconds>`,
+ * minted by the Yippee heal in lib/sequence-repair) fired through
+ * the normal dashboard trigger, so the same press works in
+ * staging and on the live dashboard. The picker renders nothing
+ * when the tool has no value buttons — it never invents a
+ * control, and it never shows when no question card is up (the
+ * parent gates it on a showing card).
+ */
+export default function TimerValuePicker({ project, tool, onTrigger }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void> }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const controls = (project.controls || []).filter(c => TIMER_VALUE_CHOICES.some(seconds => c.action === `timer.set.${tool.id}.${seconds}`));
+  if (!controls.length) return null;
+  const active = picked ?? (Number(tool.config.seconds) || 0);
+  return <section className="card-host timer-value-picker" aria-label={`${tool.name} timer value`}>
+    <h3>Timer value</h3>
+    <p>Choose how long the timer runs for this question. The timer button starts and pauses it.</p>
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {TIMER_VALUE_CHOICES.map(seconds => {
+        const control = controls.find(c => c.action === `timer.set.${tool.id}.${seconds}`);
+        if (!control) return null;
+        return <button key={seconds} type="button" aria-pressed={active === seconds} aria-label={`Set the timer to ${seconds} seconds`} onClick={() => {
+          setError(""); setPicked(seconds);
+          try {
+            const result = onTrigger(control);
+            if (result && typeof (result as Promise<void>).catch === "function") void (result as Promise<void>).catch(e => setError(e instanceof Error ? e.message : "Could not set the timer value."));
+          } catch (e) { setError(e instanceof Error ? e.message : "Could not set the timer value."); }
+        }} style={{ flex: "1 1 0", fontWeight: active === seconds ? 900 : 400, padding: "10px 0" }}>{seconds} sec</button>;
+      })}
+    </div>
+    <p aria-live="polite">{active ? `Timer set to ${active} seconds.` : "No timer value chosen yet."}</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
