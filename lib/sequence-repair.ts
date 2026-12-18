@@ -2,6 +2,7 @@ import { dashboardTargets } from './dashboard-actions';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, type CardState } from './question-cards';
+import { seedYippeeSoundBoard } from './yippee-sound-board';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -654,7 +655,8 @@ function scrubBlankCardStates(project: Project): Project {
 /** Heal one project document AND its published snapshot, in place
  *  order: the Yippee Trivia cycle seed (the card must EXIST before
  *  the repair can re-point steps at it), sequence repair, wheel
- *  segment canonicalization, the Yippee Background-only seed. This is the ONE heal every writer
+ *  segment canonicalization, the Yippee Background-only seed, the
+ *  Yippee sound-board seed. This is the ONE heal every writer
  *  must call — POST /api/projects (the choke point for Jewel, the
  *  AI, clones and stale bundles), the project load/save helpers,
  *  and the builder page — because the live server resolves a posted
@@ -674,6 +676,7 @@ export function healProjectDocument(project: Project): Project {
   healed = repairWheelStyle(healed);
   healed = scrubBlankCardStates(healed);
   healed = seedBackgroundOnly(healed);
+  healed = seedYippeeSoundBoard(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
@@ -685,6 +688,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairWheelStyle(healedSnapshot);
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
   }
   return healed;

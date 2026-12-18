@@ -529,10 +529,15 @@ console.log('PASS: the Upload button is always on the one Imagine and Create pag
   const overlay = fs.readFileSync(path.resolve('app/published/[slug]/overlay/page.tsx'), 'utf8');
   // Fire-only tools never render as static panels in the published map:
   // ToolRun owns them when fired, exactly as the editor does.
-  for (const type of ['blank-board', 'wheel', 'dice', 'coin-toss', 'poll', 'trivia-list']) {
+  // (2026-12-17 — youtube, card-list and question-card joined the
+  // fire-only set: YouTubeOverlayPlayer owns the YouTube tool and
+  // QuestionCards owns the card draws, so a standing panel for one of
+  // them was just its dark #101827 toolStyle box with nothing in it —
+  // the unexplained black tile layered on the overlay.)
+  for (const type of ['blank-board', 'wheel', 'dice', 'coin-toss', 'poll', 'trivia-list', 'youtube', 'card-list', 'question-card']) {
     assert.ok(overlay.includes(`activeTool.type==="${type}"`), `the published overlay map names ${type}`);
   }
-  assert.ok(overlay.includes('if(activeTool.type==="blank-board"||activeTool.type==="wheel"||activeTool.type==="dice"||activeTool.type==="coin-toss"||activeTool.type==="poll"||activeTool.type==="trivia-list")return null'), 'the published overlay map returns null for fire-only tools instead of rendering them as static panels');
+  assert.ok(overlay.includes('if(activeTool.type==="blank-board"||activeTool.type==="wheel"||activeTool.type==="dice"||activeTool.type==="coin-toss"||activeTool.type==="poll"||activeTool.type==="trivia-list"||activeTool.type==="youtube"||activeTool.type==="card-list"||activeTool.type==="question-card")return null'), 'the published overlay map returns null for fire-only tools instead of rendering them as static panels');
   // The scoreboard is owned by QuestionCards, never by the static map.
   assert.ok(overlay.includes('if(activeTool.type==="scoreboard")return null'), 'the published overlay map returns null for the scoreboard — QuestionCards owns its one copy');
   // The background is the exception and is untouched: the page still
