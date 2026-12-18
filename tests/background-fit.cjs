@@ -18,13 +18,19 @@ console.log('PASS: background fit survives saved edits; background placement hon
 // gesture: without a fallback it sits paused on a black frame — the
 // Game Start countdown played but its numbers were never seen
 // (re-test, 2026-12-17). Both players that show a video fall back
-// to muted playback so the audience still sees the visuals, and
-// the host can turn sound on with the Enable audio button.
+// to muted playback so the audience still sees the visuals.
+// Dashboard-first failure alerts (Jessica, 2026-12-17 20:45/20:46
+// CST): the muted fallback stays, but the Enable audio button is
+// GONE from the overlay — a failure pushed to the overlay does
+// nothing to solve the problem, and the overlay is strictly
+// visual-only. Blocked audio is reported to the dashboard instead,
+// where the host sees it and can act.
 {
  const overlayAsset = fs.readFileSync('components/OverlayAsset.tsx', 'utf8');
  assert.ok(overlayAsset.includes('mutedFallback'), 'OverlayAsset keeps a muted fallback for blocked autoplay');
  assert.ok(overlayAsset.includes("muted={!(e.sound??true)||mutedFallback}"), 'OverlayAsset renders muted while the fallback is on, so React never un-mutes it');
- assert.ok(overlayAsset.includes('shouldPlay&&(blocked||mutedFallback)'), 'the Enable audio button stays available while the fallback is on');
+ assert.ok(!overlayAsset.includes('>Enable audio'), 'no Enable audio button renders on the overlay — the failure alerts the host on the dashboard instead');
+ assert.ok(overlayAsset.includes('onFailure'), 'OverlayAsset reports a failed asset to the dashboard instead');
  const compositionPlayer = fs.readFileSync('components/CompositionPlayer.tsx', 'utf8');
  assert.ok(compositionPlayer.includes("if (clip.track === 'video') { element.muted = true;"), 'CompositionPlayer falls back to muted playback for a blocked video clip');
  console.log('PASS: a video whose autoplay with sound is blocked falls back to muted playback in both players, so its visuals always show.');

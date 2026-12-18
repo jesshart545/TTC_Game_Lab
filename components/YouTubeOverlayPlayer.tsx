@@ -141,7 +141,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     <div style={monitor ? { width: "100%", height: "100%" } : { position: "absolute", left: state.placement.x+"%", top: state.placement.y+"%", width: state.placement.width+"%", height: state.placement.height+"%", background: "#000" }}>
     {state.durationSeconds != null && <span style={{position:"absolute",top:-24,right:0,color:"white",background:"#101827",padding:"2px 6px",fontSize:12}}>Video length: {formatYoutubeDuration(state.durationSeconds)}</span>}
     <div ref={root} style={{ width: "100%", height: "100%" }}/>
-    {error && <p role="alert" style={{ position:"absolute",inset:0,padding:24,background:"#101827",color:"white" }}>{error}</p>}
+    {error && monitor && <p role="alert" style={{ position:"absolute",inset:0,padding:24,background:"#101827",color:"white" }}>{error}</p>}
     </div>
     {!monitor && sticker && <img src={YOUTUBE_BOW_STICKER_ART} alt="Gift bow sticker covering the video title" style={{ position: "absolute", left: stickerLeft+"%", top: stickerTop+"%", width: stickerWidth+"%", height: stickerHeight+"%", zIndex: 81, pointerEvents: "none" }} />}
   </section>;

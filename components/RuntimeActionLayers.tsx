@@ -214,25 +214,28 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  const [counts,setCounts]=useState<number[]>(options.map(()=>0));
  const [voted,setVoted]=useState<number|null>(null);
  const [eventId,setEventId]=useState<number|null>(null);
- const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const endpoint=`/api/live/${encodeURIComponent(slug)}/poll/${encodeURIComponent(tool.id)}?control=${encodeURIComponent(controlId)}`;
  const apply=useCallback((data:{eventId:number;counts:{option:number;votes:number}[];voted:number|null})=>{
-   setCounts(options.map((_,i)=>data.counts.find(row=>row.option===i)?.votes || 0));setVoted(data.voted);setEventId(data.eventId);setError("");
+   setCounts(options.map((_,i)=>data.counts.find(row=>row.option===i)?.votes || 0));setVoted(data.voted);setEventId(data.eventId);
  },[options.length]);
  useEffect(()=>{
    if(!live)return;
    let cancelled=false;let timer:ReturnType<typeof setTimeout>;
-   const refresh=async()=>{try{const response=await fetch(endpoint,{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error || "Unable to load votes.");if(!cancelled)apply(data);}catch(e){if(!cancelled)setError(e instanceof Error?e.message:"Unable to load votes.");}finally{if(!cancelled)timer=setTimeout(refresh,1000);}};
+   // No failure state ever renders on the overlay (Jessica,
+   // 2026-12-17 20:46 CST): a vote load that fails leaves the
+   // counts as they are, and a failed vote leaves the button
+   // enabled so the voter can simply try again.
+   const refresh=async()=>{try{const response=await fetch(endpoint,{cache:"no-store"});const data=await response.json();if(!response.ok)throw new Error(data.error || "Unable to load votes.");if(!cancelled)apply(data);}catch{}finally{if(!cancelled)timer=setTimeout(refresh,1000);}};
    void refresh();return()=>{cancelled=true;clearTimeout(timer);};
  },[live,endpoint,apply]);
  async function vote(option:number) {
    if(voted!==null || busy)return;
    if(!live){setCounts(values=>values.map((n,i)=>i===option?n+1:n));setVoted(option);return;}
    setBusy(true);
-   try{const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({option,eventId})});const data=await response.json();if(!response.ok)throw new Error(data.error || "Vote failed.");apply(data);}catch(e){setError(e instanceof Error?e.message:"Vote failed.");}finally{setBusy(false);}
+   try{const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({option,eventId})});const data=await response.json();if(!response.ok)throw new Error(data.error || "Vote failed.");apply(data);}catch{}finally{setBusy(false);}
  }
- return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
+ return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}</>;
 }
 
 function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true, cardShowing = true, spinCount = 0 }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean; cardShowing?: boolean; spinCount?: number }) {
@@ -353,15 +356,20 @@ export function ControlAppearancePreview({control,project,state,states}:{control
 }
 
 
-function MediaRun({asset,onEnd}:{asset:ProjectAsset;onEnd:()=>void}) {
+function MediaRun({asset,onEnd,onFailure}:{asset:ProjectAsset;onEnd:()=>void;onFailure?:(failure:{assetName:string;kind:string})=>void}) {
   const media=useRef<HTMLMediaElement|null>(null);
-  const [blocked,setBlocked]=useState(false);
-  const [failed,setFailed]=useState(false);
-  useEffect(()=>{const element=media.current;if(element){element.volume=Math.max(0,Math.min(1,(asset.edits?.volume??80)/100));element.muted=!(asset.edits?.sound??["audio","video"].includes(mediaKind(asset)));element.loop=asset.edits?.loop??false;void element.play().catch(()=>setBlocked(true));}},[asset.edits?.volume,asset.edits?.sound,asset.edits?.loop]);
-  const start=()=>{void media.current?.play().then(()=>setBlocked(false)).catch(()=>setFailed(true));};
-  return <>{mediaKind(asset)==="video" ? <video ref={media as import("react").Ref<HTMLVideoElement>} aria-label={asset.name} src={asset.url} autoPlay playsInline style={{width:"100%",height:"100%",objectFit:"contain"}} onEnded={onEnd} onError={()=>setFailed(true)}/> : <audio ref={media as import("react").Ref<HTMLAudioElement>} aria-label={asset.name} src={asset.url} autoPlay onEnded={onEnd} onError={()=>setFailed(true)}/>}
-    {blocked && !failed && <button onClick={start} style={{position:"absolute",left:"30%",top:"80%",zIndex:60}}>Enable audio</button>}
-    {failed && <p role="alert">Unable to play {asset.name}. Reload the overlay to refresh its media.</p>}
+  const failureRef=useRef(onFailure);failureRef.current=onFailure;
+  const reportedRef=useRef(false);
+  // Dashboard-first failure alerts (Jessica, 2026-12-17 20:45 CST):
+  // a chained asset that will not play alerts the HOST on the
+  // dashboard, never the audience — no Enable audio button and no
+  // error text render on this overlay (2026-12-17 20:46 CST). The
+  // overlay simply shows the animated background underneath, and
+  // the failure is reported through onFailure when the live page
+  // wires it; staging surfaces pass nothing and stay silent.
+  useEffect(()=>{const element=media.current;if(element){element.volume=Math.max(0,Math.min(1,(asset.edits?.volume??80)/100));element.muted=!(asset.edits?.sound??["audio","video"].includes(mediaKind(asset)));element.loop=asset.edits?.loop??false;void element.play().catch(()=>{});}},[asset.edits?.volume,asset.edits?.sound,asset.edits?.loop]);
+  const reportFailure=()=>{if(reportedRef.current)return;reportedRef.current=true;failureRef.current?.({assetName:asset.name,kind:mediaKind(asset)});};
+  return <>{mediaKind(asset)==="video" ? <video ref={media as import("react").Ref<HTMLVideoElement>} aria-label={asset.name} src={asset.url} autoPlay playsInline style={{width:"100%",height:"100%",objectFit:"contain"}} onEnded={onEnd} onError={reportFailure}/> : <audio ref={media as import("react").Ref<HTMLAudioElement>} aria-label={asset.name} src={asset.url} autoPlay onEnded={onEnd} onError={reportFailure}/>}
   </>;
 }
 
@@ -371,7 +379,7 @@ function motionStyle(run:Run):import("react").CSSProperties{
  return {animation:`overlay-${mode} ${Math.min(5,seconds)}s ${exit?'reverse':'normal'} both`};
 }
 
-export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState> }) {
+export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates, onAlert }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState>; onAlert?: (failure: { assetName: string; kind: string }) => void }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
   // so render each run with its control's CURRENT record: a
@@ -419,7 +427,7 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
     {displayRuns.map(run => run.tool ? null : run.compositionId ? (() => {
       const composition = project.compositions?.find(c => c.id === run.compositionId);
       return composition ? <CompositionPlayer key={run.id} composition={composition} assets={project.assets} placement={run.control.overlayResult || defaultOverlayResult} startedAt={run.at} onEnd={() => runtime.remove(run.id)}/> : null;
-    })() : run.asset ? <div key={run.id} style={{position:"absolute",...(run.control.overlayResult?{left:run.control.overlayResult.x+"%",top:run.control.overlayResult.y+"%",width:run.control.overlayResult.width+"%",height:run.control.overlayResult.height+"%"}:{inset:0}),zIndex:run.control.overlayResult?.layer??20,...motionStyle(run)}}>{["video","audio"].includes(mediaKind(run.asset)) ? <MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)}/> : <img src={run.asset.url} alt={run.asset.name} style={{width:"100%",height:"100%",objectFit:"contain",...overlayAssetStyle({...run.asset,edits:{...run.asset.edits,placement:undefined}})}}/>}</div> : null)}
+    })() : run.asset ? <div key={run.id} style={{position:"absolute",...(run.control.overlayResult?{left:run.control.overlayResult.x+"%",top:run.control.overlayResult.y+"%",width:run.control.overlayResult.width+"%",height:run.control.overlayResult.height+"%"}:{inset:0}),zIndex:run.control.overlayResult?.layer??20,...motionStyle(run)}}>{["video","audio"].includes(mediaKind(run.asset)) ? <MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)} onFailure={onAlert}/> : <img src={run.asset.url} alt={run.asset.name} style={{width:"100%",height:"100%",objectFit:"contain",...overlayAssetStyle({...run.asset,edits:{...run.asset.edits,placement:undefined}})}}/>}</div> : null)}
   </>;
 }
 

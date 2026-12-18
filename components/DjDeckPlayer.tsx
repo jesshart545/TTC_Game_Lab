@@ -67,7 +67,7 @@ export function DjDeckVisual({ tool, project, state, preview = false }: { tool: 
   </div>;
 }
 
-export function DjDeckEngine({ project, tool, state }: { project: Project; tool: GameTool; state?: DjState | null }) {
+export function DjDeckEngine({ project, tool, state, onAudioBlocked }: { project: Project; tool: GameTool; state?: DjState | null; onAudioBlocked?: () => void }) {
   const tracks = useMemo(() => deckTracks(project, tool), [project, tool]);
   const { durations, correctDuration } = useDjDurations(tracks);
   const stateRef = useRef(state || freshDjState());
@@ -80,7 +80,18 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
   const fadeRef = useRef<HTMLAudioElement | null>(null);
   const loadedKey = useRef<string | null>(null);
   const fadeLoadedKey = useRef<string | null>(null);
-  const [blocked, setBlocked] = useState(false);
+  // Dashboard-first failure alerts (Jessica, 2026-12-17 20:45 CST):
+  // when the browser blocks this deck's audio, the failure alerts
+  // the HOST on the dashboard — it is NOT pushed to the overlay
+  // (2026-12-17 20:46 CST). No Enable audio button renders here:
+  // the overlay is strictly visual-only, no clickable elements.
+  // The engine keeps retrying play() on its sync loop, so a
+  // dashboard Play press retries the sound; the report fires once
+  // per blocked episode so the banner never floods.
+  const blockedRef = useRef(false);
+  const audioBlockedRef = useRef(onAudioBlocked); audioBlockedRef.current = onAudioBlocked;
+  const noteBlocked = () => { if (!blockedRef.current) { blockedRef.current = true; audioBlockedRef.current?.(); } };
+  const notePlaying = () => { blockedRef.current = false; };
 
   useEffect(() => {
     const sync = () => {
@@ -112,10 +123,10 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
         main.src = current.url;
         loadedKey.current = current.key;
         try { main.currentTime = target.position; } catch { /* not ready */ }
-        if (target.status === "playing") void main.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        if (target.status === "playing") void main.play().then(notePlaying).catch(noteBlocked);
       } else {
         if (Math.abs(main.currentTime - target.position) > 2.5 && !main.seeking) { try { main.currentTime = target.position; } catch { /* not ready */ } }
-        if (target.status === "playing" && main.paused) void main.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        if (target.status === "playing" && main.paused) void main.play().then(notePlaying).catch(noteBlocked);
         if (target.status === "paused" && !main.paused) main.pause();
       }
       if (target.fade && fadeEl) {
@@ -151,16 +162,8 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
     const el = mainRef.current;
     if (key && el && el.currentTime > 0) correctDuration(key, el.currentTime);
   };
-  const enableAudio = () => {
-    const st = stateRef.current;
-    if (st.status === "playing") {
-      void mainRef.current?.play().then(() => setBlocked(false)).catch(() => {});
-      if (st.fade) void fadeRef.current?.play().catch(() => {});
-    }
-  };
   return <>
     <audio ref={mainRef} preload="auto" onEnded={handleEnded} />
     <audio ref={fadeRef} preload="auto" />
-    {blocked && <button type="button" onClick={enableAudio} style={{ position: "absolute", left: "30%", top: "80%", zIndex: 60 }}>Enable audio</button>}
   </>;
 }

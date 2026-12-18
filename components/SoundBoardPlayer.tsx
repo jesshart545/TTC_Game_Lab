@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { GameTool, Project } from "../lib/project";
 import { freshSoundBoardState, soundPadsOf, type SoundBoardState } from "../lib/sound-board";
 import "./audio-tools.css";
@@ -26,7 +26,7 @@ export function SoundBoardVisual({ tool, state, preview = false }: { tool: GameT
   </div>;
 }
 
-export function SoundBoardEngine({ project, tool, state }: { project: Project; tool: GameTool; state?: SoundBoardState | null }) {
+export function SoundBoardEngine({ project, tool, state, onAudioBlocked }: { project: Project; tool: GameTool; state?: SoundBoardState | null; onAudioBlocked?: () => void }) {
   const pads = useMemo(() => soundPadsOf(tool.config), [tool.config]);
   const assetsByKey = useMemo(() => {
     const map = new Map<string, Project["assets"][number]>();
@@ -38,8 +38,15 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
   }, [project.assets]);
   const elements = useRef(new Map<string, HTMLAudioElement>());
   const lastNonce = useRef<Record<string, number>>({});
-  const [blocked, setBlocked] = useState(false);
   const shown = state || freshSoundBoardState();
+  // Dashboard-first failure alerts (Jessica, 2026-12-17 20:45 CST):
+  // a blocked pad alerts the HOST on the dashboard, never the
+  // audience — no Enable audio button renders on this overlay
+  // (strictly visual-only), and the report fires once per blocked
+  // episode so the banner never floods.
+  const blockedRef = useRef(false);
+  const audioBlockedRef = useRef(onAudioBlocked); audioBlockedRef.current = onAudioBlocked;
+  const noteBlocked = () => { if (!blockedRef.current) { blockedRef.current = true; audioBlockedRef.current?.(); } };
 
   useEffect(() => {
     for (const pad of pads) {
@@ -51,7 +58,7 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
       lastNonce.current[pad.id] = nonce;
       if (padState?.playing) {
         el.currentTime = 0;
-        void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        void el.play().then(() => { blockedRef.current = false; }).catch(noteBlocked);
       } else {
         el.pause();
         el.currentTime = 0;
@@ -59,19 +66,11 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
     }
   }, [shown, pads]);
 
-  const enableAudio = () => {
-    for (const pad of pads) {
-      if (!shown.pads[pad.id]?.playing) continue;
-      const el = elements.current.get(pad.id);
-      if (el) void el.play().then(() => setBlocked(false)).catch(() => {});
-    }
-  };
   return <>
     {pads.map(pad => {
       const asset = assetsByKey.get(pad.assetKey);
       if (!asset?.url) return null;
       return <audio key={pad.id} ref={el => { if (el) elements.current.set(pad.id, el); else elements.current.delete(pad.id); }} src={asset.url} preload="auto" loop={asset.edits?.loop ?? false} />;
     })}
-    {blocked && <button type="button" onClick={enableAudio} style={{ position: "absolute", left: "30%", top: "80%", zIndex: 60 }}>Enable audio</button>}
   </>;
 }

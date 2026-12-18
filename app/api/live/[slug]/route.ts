@@ -14,6 +14,9 @@ import { randomUUID, randomInt } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, accusationVerdict, readCityCrimeSceneLiveState, ccssProgress, ccssUnlocksForRevealedClues, ccssQuestioningOpen, ccssHelperAvailable, generalizedKeyEvidence } from "../../../../lib/city-crime-scene";
 import { verifyYoutube } from "../../../../lib/youtube-server";
 import { recordFailure } from "../../../../lib/failure-log";
+import { recordLiveAlert, clearLiveAlerts } from "../../../../lib/live-alerts-server";
+import { alertForCardError, alertForControlError, wheelMissingArtAlert } from "../../../../lib/live-alerts";
+import { chanceArtUrl } from "../../../../lib/chance-art";
 import { youtubeId, youtubePosition, safeYoutubePlacement, safeYoutubeSticker } from "../../../../lib/youtube";
 import type { YouTubeState } from "../../../../lib/youtube";
 
@@ -351,6 +354,10 @@ export async function POST(request: Request, context: Context) {
     try{ await resetAudioStates(live.db,live.project); }catch{}
     const payload={at:Date.now(),wipe:!!body.wipeEdits};
     const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-game','reset',${payload}) RETURNING id`;
+    // A reset puts the show back at its opening: every open alert
+    // clears with it — the host never has to dismiss a failure the
+    // reset already resolved.
+    await clearLiveAlerts(live.db,live.project.id);
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
 
@@ -404,7 +411,7 @@ export async function POST(request: Request, context: Context) {
         if (!id || !Number.isFinite(start) || start < 0 || start > 86400 || end !== null && (!Number.isFinite(end) || end <= start || end > 86400) || !Number.isFinite(volume) || volume < 0 || volume > 100) return NextResponse.json({ error: "Choose a valid video, clip range and volume." }, { status: 400 });
         const region = /^[A-Z]{2}$/.test(body.youtube.region || "") ? body.youtube.region : "US";
         const verified = await verifyYoutube(id, region);
-        if (verified.durationSeconds && (start >= verified.durationSeconds || end !== null && end > verified.durationSeconds + 1)) return NextResponse.json({error:"Choose clip times within the video's length."},{status:400});
+        if (verified.durationSeconds && (start >= verified.durationSeconds || end !== null && end > verified.durationSeconds + 1)) { await recordLiveAlert(live.db,live.project.id,{kind:"youtube",toolName:"YouTube",message:"YouTube: the clip times are outside the video's length.",resolve:"Choose clip times within the video's length on the dashboard. The overlay stayed on the animated background — the audience saw nothing wrong."}); return NextResponse.json({error:"Choose clip times within the video's length."},{status:400}); }
         // "stage" pushes the whole package — clip in its frame with the bow
         // sticker placed — to the overlay all at once, and it lands PAUSED;
         // the host starts it from the dashboard. It is a pause state, not
@@ -425,6 +432,10 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ ok: true, id: Number(rows[0].id), state });
     } catch(error) {
       await recordFailure({ kind: "live", source: "live/youtube", status: 502, message: error instanceof Error ? error.message : "YouTube playback could not be started.", projectId: live.project.id, projectName: live.project.name });
+      // The host pressed Play and nothing will play: alert on the
+      // dashboard, where the host is — never on the overlay.
+      const alert=alertForControlError("YouTube",error) || {kind:"youtube" as const,toolName:"YouTube",message:`YouTube: ${error instanceof Error ? error.message : "YouTube playback could not be started."}`.slice(0,300),resolve:"Try another video on the dashboard, or retry this one. The overlay stayed on the animated background — the audience saw nothing wrong."};
+      await recordLiveAlert(live.db,live.project.id,alert);
       return NextResponse.json({ error: error instanceof Error ? error.message : "YouTube playback could not be started." }, { status: 502 });
     }
   }
@@ -452,6 +463,10 @@ export async function POST(request: Request, context: Context) {
       // the overlay, and the host sees the error instead of a
       // blank trivia card.
       if (typeof question.prompt !== "string" || !question.prompt.trim()) {
+        // The draw produced nothing — no event is recorded and
+        // nothing renders on the overlay — so the host is told HERE,
+        // on the dashboard, instead of seeing a blank trivia card.
+        await recordLiveAlert(live.db,live.project.id,{kind:"draw",toolId:triviaTool.id,toolName:triviaTool.name,message:`${triviaTool.name} draw failed — that trivia cell has no question to show. No card went out.`,resolve:`Add a question to that trivia cell in the builder, then draw again. The overlay stayed on the animated background — the audience saw nothing wrong.`});
         return NextResponse.json({ error: "That trivia cell has no question to show." }, { status: 400 });
       }
       payload = { action, categoryIndex, questionIndex, category: category.name || "Trivia", value: question.value || 0, prompt: question.prompt || "", source: question.source || "", sourceUrl: question.sourceUrl || "" };
@@ -473,7 +488,7 @@ export async function POST(request: Request, context: Context) {
   }
   const connectionError=controlConnectionError(live.project,control);if(connectionError)return NextResponse.json({error:connectionError},{status:409});
   const legacyPicker=live.project.gameTools.find(t=>t.type==='random-picker'&&control.action===`tool.${t.id}`);
-  const card=legacyPicker?{toolId:legacyPicker.id,action:'draw' as const}:cardControl(control.action);if(card){try{return NextResponse.json({ok:true,state:await changeCard(live.db,live.project,card.toolId,card.action,undefined,String(live.project.gameTools.find(t=>t.id===card.toolId)?.config.text||""))});}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Card action failed."},{status:409});}}
+  const card=legacyPicker?{toolId:legacyPicker.id,action:'draw' as const}:cardControl(control.action);if(card){try{const state=await changeCard(live.db,live.project,card.toolId,card.action,undefined,String(live.project.gameTools.find(t=>t.id===card.toolId)?.config.text||""));await clearLiveAlerts(live.db,live.project.id,'draw',card.toolId);return NextResponse.json({ok:true,state});}catch(e){const tool=live.project.gameTools.find(t=>t.id===card.toolId);const alert=alertForCardError(tool?.name||'This card system',e);if(alert)await recordLiveAlert(live.db,live.project.id,{...alert,toolId:card.toolId});return NextResponse.json({error:e instanceof Error?e.message:"Card action failed."},{status:409});}}
   const timer=timerAction(control.action);
   if(timer){
     const seconds=Math.max(1,Math.min(86400,Number(live.project.gameTools.find(t=>t.id===timer.toolId)!.config.seconds)||10)),at=Date.now(),operation=timer.operation;
@@ -584,7 +599,7 @@ export async function POST(request: Request, context: Context) {
   // and shows nothing — never a "No questions saved" panel on the
   // overlay.
   for(const tool of live.project.gameTools.filter(t=>t.enabled&&control.toolIds?.includes(t.id))){
-    if(tool.type==="trivia-list"&&!(Array.isArray(tool.config.questions)&&tool.config.questions.length))return NextResponse.json({error:"Add questions to "+tool.name+" first."},{status:400});
+    if(tool.type==="trivia-list"&&!(Array.isArray(tool.config.questions)&&tool.config.questions.length)){const alert=alertForControlError(tool.name,new Error("Add questions to "+tool.name+" first."));if(alert)await recordLiveAlert(live.db,live.project.id,{...alert,toolId:tool.id});return NextResponse.json({error:"Add questions to "+tool.name+" first."},{status:400});}
   }
   const outcomes:Record<string,{result:string;segments?:string[]}>= {};
   for(const tool of live.project.gameTools.filter(t=>t.enabled&&control.toolIds?.includes(t.id))){
@@ -595,14 +610,20 @@ export async function POST(request: Request, context: Context) {
         const saved=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='wheel-slots' AND control_id=${tool.id} AND id>${Number(resetRows[0].reset_id)} ORDER BY id DESC LIMIT 1`;
         entries=saved[0]?.payload?.segments||entries;
       }
-      if(!Array.isArray(entries)||!entries.length)return NextResponse.json({error:"Add choices before spinning or picking."},{status:400});
+      if(!Array.isArray(entries)||!entries.length){const alert=alertForControlError(tool.name,new Error("Add choices before spinning or picking."));if(alert)await recordLiveAlert(live.db,live.project.id,{...alert,toolId:tool.id});return NextResponse.json({error:"Add choices before spinning or picking."},{status:400});}
+      // A wheel spun live without its own disc artwork is unfinished
+      // (the publish guard, lib/build-readiness.ts): the spin still
+      // runs on the standard design, but the host is alerted HERE —
+      // the audience sees a working wheel, the host sees the gap.
+      if(String((tool.config as Record<string,unknown>)?.wheelStyle||'')!=='classic'&&!chanceArtUrl(tool,live.project.assets))await recordLiveAlert(live.db,live.project.id,{...wheelMissingArtAlert(tool.name),toolId:tool.id});
+      else await clearLiveAlerts(live.db,live.project.id,'wheel',tool.id);
       const slots=entries.map(String);outcomes[tool.id]={result:slots[randomInt(slots.length)],...(tool.type==="wheel"?{segments:slots}:{})};
     }
     if(tool.type==="coin-toss")outcomes[tool.id]={result:coinOutcome(randomInt(2))};
     if(tool.type==="dice")outcomes[tool.id]={result:String(1+randomInt(Math.min(100,Math.max(2,Math.floor(Number(tool.config.sides)||6)))))};
     if(tool.type==="plinko"){
       const slots=(Array.isArray(tool.config.slots)?tool.config.slots:[]).map(String).filter(Boolean);
-      if(!slots.length)return NextResponse.json({error:"Add prize slots to the Plinko board first."},{status:400});
+      if(!slots.length){const alert=alertForControlError(tool.name,new Error("Add prize slots to the Plinko board first."));if(alert)await recordLiveAlert(live.db,live.project.id,{...alert,toolId:tool.id});return NextResponse.json({error:"Add prize slots to the Plinko board first."},{status:400});}
       outcomes[tool.id]={result:JSON.stringify({winner:randomInt(slots.length),slots})};
     }
   }

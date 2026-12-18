@@ -117,6 +117,74 @@
   letter-spacing: .3px;
 }
 
+/* ---- Live alerts ------------------------------------------------
+   Dashboard-first failure alerts (Jessica, 2026-12-17 20:45 CST):
+   failures alert the host HERE first — the host is working in the
+   dashboard, not watching the overlay — so the banner is prominent
+   and persistent: a red panel at the top of the live controls that
+   stays up until the failure is fixed or the host dismisses that
+   one alert. Nothing in this panel ever reaches the overlay. */
+.dash-remote .dash-alerts {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 2px solid #ff5d5d;
+  border-radius: 14px;
+  background: #3a1016;
+  color: #ffe9e9;
+  box-shadow: 0 0 0 3px rgba(255, 93, 93, .18), 0 8px 22px rgba(0, 0, 0, .45);
+}
+.dash-remote .dash-alerts h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ffb3b3;
+}
+.dash-remote .dash-alerts > p {
+  margin: 0;
+  font-size: 13px;
+  color: #ffd9d9;
+}
+.dash-remote .dash-alerts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.dash-remote .dash-alerts li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 93, 93, .5);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, .3);
+}
+.dash-remote .dash-alerts li strong {
+  font-size: 14px;
+  color: #fff;
+}
+.dash-remote .dash-alerts li span {
+  font-size: 13px;
+  color: #ffe1e1;
+}
+.dash-remote .dash-alerts li small {
+  font-size: 12px;
+  color: #ffb3b3;
+}
+.dash-remote .dash-alerts li button {
+  justify-self: start;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, .35);
+  border-radius: 8px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 /* ---- The keys -------------------------------------------------- */
 .dash-remote .dashboard-preview-buttons,
 .dash-remote .published-controls,
