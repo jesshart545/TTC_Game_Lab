@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { getAuthDb, getDb } from "../../../lib/db";
 import { requireCreator, isAdmin } from "../../../lib/auth/server";
 import { ensureProtectionSchema } from "../../../lib/project-protection";
-import { createHash, randomBytes } from "node:crypto";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, canUseCityCrimeScene, stripCityCrimeSceneTools } from "../../../lib/city-crime-scene";
 import { scrubQuizQuestionsForPublish, scrubTriviaBoardForPublish } from "../../../lib/quiz";
 import { canUseRadioKind } from "../../../lib/project-kinds";
 import { creatorEmailForViewer } from "../../../lib/creator-identity";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { healProjectDocument } from "../../../lib/sequence-repair";
+import { resolvePublishHostKey } from "../../../lib/live-host-key";
 
 export async function GET() {
   const user = await requireCreator();
@@ -170,11 +170,16 @@ async function postProjects(request: Request) {
   if (incoming.publish === true && body.publishedSnapshot) {
     await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
     const existing = await db`SELECT token_hash FROM live_hosts WHERE project_id = ${id}`;
-    const suppliedKey = typeof incoming.hostKey === "string" && /^[a-f0-9]{64}$/.test(incoming.hostKey) ? incoming.hostKey : "";
-    const hostKey = suppliedKey && existing[0]?.token_hash === createHash("sha256").update(suppliedKey).digest("hex") ? suppliedKey : randomBytes(32).toString("hex");
-    const hash = createHash("sha256").update(hostKey).digest("hex");
-    await db`INSERT INTO live_hosts (project_id, token_hash) VALUES (${id}, ${hash}) ON CONFLICT (project_id) DO UPDATE SET token_hash = EXCLUDED.token_hash`;
-    return NextResponse.json({ ok: true, id, hostKey });
+    // Never rotate the host key as a side effect of publishing (see
+    // lib/live-host-key resolvePublishHostKey): the plaintext key
+    // lives only in the publishing browser, so minting a new key here
+    // silently invalidated every dashboard link already handed out
+    // and left the published dashboard sending a dead key that every
+    // live route rejects. A fresh key comes only from the explicit
+    // owner reissue (POST /api/projects/[id]/host-key).
+    const resolved = resolvePublishHostKey(String(existing[0]?.token_hash || ""), typeof incoming.hostKey === "string" ? incoming.hostKey : "");
+    await db`INSERT INTO live_hosts (project_id, token_hash) VALUES (${id}, ${resolved.hash}) ON CONFLICT (project_id) DO UPDATE SET token_hash = EXCLUDED.token_hash`;
+    return NextResponse.json({ ok: true, id, ...(resolved.hostKey ? { hostKey: resolved.hostKey } : { hostKeyRetained: true }) });
   }
   return NextResponse.json({ ok: true, id });
 }

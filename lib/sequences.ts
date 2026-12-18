@@ -14,8 +14,56 @@ export function sequenceControls(project:Project,control:ProjectEvent){
  });
 }
 export type SequenceProgress = Record<string,{signature:string;next:number}>;
+/** Where a host's per-press position survives a reload, a remount or
+ *  a new tab: the dashboard and the draft builder both keep their
+ *  progress in this browser-storage entry (one entry per browser,
+ *  keyed inside by control id). The progress object itself is keyed
+ *  by control id; the signature inside each entry guards against a
+ *  changed step list. Callers load once per mount and save after
+ *  every press; runSequence itself stays pure so tests can pass an
+ *  in-memory progress object. The storage argument exists for tests
+ *  (a fake `{getItem,setItem}`); callers omit it and the guarded
+ *  browser localStorage is used, or nothing when storage is
+ *  unavailable (private mode, server render). */
+const SEQUENCE_PROGRESS_STORAGE_KEY = "ttc-sequence-progress";
+type SequenceStorage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+function sequenceStorage(storage?: SequenceStorage | null): SequenceStorage | null {
+  if (storage !== undefined) return storage;
+  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+}
+export function loadSequenceProgress(storage?: SequenceStorage | null): SequenceProgress {
+  const store = sequenceStorage(storage);
+  if (!store) return {};
+  try {
+    const raw = store.getItem(SEQUENCE_PROGRESS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const next: SequenceProgress = {};
+    for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      const e = entry as { signature?: unknown; next?: unknown };
+      if (e && typeof e.signature === "string" && Number.isSafeInteger(e.next) && (e.next as number) >= 0) next[id] = { signature: e.signature, next: e.next as number };
+    }
+    return next;
+  } catch { return {}; }
+}
+export function saveSequenceProgress(progress: SequenceProgress, storage?: SequenceStorage | null): void {
+  const store = sequenceStorage(storage);
+  if (!store) return;
+  try { store.setItem(SEQUENCE_PROGRESS_STORAGE_KEY, JSON.stringify(progress)); } catch { /* a full or blocked store never breaks a press */ }
+}
 export async function runSequence(project:Project,control:ProjectEvent,execute:(control:ProjectEvent)=>Promise<void>,signal:AbortSignal,progress:SequenceProgress={}){
- const steps=sequenceControls(project,control),signature=JSON.stringify([project.id,control.chain]);
+ const steps=sequenceControls(project,control);
+ // The progress signature is the RESOLVED step actions, not the raw
+ // chain: a heal may rewrite step ids, labels or timing without
+ // changing what a press does, and a signature over the raw chain
+ // would reset the cycle to step 1 on the next press. A reset cycle
+ // is exactly the live Trivia failure (2026-12-17): every press ran
+ // step 1 (show) again — a no-op error while a question was pending,
+ // a fresh draw once the answer was showing — instead of advancing
+ // to reveal, then hide. The actions are what a press executes, so
+ // only a change of actions resets the position.
+ const signature=JSON.stringify([project.id,control.id,steps.map(s=>s.control.action)]);
  const saved=progress[control.id],index=saved?.signature===signature?saved.next:0;
  for(const step of control.sequenceMode==='per-press'?[steps[index%steps.length]]:steps){
   if(signal.aborted)return;
