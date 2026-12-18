@@ -134,7 +134,22 @@ function resolveStepTool(working: Project, sequence: ProjectEvent, stepCount?: n
   const ids = (sequence.toolIds || []).filter(Boolean);
   if (ids.length === 1) {
     const direct = (working.gameTools || []).find(t => t.id === ids[0] && t.enabled);
-    if (direct) return direct;
+    // A trivia-list is a question POOL, never a cycle target: a
+    // sequence whose toolIds point at the pool (a stale build-edit
+    // pointer) must fall through to the question card that draws
+    // from it, or every step stays dangling.
+    if (direct && direct.type !== 'trivia-list') return direct;
+  }
+  // The locked Trivia shape (Jessica, 2026-12-17): a 3-step
+  // sequence called "Trivia" belongs to the Trivia question card —
+  // the card named "Trivia", else the card drawing from a
+  // trivia-list pool. That is the sequence's tool by definition,
+  // not a guess from a vague label.
+  if (norm(sequence.label || '') === 'trivia' && stepCount === 3) {
+    const named = (working.gameTools || []).find(t => t.enabled && t.type === 'question-card' && norm(t.name) === 'trivia');
+    if (named) return named;
+    const pooled = (working.gameTools || []).find(t => t.enabled && t.type === 'question-card' && (working.gameTools || []).some(p => p.enabled && p.type === 'trivia-list' && p.id === (t.config || {}).poolId));
+    if (pooled) return pooled;
   }
   return findNamedTool(working, sequence.label || '', stepCount);
 }
@@ -486,6 +501,119 @@ function seedBackgroundOnly(project: Project): Project {
   return { ...project, controls };
 }
 
+/** The working "Trivia" question-card cycle for Yippee Ki Yay, as
+ *  project data (Jessica, 2026-12-17 20:33 CST: Trivia must be
+ *  functioning correctly — the game is published with a complete
+ *  200-question pool and NO way to draw from it).
+ *
+ *  Root cause, verified from the live published snapshot: the
+ *  snapshot holds the "Trivia Question List (200)" trivia-list
+ *  pool and NO question-card tool at all, and NO control labeled
+ *  "Trivia" — so there is no Trivia button that draws a question
+ *  card on the frame, and the repair (which can only re-point
+ *  existing steps) had nothing to repair. A question card draws
+ *  from tool.config.poolId (lib/question-cards questionPool), so
+ *  the seed guarantees the card exists, is pooled on the trivia
+ *  list, is on the overlay, and has its three single-action
+ *  buttons plus the ONE "Trivia" 3-step per-press cycle (draw →
+ *  reveal → hide) that drives them. Draw-first is enforced by
+ *  the card engine itself (cardTransition 'show' draws before
+ *  anything shows; an empty pool throws and commits nothing).
+ *
+ *  Gated on the Yippee project only, like seedBackgroundOnly.
+ *  Idempotent: a second run finds the card, the buttons and the
+ *  canonical cycle already in place and returns the same project
+ *  reference. One card per project (the owner ruling): an existing
+ *  question card is reused and re-enabled, never duplicated. */
+function seedTriviaQuestionCardCycle(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const pool = (project.gameTools || []).find(t => t.type === 'trivia-list' && t.enabled);
+  if (!pool) return project;
+  const poolId = pool.id;
+  let gameTools = project.gameTools || [];
+  let controls = [...(project.controls || [])];
+  let changed = false;
+  // 1. The question-card tool: the card named "Trivia" first
+  // (re-enabled if it was disabled), else any enabled question
+  // card, else any question card at all; only when none exists is
+  // one minted. A reused card keeps its design — only a missing
+  // poolId, a disabled flag, or a missing overlay placement is
+  // repaired, so a creator's card styling is never overwritten.
+  let tool = gameTools.find(t => t.type === 'question-card' && norm(t.name) === 'trivia')
+    || gameTools.find(t => t.type === 'question-card' && t.enabled)
+    || gameTools.find(t => t.type === 'question-card');
+  if (tool) {
+    if ((tool.config || {}).poolId !== poolId || tool.enabled !== true || tool.inOverlayBuild !== true || tool.inToolbox !== true) {
+      tool = { ...tool, enabled: true, inToolbox: true, inOverlayBuild: true, config: { ...tool.config, poolId } };
+      gameTools = gameTools.map(t => t.id === tool!.id ? tool! : t);
+      changed = true;
+    }
+  } else {
+    const id = 'card-' + crypto.randomUUID();
+    const design = { backgroundKey: '', fontFamily: 'Arial, sans-serif', fontSize: 48, textColor: '#ffffff', backgroundColor: '#101827', accentColor: '#20e8ff', borderRadius: 18, alignment: 'center', vertical: 'center', padding: 28, width: 65, height: 25, x: 17.5, y: 30, marginTop: 6, marginBottom: 6, marginLeft: 5, marginRight: 5, entrance: 'fade', exit: 'fade', entranceSeconds: .5, exitSeconds: .5, delaySeconds: 0, outline: 0, glow: 0 };
+    tool = { id, type: 'question-card', name: 'Trivia', enabled: true, inToolbox: true, inOverlayBuild: true, config: { questionCard: { ...design }, answerCard: { ...design }, poolId } };
+    gameTools = [...gameTools, tool];
+    changed = true;
+  }
+  const cardTool: GameTool = tool;
+  // 2. The three single-action buttons the cycle steps point at,
+  // reused by action exactly as the editor and the repair do.
+  const workingForButtons: Project = { ...project, gameTools, controls };
+  const ensureButton = (action: string, label: string): ProjectEvent => {
+    const existing = controls.find(c => c.action === action);
+    if (existing) return existing;
+    const button = assignControlAction(workingForButtons, { id: crypto.randomUUID(), label, action: '', detail: '', sequenceOnly: true }, action);
+    controls = [...controls, button];
+    changed = true;
+    return button;
+  };
+  const show = ensureButton(`cards.show.${cardTool.id}`, 'Trivia · Show question');
+  const reveal = ensureButton(`cards.reveal.${cardTool.id}`, 'Trivia · Reveal answer');
+  const clear = ensureButton(`cards.clear.${cardTool.id}`, 'Trivia · Hide card');
+  // 3. The ONE "Trivia" cycle: 3 steps, draw → reveal → hide, one
+  // press per step. Any sequence called "Trivia" is rewritten to
+  // this shape in place (same id, so dashboard references
+  // survive); a missing one is minted. Other sequences — "Trivia
+  // Round Start", "Trivia Cards", Game Start — are untouched.
+  const chainOk = (seq: ProjectEvent): boolean => {
+    const chain = seq.chain || [];
+    return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
+      && (seq.toolIds || []).length === 1 && seq.toolIds![0] === cardTool.id
+      && chain.length === 3
+      && chain[0]?.kind === 'control' && chain[0]?.refId === show.id
+      && chain[1]?.kind === 'control' && chain[1]?.refId === reveal.id
+      && chain[2]?.kind === 'control' && chain[2]?.refId === clear.id;
+  };
+  const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
+    { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: show.id, label: 'Trivia · Show question', timing: { mode: 'immediate' } },
+    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: reveal.id, label: 'Trivia · Reveal answer', timing: { mode: 'immediate' } },
+    { id: oldChain[2]?.id || crypto.randomUUID(), kind: 'control', refId: clear.id, label: 'Trivia · Hide card', timing: { mode: 'immediate' } },
+  ]);
+  const triviaSequences = controls.filter(c => c.action === 'sequence' && norm(c.label || '') === 'trivia');
+  if (!triviaSequences.length) {
+    controls = [...controls, {
+      id: crypto.randomUUID(),
+      label: 'Trivia',
+      action: 'sequence',
+      detail: 'Each press runs the next action; repeats after the last.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      toolIds: [cardTool.id],
+      chain: canonicalChain([]),
+    }];
+    changed = true;
+  } else {
+    controls = controls.map((c): ProjectEvent => {
+      if (!(c.action === 'sequence' && norm(c.label || '') === 'trivia')) return c;
+      if (chainOk(c)) return c;
+      changed = true;
+      return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [cardTool.id], chain: canonicalChain(c.chain || []) };
+    });
+  }
+  if (!changed) return project;
+  return { ...project, gameTools, controls };
+}
+
 /** Scrub any blank-card state from a project document's saved
  *  card preview states (Jessica, 2026-12-17 19:30 CST: a blank
  *  card must NEVER be visible on the overlay). A preview state
@@ -538,6 +666,7 @@ function scrubBlankCardStates(project: Project): Project {
  *  tell (by reference) whether a save-back is needed. */
 export function healProjectDocument(project: Project): Project {
   let healed = project;
+  healed = seedTriviaQuestionCardCycle(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
@@ -549,6 +678,7 @@ export function healProjectDocument(project: Project): Project {
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
+    healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);
