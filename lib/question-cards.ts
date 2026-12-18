@@ -52,15 +52,41 @@ export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
 /** The frame's black center, where a framed image draw sits: measured
  *  from the CLEAN definitive frame now used as the question-card
  *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
- *  1344x756 — pure-black scan: the panel runs about x 22–78%,
- *  y 21–79%). The old box (x 15–85%) was measured from the earlier
- *  frame art (image_9c05f11a.jpg) and overhangs this panel onto the
- *  steel rails and the inner edges of the TEAM boards. A framed image
- *  draw uses this box, never the tool's staged placement — that
- *  placement is the standing slot the picker occupies before a draw.
- *  The box is very nearly 16:9, so a 16:9 card image fills it with
- *  almost no crop (objectFit cover in QuestionCards). */
-export const QUESTION_CARD_FRAME_CENTER={x:22,y:21,width:56,height:58};
+ *  1344x756 — pure-black scan: the panel runs about x 22–78%, but the
+ *  VISIBLE black center is smaller: the "YIPPEE KI YAY" title covers
+ *  the top down to ~24% (median title bottom 23.8%) and the dynamite
+ *  bundle starts at ~79% (median dynamite top 79.2%). The old box
+ *  (x 22, y 21, w 56, h 58) started at y 21%, above the title's
+ *  bottom edge, so a drawn image overlapped the title — "slightly
+ *  too big in the frame" (Jessica, 2026-12-17). This box sits inside
+ *  the visible black center (x 23–77%, y 25–78%), clear of the title,
+ *  the dynamite, and the side rails. A framed image draw uses this
+ *  box, never the tool's staged placement — that placement is the
+ *  standing slot the picker occupies before a draw. The box is very
+ *  nearly 16:9, so a 16:9 card image fills it with almost no crop
+ *  (objectFit cover in QuestionCards). */
+export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
+/** The drawn-image placement for a card tool (question-card or
+ *  random-picker): the box a picked image sits in on the frame. The
+ *  host resizes it by drag-and-pull in the staging area (Jessica,
+ *  2026-12-17: sizing is a basic function, available via drag and
+ *  drop and click and pull), and the size persists in the tool's
+ *  config — so a host who drags the Would You Rather image smaller
+ *  keeps it smaller. No saved placement means the frame's black
+ *  center above; the placement is never the tool's staged slot. */
+export function cardImagePlacement(tool:GameTool):{x:number;y:number;width:number;height:number}{
+ const raw=record((tool.config as Record<string,unknown>).cardImagePlacement);
+ return {
+  x:bounded(raw.x,QUESTION_CARD_FRAME_CENTER.x,0,100),
+  y:bounded(raw.y,QUESTION_CARD_FRAME_CENTER.y,0,100),
+  width:bounded(raw.width,QUESTION_CARD_FRAME_CENTER.width,1,100),
+  height:bounded(raw.height,QUESTION_CARD_FRAME_CENTER.height,1,100)};
+}
+/** Write a drawn-image placement into a card tool's config,
+ *  preserving every other design field. */
+export function withCardImagePlacement(tool:GameTool,placement:{x:number;y:number;width:number;height:number}):GameTool{
+ return {...tool,config:{...tool.config,cardImagePlacement:{...placement}}};
+}
 /** Tools whose draws render as question cards: the one Question Cards
  *  tool (owner ruling, one per project) and every random picker — a
  *  picker draw renders through FittedCard (text cards) or as the

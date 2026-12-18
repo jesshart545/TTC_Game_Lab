@@ -39,7 +39,7 @@ const pickerTool = (id, overrides = {}) => ({
 // compare through JSON (the existing tests do the same for
 // vm-created values) rather than by prototype.
 assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
-assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 22, y: 21, width: 56, height: 58 }, 'the black-center box is the clean frame art\'s black panel (pure-black scan: x 22–78%, y 21–79%), inside its border and above its dynamite bundle');
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 23, y: 25, width: 54, height: 53 }, 'the black-center box is the clean frame art\'s VISIBLE black panel (pure-black scan: panel x 22–78%, but the title covers the top to ~24% and the dynamite starts at ~79% — so the box sits inside the visible black, clear of the title and the dynamite)');
 
 const base = projectWith([
   cardTool('cards'),
@@ -250,10 +250,10 @@ function compileQuestionCards() {
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
     const img = container.querySelector('img[src*="wyr.png"]');
     assert(img, 'a framed image draw renders the picked image');
-    assert.equal(img.style.left, '22%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.top, '21%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.width, '56%', 'the framed image sits in the black center, not the staged slot');
-    assert.equal(img.style.height, '58%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.left, '23%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.top, '25%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.width, '54%', 'the framed image sits in the black center, not the staged slot');
+    assert.equal(img.style.height, '53%', 'the framed image sits in the black center, not the staged slot');
     assert.equal(img.style.objectFit, 'cover', 'the framed image fills the black center completely — full-screen on the frame, not a medium letterboxed card');
     const frame = img.closest('div[style*="frame.png"]');
     assert(frame, 'the frame fills the overlay behind the picked image');

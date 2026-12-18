@@ -148,7 +148,15 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
         add({ tool, question, reveal: turn % 2 === 1 }, 60); return;
       }
       if(chosen)result=chosen.result;
-      add({ tool, result, spinNumber }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : 12);
+      // A wheel is a 3-press cycle with an explicit hide (press 3 /
+      // result.hide): it persists on the overlay until the host hides
+      // it (Jessica, 2026-12-17). It must NOT auto-expire after 12
+      // seconds — the host talks through the landed category, and a
+      // wheel that vanishes mid-sentence (or before press 2) is the
+      // flash-then-black the staging test caught. So a wheel run has
+      // no timer; only an explicit hide, a Reset, or a re-spin
+      // (which replaces it) removes it.
+      add({ tool, result, spinNumber }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : tool.type === "wheel" ? Infinity : 12);
     };
     if (control.action.startsWith("background.show.")) { setBackgroundKey(control.action.slice("background.show.".length)); return; }
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
@@ -347,7 +355,7 @@ function motionStyle(run:Run):import("react").CSSProperties{
  return {animation:`overlay-${mode} ${Math.min(5,seconds)}s ${exit?'reverse':'normal'} both`};
 }
 
-export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void }) {
+export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState> }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
   // so render each run with its control's CURRENT record: a
@@ -359,6 +367,20 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   const shown=(run:Run):Run=>{ if(live)return run; const current=(project.controls||[]).find(c=>c.id===run.control.id); return current&&current!==run.control?{...run,control:current}:run; };
   const displayRuns=runtime.runs.map(shown);
   const toolRuns=displayRuns.filter(run=>run.tool);
+  // The card states the frame and the timer read. In the draft they
+  // are the runtime's own (the dashboard fires locally, so the
+  // runtime holds the truth). On the LIVE overlay the card actions
+  // travel through the server (the published dashboard posts card
+  // commands to the card server, never through this runtime's fire),
+  // so the runtime's card states are never updated live — the timer
+  // gating below read them and concluded no card was ever showing,
+  // so the timer never appeared even with a question on the frame
+  // (the staged pieces not functioning together as a working whole,
+  // Jessica 2026-12-17). When the live card states are passed in,
+  // they win per tool and the local states are only the fallback —
+  // so the frame, the scoreboard, and the timer all read the same
+  // live truth the cards themselves render from.
+  const cardStates = liveCardStates ? { ...runtime.cardStates, ...liveCardStates } : runtime.cardStates;
   // The question-card frame is visible only while a drawn card sits
   // on it — the countdown timer renders only then (Jessica,
   // 2026-12-17): it lives on the frame's dynamite box, so with no
@@ -366,9 +388,9 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   // The frame stays once drawn, so the timer ALSO needs a card
   // actually showing (see ToolRun): frameVisible alone is sticky
   // through a clear and would leave the timer up with no question.
-  const frameVisible=isQuestionCardFrameVisible(project,runtime.cardStates);
-  const cardShowing=isAnyCardShowing(project,runtime.cardStates);
-  return <><QuestionCards project={project} states={runtime.cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  const frameVisible=isQuestionCardFrameVisible(project,cardStates);
+  const cardShowing=isAnyCardShowing(project,cardStates);
+  return <><QuestionCards project={project} states={cardStates}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it

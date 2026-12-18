@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { GameTool, Project } from '../lib/project';
 import {GameInfoOverlay} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
-import { bounded, cardDesign, cardDisplayText, cardPhase, isQuestionCardFrameVisible, QUESTION_CARD_FRAME_CENTER, type CardState } from '../lib/question-cards';
+import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, type CardState } from '../lib/question-cards';
 import './question-cards.css';
 export function useCardClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[]);return now;}
 export function FittedCard({project,tool,text,answer=false,phase='question',shownAt=Date.now()}: {project:Project;tool:GameTool;text:string;answer?:boolean;phase?:string;shownAt?:number}){
@@ -100,13 +100,17 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // picker occupies before a draw (the "W U Rather Draw" slot on the
   // right) — it must not move a drawn image off the frame, so on the
   // frame the image keeps the black-center box and the placement is
-  // ignored. On the frame the image fills the black center completely
-  // (cover) — a Would You Rather card is full-screen on the frame,
-  // not a medium letterboxed card (staging test, 2026-12-17). With
-  // no frame set, the image renders exactly as before, at the tool's
-  // placement, contained.
+  // ignored. The box is the tool's saved card-image placement when
+  // the host resized it by drag-and-pull in staging (Jessica,
+  // 2026-12-17), else the frame's black center. On the frame the
+  // image fills the black center completely (cover) — a Would You
+  // Rather card is full-screen on the frame, not a medium
+  // letterboxed card (staging test, 2026-12-17). With no frame set,
+  // the image renders exactly as before, at the tool's placement,
+  // contained.
   const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
-  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:QUESTION_CARD_FRAME_CENTER.x+'%',top:QUESTION_CARD_FRAME_CENTER.y+'%',width:QUESTION_CARD_FRAME_CENTER.width+'%',height:QUESTION_CARD_FRAME_CENTER.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:frame?.url?'cover':'contain',zIndex:50}}/>;
+  const imageBox=cardImagePlacement(tool);
+  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:imageBox.x+'%',top:imageBox.y+'%',width:imageBox.width+'%',height:imageBox.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:frame?.url?'cover':'contain',zIndex:50}}/>;
   if(!frame?.url)return img;
   return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}
 

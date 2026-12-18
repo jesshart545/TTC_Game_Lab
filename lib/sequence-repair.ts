@@ -386,6 +386,50 @@ export function repairSequenceTargets(project: Project): SequenceRepairResult {
   return { project: working, repaired, unrepaired };
 }
 
+/** A cycle sequence must run one step per press (Jessica,
+ *  2026-12-17): a question card is draw/reveal/hide, a random
+ *  picker is draw/hide, a wheel is show/spin/hide — one press, one
+ *  step, wrapping after the last. A cycle left at sequenceMode
+ *  "all" (the build-edit default when no mode is given) runs every
+ *  step on ONE press: the wheel shows, spins, and hides in the same
+ *  instant — a flash, then black — and a question card draws,
+ *  reveals, and clears before the host sees it, so it looks like
+ *  nothing drew at all. That is the flash-then-black the staging
+ *  test caught after PR #287.
+ *
+ *  A sequence is a cycle when every step belongs to ONE tool and
+ *  the step count matches that tool's locked press pattern
+ *  (question-card 3, random-picker 2, wheel 3). Anything else — a
+ *  multi-tool opening like Game Start, which is "all" by design —
+ *  passes through untouched, and Game Start is skipped by name as
+ *  well. Idempotent: a cycle already per-press comes back as the
+ *  same reference. */
+function repairCycleSequenceModes(project: Project): Project {
+  const sequences = (project.controls || []).filter(c => c.action === 'sequence' && Array.isArray(c.chain) && c.chain.length);
+  if (!sequences.length) return project;
+  let working: Project | null = null;
+  for (const sequence of sequences) {
+    if (sequence.sequenceMode === 'per-press') continue;
+    if (typeof sequence.label === 'string' && sequence.label.trim().toLowerCase() === 'game start') continue;
+    const chain = sequence.chain || [];
+    const tool = resolveStepTool(project, sequence, chain.length);
+    if (!tool) continue;
+    const isCycle =
+      (tool.type === 'question-card' && chain.length === 3) ||
+      (tool.type === 'random-picker' && chain.length === 2) ||
+      (tool.type === 'wheel' && chain.length === 3);
+    if (!isCycle) continue;
+    if (!working) working = { ...project, controls: [...(project.controls || [])] };
+    working = {
+      ...working,
+      controls: working.controls.map(c => c.id === sequence.id
+        ? { ...c, sequenceMode: 'per-press' as const, detail: 'Each press runs the next action; repeats after the last.' }
+        : c),
+    };
+  }
+  return working || project;
+}
+
 /** The "Background only" button for Yippee Ki Yay, as project data.
  *
  * There is no button editor in the project UI — Jewel is the only
@@ -456,6 +500,7 @@ export function healProjectDocument(project: Project): Project {
   let healed = project;
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
+  healed = repairCycleSequenceModes(healed);
   healed = repairWheelSegments(healed);
   healed = seedBackgroundOnly(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
@@ -463,6 +508,7 @@ export function healProjectDocument(project: Project): Project {
     let healedSnapshot = snapshot;
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
+    healedSnapshot = repairCycleSequenceModes(healedSnapshot);
     healedSnapshot = repairWheelSegments(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
