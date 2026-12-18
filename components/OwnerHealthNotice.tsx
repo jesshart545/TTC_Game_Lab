@@ -19,8 +19,8 @@ export default function OwnerHealthNotice({ openCount }: { openCount: number | n
         <div className="rd-news-body">
           <div className="rd-news-t">Site issues need your attention: {openCount}</div>
           <p className="rd-news-d">
-            Failures from across the site are waiting in the rundown — what happened, how often,
-            and what would resolve each one.
+            Things that went wrong on the site are waiting in the list — what happened, how often,
+            and whether you need to do anything.
           </p>
         </div>
       </Link>

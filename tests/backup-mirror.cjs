@@ -134,7 +134,7 @@ function assetKeysInBucket() { return [...backupBucket.keys()].filter(k => k.sta
     assert.ok(row.asset_backup.updatedAt, 'the persisted outcome is timestamped');
     const mediaFailures = store.failures.filter(f => f.kind === 'backup-media');
     assert.equal(mediaFailures.length, 1, 'the throw reached the failure log');
-    assert.match(mediaFailures[0].detail, /the off-site media copy step failed: AccessDenied: storage rejected the backup key/);
+    assert.match(mediaFailures[0].detail, /the backup copy step hit a problem and could not finish/);
 
     // The storage recovers: the continuation pass finishes the SAME
     // snapshot's mirror and the earlier failure marks itself resolved.
@@ -216,7 +216,7 @@ function assetKeysInBucket() { return [...backupBucket.keys()].filter(k => k.sta
     assert.equal(row.asset_backup.status, 'not-configured', 'an unconfigured backup still leaves its record on the row');
     const mediaFailures = store.failures.filter(f => f.kind === 'backup-media');
     assert.equal(mediaFailures.length, 1, 'the missing off-site copy reaches the failure log');
-    assert.match(mediaFailures[0].detail, /not configured/);
+    assert.match(mediaFailures[0].detail, /no separate backup copy is set up/);
     currentMedia = workingMedia();
   }
 

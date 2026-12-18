@@ -288,8 +288,8 @@ function putLive(key, text, contentType = 'application/octet-stream') { liveBuck
   // why — and no backup-data entry double-reporting the same tables.
   const deniedAccounts = deniedStore.failures.filter(f => f.kind === 'backup-accounts');
   assert.equal(deniedAccounts.length, 1, 'the accounts gap reached the failure log');
-  assert.match(deniedAccounts[0].summary, /NOT fully included/);
-  assert.equal(deniedAccounts[0].detail, 'permission denied for schema neon_auth');
+  assert.match(deniedAccounts[0].summary, /not fully included/);
+  assert.equal(deniedAccounts[0].detail, 'the account list could not be read, so accounts are missing from this backup');
   assert.equal(deniedStore.failures.filter(f => f.kind === 'backup-data').length, 0, 'auth tables are not double-reported as a data failure');
   const deniedListing = await failureLog.listFailureGroups(deniedDb);
   assert.ok(deniedListing.open.some(g => g.kind === 'backup-accounts' && g.count === 1 && !g.resolved), 'the rundown shows the accounts gap as open');
@@ -322,8 +322,9 @@ function putLive(key, text, contentType = 'application/octet-stream') { liveBuck
   assert.deepEqual([...mediaSnap.assetBackup.failed], ['projects/m1/gone.png']);
   const mediaEntries = logStore.failures.filter(f => f.kind === 'backup-media');
   assert.equal(mediaEntries.length, 1, 'one grouped media entry per run, never one per file');
-  assert.match(mediaEntries[0].summary, /could not be copied to the off-site backup/);
-  assert.match(mediaEntries[0].detail, /1 file could not be copied: projects\/m1\/gone\.png/);
+  assert.match(mediaEntries[0].summary, /could not be copied into the backup/);
+  assert.match(mediaEntries[0].detail, /1 file could not be copied/);
+  assert.ok(!mediaEntries[0].detail.includes('projects/m1/gone.png'), 'the recorded detail names no file path — the rundown speaks in counts and project names');
   let listing = await failureLog.listFailureGroups(logDb);
   assert.ok(listing.open.some(g => g.kind === 'backup-media' && g.count === 1 && !g.resolved), 'the rundown shows the media failure as open');
   assert.equal(listing.resolved.length, 0);
