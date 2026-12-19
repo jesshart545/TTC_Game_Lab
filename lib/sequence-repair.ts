@@ -723,6 +723,45 @@ function removeYippeeExtraButtons(project: Project): Project {
   return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
 }
 
+/** Rename the YouTube Clip Card's dashboard button (Jessica,
+ *  2026-12-18 23:23 CST): the card's one permanent control button
+ *  was labeled "Yippee Ki Yay" — the project's name, not the card's
+ *  — so nobody could tell which button runs the clip card. It is
+ *  now "Clip Card", the card's own name, so there is no confusion.
+ *  Only the visible label changes: the button keeps its id, its
+ *  sequence action, its press cycle (show paused → play → hide),
+ *  its detail and its chain steps, and it stays tied to the card
+ *  id (youtube-clip-card-1), never to one video. The "YouTube"
+ *  button (which only opens YouTube search) is never touched.
+ *
+ *  The label lives in the project document, not in code: the
+ *  dashboards render control.label (lib/game-tools controlLabel),
+ *  and the clip card's own panel button already says "Show Clip
+ *  Card" / "Play Clip" / "Hide Clip Card". So the rename happens
+ *  here, in the heal, on the document AND its published snapshot —
+ *  the same pattern as the PR #300 removal and the PR #301 timer
+ *  relabel — and the next load/save writes the renamed label back.
+ *
+ *  Matched by EXACT normalized label only, on a visible sequence
+ *  control: "yippee ki yay" is the clip button, "yippee ki yay
+ *  frame" was one of smoothent1's extra buttons and is never
+ *  renamed, and no other control carries the project's name as
+ *  its label. A hidden (sequenceOnly) control with that label is
+ *  an internal step target, never a dashboard button, and is left
+ *  alone. Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds the button already labeled
+ *  "Clip Card" and returns the same project reference. */
+const CLIP_CARD_BUTTON_LABEL = 'Clip Card';
+
+function renameYippeeClipCardButton(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  const isClipButton = (c: ProjectEvent): boolean =>
+    !c.sequenceOnly && c.action === 'sequence' && norm(c.label || '') === 'yippee ki yay';
+  if (!controls.some(isClipButton)) return project;
+  return { ...project, controls: controls.map(c => (isClipButton(c) ? { ...c, label: CLIP_CARD_BUTTON_LABEL } : c)) };
+}
+
 /** The Yippee Ki Yay timer buttons (Jessica, 2026-12-18 16:05–
  *  16:10 CST): the timer button does ONLY start and pause — press
  *  once to start, press again while running to pause, and press
@@ -935,6 +974,7 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   healed = removeYippeeExtraButtons(healed);
+  healed = renameYippeeClipCardButton(healed);
   healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
   const { project: repaired } = repairSequenceTargets(healed);
@@ -950,6 +990,7 @@ export function healProjectDocument(project: Project): Project {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
     healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
+    healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);

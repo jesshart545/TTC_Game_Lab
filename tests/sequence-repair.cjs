@@ -288,7 +288,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 // theirselves they don't get buttons they are items buttons control
 // what items do"). The frame IS the card; it just exists, and
 // buttons control what it does. Matched by EXACT label only, so the
-// locked "Yippee Ki Yay" clip button, the ONE timer button and the
+// locked "Clip Card" clip button, the ONE timer button and the
 // immunity controls are never touched.
 // ---------------------------------------------------------------------------
 {
@@ -325,15 +325,18 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(!snapshotLabels.includes('Yippee Ki Yay Frame'), 'the frame button is removed from the published snapshot too');
   assert.ok(!snapshotLabels.includes('Hide yippee-ki-yay-youtube-frame.png'), 'the hide-frame button is removed from the published snapshot too');
   assert.ok(!snapshotLabels.includes('Remove Pick Five Card'), 'the remove-Pick-Five button is removed from the published snapshot too');
-  // The locked buttons survive — the clip button, the ONE timer
-  // button (Jessica, 2026-12-18: Show/Hide Timer is gone, the
-  // single start/pause button is "Start / Pause Timer") and the
-  // immunity control are NOT the extra buttons, even though
-  // their names overlap ("Yippee Ki Yay" is not "Yippee Ki Yay
-  // Frame").
+  // The locked buttons survive — the clip button (renamed "Clip
+  // Card", Jessica 2026-12-18 23:23 CST, so nobody mistakes the
+  // project's name for the card's button), the ONE timer button
+  // (Jessica, 2026-12-18: Show/Hide Timer is gone, the single
+  // start/pause button is "Start / Pause Timer") and the immunity
+  // control are NOT the extra buttons, even though their names
+  // overlap ("Clip Card" is not "Yippee Ki Yay Frame").
   assert.ok(!labels.includes('Show/Hide Timer'), 'the "Show/Hide Timer" button is gone — the card shows and hides the timer itself');
   assert.ok(!snapshotLabels.includes('Show/Hide Timer'), 'the "Show/Hide Timer" button is gone from the snapshot too');
-  for (const label of ['Yippee Ki Yay', 'Start / Pause Timer', 'Use Immunity', 'Trivia', 'Pick Five', 'Wheel']) {
+  assert.ok(!labels.includes('Yippee Ki Yay'), 'the old "Yippee Ki Yay" label is gone — the clip button is now "Clip Card"');
+  assert.ok(!snapshotLabels.includes('Yippee Ki Yay'), 'the old "Yippee Ki Yay" label is gone from the snapshot too');
+  for (const label of ['Clip Card', 'Start / Pause Timer', 'Use Immunity', 'Trivia', 'Pick Five', 'Wheel']) {
     assert.ok(labels.includes(label), `the locked "${label}" button survives the removal`);
     assert.ok(snapshotLabels.includes(label), `the locked "${label}" button survives in the snapshot`);
   }
@@ -350,6 +353,71 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [{ id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: '' }] };
   assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same label is returned unchanged');
   console.log('PASS: the three extra buttons smoothent1 added are removed from the document and the snapshot (exact label match only), the locked buttons survive, and a Pick Five step that pointed at the removed button is re-pointed to the locked toggle.');
+}
+
+// ---------------------------------------------------------------------------
+// Rename the YouTube Clip Card's dashboard button (Jessica,
+// 2026-12-18 23:23 CST): the card's one permanent control button
+// was labeled "Yippee Ki Yay" — the project's name, not the card's
+// — so nobody could tell which button runs the clip card. It is now
+// "Clip Card", the card's own name, so there is no confusion. Only
+// the visible label changes: the button keeps its id, its sequence
+// action, its press cycle, its detail and its chain steps, and it
+// stays tied to the card id, never to one video. The "YouTube"
+// button (which only opens YouTube search) is never touched, and
+// neither is "Yippee Ki Yay Frame" — that label belongs to one of
+// smoothent1's extra buttons, which the removal above takes out.
+// The label lives in the project document, not in code, so the
+// rename happens in the heal, on the document AND its published
+// snapshot.
+// ---------------------------------------------------------------------------
+{
+  const clipButtonProject = () => ({
+    ...yippeeProject(),
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-youtube', label: 'YouTube', action: 'tool.youtube-1', detail: 'Open private YouTube search.' },
+      { id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: 'Show the frame.' },
+      { id: 'btn-pick5-toggle', label: 'Pick Five · Draw / hide', action: 'cards.toggle.pick5', detail: 'Draw a Pick Five card; press again to hide it.' },
+      { id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'Press 1 plays the clip; press 2 removes it.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-c1', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Play clip', timing: { mode: 'immediate' } },
+        { id: 's-c2', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Remove clip', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'btn-hidden-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'A hidden step target, not a dashboard button.', buttonMode: 'chain', sequenceMode: 'per-press', sequenceOnly: true, chain: [] },
+    ],
+  });
+  const withSnapshot = { ...clipButtonProject(), publishedSnapshot: clipButtonProject() };
+  const healed = healProjectDocument(withSnapshot);
+  const clip = healed.controls.find(c => c.id === 'btn-clip');
+  assert.equal(clip.label, 'Clip Card', 'the clip button is renamed "Clip Card" on the document');
+  const snapshotClip = healed.publishedSnapshot.controls.find(c => c.id === 'btn-clip');
+  assert.equal(snapshotClip.label, 'Clip Card', 'the clip button is renamed "Clip Card" on the published snapshot too');
+  const labels = healed.controls.map(c => c.label);
+  const visibleLabels = healed.controls.filter(c => !c.sequenceOnly).map(c => c.label);
+  assert.ok(!visibleLabels.includes('Yippee Ki Yay'), 'no visible dashboard button is still labeled "Yippee Ki Yay"');
+  assert.ok(!healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label).includes('Yippee Ki Yay'), 'no snapshot button is still labeled "Yippee Ki Yay" either');
+  // Only the visible label changed: the button keeps its id, its
+  // sequence action, its press cycle, its detail and its chain.
+  assert.equal(clip.id, 'btn-clip', 'the renamed button keeps its id');
+  assert.equal(clip.action, 'sequence', 'the renamed button keeps its sequence action');
+  assert.equal(clip.buttonMode, 'chain', 'the renamed button keeps its chain mode');
+  assert.equal(clip.sequenceMode, 'per-press', 'the renamed button keeps its per-press mode');
+  assert.equal(clip.detail, 'Press 1 plays the clip; press 2 removes it.', 'the renamed button keeps its detail');
+  assert.deepEqual(clip.chain, clipButtonProject().controls.find(c => c.id === 'btn-clip').chain, 'the renamed button keeps its chain steps untouched');
+  // Nothing else is renamed: the "YouTube" button (search only),
+  // the other locked buttons and the project name are untouched,
+  // and a hidden step target sharing the old label is left alone.
+  assert.equal(healed.controls.find(c => c.id === 'btn-youtube').label, 'YouTube', 'the "YouTube" button is never renamed');
+  assert.equal(healed.name, 'Yippee Ki Yay', 'the project name is untouched — only the button label changes');
+  assert.equal(healed.controls.find(c => c.id === 'btn-hidden-clip').label, 'Yippee Ki Yay', 'a hidden sequenceOnly control sharing the old label is left alone');
+  assert.ok(!labels.includes('Yippee Ki Yay Frame'), 'the extra "Yippee Ki Yay Frame" button is still removed, not renamed');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
+  // Any other project keeps a button with the same label — the
+  // rename is Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [{ id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'per-press', chain: [] }] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same label is returned unchanged');
+  console.log('PASS: the YouTube Clip Card button is renamed "Yippee Ki Yay" to "Clip Card" on the document and the snapshot — id, action, cycle, detail and chain untouched, "YouTube" untouched, other projects untouched.');
 }
 
 // ---------------------------------------------------------------------------
