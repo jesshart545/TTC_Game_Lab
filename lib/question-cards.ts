@@ -1,7 +1,7 @@
 import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import type { GameTool, Project, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
 export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
@@ -431,16 +431,43 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
   return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
+ if(action==='draw-private'){
+  // A dashboard-only draw (Yippee Ki Yay clip lists, Jessica,
+  // 2026-12-17/18): the wheel landing on Movie Clip, TV Theme Songs
+  // or Name That Artist allows the draw from that category's list,
+  // and the drawn title shows ONLY on the dashboard for the host —
+  // never on the overlay — so the host knows which clip to search
+  // for on YouTube. Unlike 'draw' above, this keeps the card
+  // cleared and never sets frameDrawn: the phase stays 'hidden',
+  // so the overlay render gate (QuestionCards returns null for a
+  // hidden phase) and isOverlayCardShowing never see it, and the
+  // title can never reach the audience. The no-repeat rule still
+  // applies: the drawn title is appended to used[] and stays
+  // unavailable for the rest of this game, exactly like a normal
+  // draw. A fresh draw is always allowed — nothing is showing to
+  // remove first — so the host draws again for the next round.
+  if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
+  const cards=pickerCards(project,tool);if(!cards.length)throw new Error(tool.config.source==='images'?'Choose an image pool containing saved images.':'Connect a saved card list in Build Space first.');
+  const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
+  const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
+ }
  if(action==='manual'){
   // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
   // exactly the entry the host chose, WITHOUT appending it to used[] —
   // used[] is only ever appended by draw/show above, so a manual pick
   // is exempt from the no-repeat rule by construction and stays
   // available for later random draws. Text carries the entry id.
+  // A dashboard-only picker (the Yippee clip lists) picks privately
+  // instead: the title stays on the dashboard only, so the pick
+  // keeps the card cleared and never sets frameDrawn — the same
+  // privacy as 'draw-private' above, or the title would land on
+  // the overlay as a card.
   if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
   if(!state.cleared)throw new Error('Remove the current item before showing another.');
   const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
   if(!chosen)throw new Error('Choose an entry from this picker first.');
+  if((tool.config||{}).dashboardOnly===true)return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
   return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
  if(tool.type==='random-picker')throw new Error('Use Draw random card, Remove card, or Start new game.');

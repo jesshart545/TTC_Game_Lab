@@ -4,6 +4,7 @@ import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
+import { YIPPEE_MOVIE_TITLES, YIPPEE_TV_THEME_SONGS, YIPPEE_NAME_THAT_ARTIST_SONGS } from './yippee-clip-lists';
 import { assetIsReferenced } from './published-assets';
 import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, type YouTubeClipCard, type YouTubePlacement } from './youtube';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
@@ -682,6 +683,122 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
   return { ...project, gameTools, controls };
 }
 
+/** The three clip-category lists for Yippee Ki Yay, as pools with
+ *  dashboard draw controls (Jessica, 2026-12-17/18): Movies (100
+ *  titles), TV Theme Songs (100 shows), and Name That Artist (100
+ *  songs), all 2000-2024 — the lists Jessica supplied herself after
+ *  smoothent1 could not upload them before Jewel went offline.
+ *
+ *  Before this seed, the three clip categories had NO draw at all:
+ *  the live project held Trivia (200), Pick Five (298) and Would
+ *  You Rather (25 images) — 723 cards — but no pool and no draw
+ *  control for Movie Clip, TV Theme Songs or Name That Artist, so
+ *  the host had nothing to draw from when the wheel landed on 3, 4
+ *  or 6 (confirmed live 2026-12-17 23:38 CST).
+ *
+ *  What is seeded, per list: a `card-list` tool holding the 100
+ *  titles as cards, and a `random-picker` tool pointed at it with
+ *  `dashboardOnly: true`. The picker draws at random, no repeats
+ *  within the session (the random picker + no repeats rule), and
+ *  the drawn title shows ONLY on the dashboard for the host — the
+ *  picker draws with the new 'draw-private' action (lib/
+ *  question-cards), which keeps the card cleared and never sets
+ *  frameDrawn, so the overlay render gate never sees it and the
+ *  title can never reach the audience. The host reads the title
+ *  in the picker's "Private current pick (dashboard only)" panel,
+ *  searches YouTube for it, stages the clip on the Clip Card, and
+ *  the Clip Card button calls the staged card to the overlay.
+ *
+ *  The wheel is NOT changed: the six slots stay exactly as they
+ *  are. The wheel landing on a category allows the draw — the host
+ *  sees which category landed and presses that list's Draw button
+ *  — exactly as the Trivia, Pick Five and Would You Rather buttons
+ *  already work. No sequence controls are minted for these lists:
+ *  the draw control is the picker's own panel button on the
+ *  dashboard (staging review and the published host dashboard both
+ *  render PickerHostPanel for an enabled random-picker with
+ *  inOverlayBuild), so nothing is added to the host's remote.
+ *
+ *  Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds the three lists and pickers
+ *  already in place with the canonical content and returns the
+ *  same project reference. A list that drifted from Jessica's
+ *  locked 100 titles is repaired back to them — the lists are her
+ *  content, and a drifted list breaks the "100 titles" spec. Card
+ *  ids are deterministic (prefix + index), so a title's used[]
+ *  history survives re-heals. */
+const YIPPEE_CLIP_LISTS: { listName: string; pickerName: string; idPrefix: string; titles: string[] }[] = [
+  { listName: 'Movies (100)', pickerName: 'Movie Clip', idPrefix: 'movies', titles: YIPPEE_MOVIE_TITLES },
+  { listName: 'TV Theme Songs (100)', pickerName: 'TV Theme Songs', idPrefix: 'tv-theme-songs', titles: YIPPEE_TV_THEME_SONGS },
+  { listName: 'Name That Artist (100)', pickerName: 'Name That Artist', idPrefix: 'name-that-artist', titles: YIPPEE_NAME_THAT_ARTIST_SONGS },
+];
+function seedYippeeClipLists(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  let gameTools = project.gameTools || [];
+  let changed = false;
+  for (const spec of YIPPEE_CLIP_LISTS) {
+    const canonicalCards = spec.titles.map((text, index) => ({ id: `${spec.idPrefix}-${String(index + 1).padStart(3, '0')}`, text, design: {} }));
+    // 1. The card list: reuse a list of the same name, repairing
+    // drifted content back to the canonical 100; mint it when none
+    // exists. A reused list keeps its id, so a picker already
+    // pointed at it stays pointed.
+    let list = gameTools.find(t => t.type === 'card-list' && norm(t.name) === norm(spec.listName));
+    if (list) {
+      const saved = Array.isArray((list.config || {}).cards) ? (list.config as { cards: unknown[] }).cards : [];
+      const savedTexts = saved.map((c) => (c && typeof c === 'object' ? String((c as { text?: unknown }).text || '') : ''));
+      const sameContent = savedTexts.length === canonicalCards.length && savedTexts.every((text, i) => text === canonicalCards[i].text);
+      const savedIds = saved.map((c) => (c && typeof c === 'object' ? String((c as { id?: unknown }).id || '') : ''));
+      const sameIds = savedIds.every((id, i) => id === canonicalCards[i].id);
+      if (!sameContent || !sameIds || list.enabled !== true || list.inToolbox !== true) {
+        list = { ...list, enabled: true, inToolbox: true, config: { ...list.config, cards: canonicalCards } };
+        gameTools = gameTools.map(t => t.id === list!.id ? list! : t);
+        changed = true;
+      }
+    } else {
+      list = { id: 'list-' + crypto.randomUUID(), type: 'card-list', name: spec.listName, enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: canonicalCards } };
+      gameTools = [...gameTools, list];
+      changed = true;
+    }
+    const listId = list.id;
+    // 2. The picker: reuse a picker of the same name, repairing its
+    // wiring (source, list, dashboard-only, flags); mint it when
+    // none exists. It is NOT given a sequence control — its draw
+    // button lives in its own dashboard panel.
+    let picker = gameTools.find(t => t.type === 'random-picker' && norm(t.name) === norm(spec.pickerName));
+    const wantConfig = { ...(picker?.config || {}), source: 'cards', listId, dashboardOnly: true };
+    if (picker) {
+      const cfg = picker.config || {};
+      if (cfg.source !== 'cards' || cfg.listId !== listId || cfg.dashboardOnly !== true || picker.enabled !== true || picker.inToolbox !== true || picker.inOverlayBuild !== true) {
+        picker = { ...picker, enabled: true, inToolbox: true, inOverlayBuild: true, config: wantConfig };
+        gameTools = gameTools.map(t => t.id === picker!.id ? picker! : t);
+        changed = true;
+      }
+    } else {
+      picker = { id: 'picker-' + crypto.randomUUID(), type: 'random-picker', name: spec.pickerName, enabled: true, inToolbox: true, inOverlayBuild: true, config: wantConfig };
+      gameTools = [...gameTools, picker];
+      changed = true;
+    }
+  }
+  // 3. Frame the pickers like every other random picker: the Trivia
+  // seed's 1b step frames every card tool missing a backgroundKey,
+  // and it runs BEFORE this seed in the heal — so a picker minted
+  // here without the frame design would be framed on the NEXT heal
+  // instead, and the heal would not be idempotent (a healed
+  // project must heal to the same reference). A creator-chosen key
+  // is never overwritten; without the frame asset in the project
+  // there is nothing to fill from, and a later heal frames them
+  // once the frame lands. The designs are inert for these pickers
+  // — a dashboard-only draw never renders a card — but they keep
+  // the pickers consistent with every other picker in the project.
+  const frameKey = questionCardFrameKey({ ...project, gameTools });
+  if (frameKey) {
+    const framed = withQuestionCardFrameIfMissing({ ...project, gameTools }, frameKey);
+    if (framed.count > 0) { gameTools = framed.project.gameTools; changed = true; }
+  }
+  if (!changed) return project;
+  return { ...project, gameTools };
+}
+
 /** The three extra dashboard buttons smoothent1 added to Yippee Ki
  *  Yay while the fixes were landing (Jessica, 2026-12-18): "Yippee
  *  Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png", and
@@ -1034,6 +1151,7 @@ export function healProjectDocument(project: Project): Project {
   healed = renameYippeeClipCardButton(healed);
   healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
+  healed = seedYippeeClipLists(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
@@ -1050,6 +1168,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
+    healedSnapshot = seedYippeeClipLists(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);
