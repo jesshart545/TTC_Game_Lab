@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { GameTool, Project } from '../lib/project';
 import {GameInfoOverlay, DYNAMITE_BOX} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
-import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, yippeeBlackCardTextBox, yippeeFramePresent, type CardState } from '../lib/question-cards';
+import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, yippeeBlackCardTextBox, yippeeFramePresent, yippeeWyrImageBox, type CardState } from '../lib/question-cards';
 import './question-cards.css';
 export function useCardClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[]);return now;}
 export function FittedCard({project,tool,text,answer=false,phase='question',shownAt=Date.now()}: {project:Project;tool:GameTool;text:string;answer?:boolean;phase?:string;shownAt?:number}){
@@ -123,16 +123,22 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // picker occupies before a draw (the "W U Rather Draw" slot on the
   // right) — it must not move a drawn image off the frame, so on the
   // frame the image keeps the black-center box and the placement is
-  // ignored. The box is the tool's saved card-image placement when
-  // the host resized it by drag-and-pull in staging (Jessica,
-  // 2026-12-17), else the frame's black center. On the frame the
-  // image fills the black center completely (cover) — a Would You
-  // Rather card is full-screen on the frame, not a medium
-  // letterboxed card (staging test, 2026-12-17). With no frame set,
-  // the image renders exactly as before, at the tool's placement,
-  // contained.
+  // ignored. On the frame the image fills the black center completely
+  // (cover) — a Would You Rather card is full-screen on the frame,
+  // not a medium letterboxed card (staging test, 2026-12-17). With
+  // no frame set, the image renders exactly as before, at the tool's
+  // placement, contained.
+  // LOCKED (Jessica, 2026-12-18): on the Yippee frame the image
+  // takes the locked YIPPEE_WYR_IMAGE_BOX — 1064x559 at x=428,
+  // y=270, measured from the frame art — permanently, for every
+  // image, the same every time. A saved card-image placement (a
+  // host's old drag, or the literal 1084x720 card box) never moves
+  // it: the literal box would cover the title and the dynamite, and
+  // the old visible-black box (1037x572 at 442,270) covered the
+  // dynamite's fuse tips. The lock is the box; cardImagePlacement
+  // below only ever applies to a draw that never named the frame.
   const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
-  const imageBox=cardImagePlacement(tool);
+  const imageBox=yippeeWyrImageBox(project,cardDesign(tool))??cardImagePlacement(tool);
   const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:imageBox.x+'%',top:imageBox.y+'%',width:imageBox.width+'%',height:imageBox.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:frame?.url?'cover':'contain',zIndex:50}}/>;
   if(!frame?.url)return img;
   return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}

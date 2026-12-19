@@ -39,7 +39,7 @@ const pickerTool = (id, overrides = {}) => ({
 // compare through JSON (the existing tests do the same for
 // vm-created values) rather than by prototype.
 assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
-assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 23, y: 25, width: 54, height: 53 }, 'the black-center box is the clean frame art\'s VISIBLE black panel (pure-black scan: panel x 22–78%, but the title covers the top to ~24% and the dynamite starts at ~79% — so the box sits inside the visible black, clear of the title and the dynamite)');
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 23, y: 25, width: 54, height: 53 }, 'the fallback image box stays 23/25/54/53 — it is only the default for image draws that never named the Yippee frame, NOT the framed fit: a finer scan (Jessica, 2026-12-18) finds the dynamite fuse rising to y 831, so this box\'s bottom edge (y 842) covers the fuse tips, and a draw ON the frame takes the locked YIPPEE_WYR_IMAGE_BOX instead');
 
 const base = projectWith([
   cardTool('cards'),
