@@ -1,7 +1,8 @@
 "use client";
 import {overlayToolPlacement} from "../lib/tool-style";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import type { GameTool, Project } from '../lib/project';
+import type { GameTool, Project, ProjectAsset } from '../lib/project';
+import { displayAssetUrl } from '../lib/asset-store';
 import {GameInfoOverlay, DYNAMITE_BOX} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
 import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, yippeeBlackCardTextBox, yippeeFramePresent, yippeeWyrImageBox, type CardState } from '../lib/question-cards';
@@ -87,6 +88,30 @@ export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:numb
  {mode.includes('circle')&&<svg viewBox="0 0 100 100" aria-label={`${clock} remaining`}><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" opacity=".2" strokeWidth="8"/><circle cx="50" cy="50" r="40" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="251.33" strokeDashoffset={251.33*(1-fraction)} transform="rotate(-90 50 50)"/></svg>}
  </section>;
 }
+/** A drawn image (a Would You Rather pick) on the overlay. The
+ *  image loads through the same-origin asset route for
+ *  server-stored assets (lib/asset-store displayAssetUrl): the
+ *  stored presigned URL is minted with a 7-day expiry, and a
+ *  direct cross-origin fetch of it can fail silently — so an
+ *  <img> fed the stored URL lands in the DOM and never decodes:
+ *  the draw registers, the pick shows on the dashboard, and
+ *  nothing appears on the overlay (Yippee staging test,
+ *  2026-12-18: a drawn "#13.png" sat in the overlay DOM and
+ *  never rendered). The asset route streams the bytes fresh, so
+ *  it never expires. It needs a signed-in creator, so an
+ *  anonymous viewer (the published overlay) falls back to the
+ *  stored URL once on error — the hydrated presigned URL the
+ *  overlay already uses. */
+function DrawnImage({asset, tool, box, framed}: {asset: ProjectAsset; tool: GameTool; box: {x:number;y:number;width:number;height:number}; framed: boolean}) {
+  const primary = displayAssetUrl(asset);
+  const [src, setSrc] = useState<string | undefined>(primary);
+  const [fellBack, setFellBack] = useState(false);
+  useEffect(() => { setSrc(primary); setFellBack(false); }, [primary]);
+  if (!src) return null;
+  return <img src={src} alt={asset.name} onError={() => {
+    if (!fellBack && asset.url && asset.url !== src) { setFellBack(true); setSrc(asset.url); }
+  }} style={{position:'absolute',left:box.x+'%',top:box.y+'%',width:box.width+'%',height:box.height+'%',...(framed?{}:overlayToolPlacement(tool)),objectFit:framed?'cover':'contain',zIndex:50}}/>;
+}
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){
  const now=useCardClock();
  // The scoreboard marks always land on the frame's baked-in squares
@@ -116,18 +141,20 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // no frame behind it. A draw that never named a frame is
   // unaffected: it renders exactly as before.
   if(!yippeeFramePresent(project,cardDesign(tool)))return null;
-  // An image draw sits on the tool's card frame when one is set (the
-  // question-card frame, Jessica 2026-12-17): the frame fills the
-  // overlay behind the picked image, which sits in the frame's black
-  // center. The tool's staged placement is the standing slot the
-  // picker occupies before a draw (the "W U Rather Draw" slot on the
-  // right) — it must not move a drawn image off the frame, so on the
-  // frame the image keeps the black-center box and the placement is
-  // ignored. On the frame the image fills the black center completely
-  // (cover) — a Would You Rather card is full-screen on the frame,
-  // not a medium letterboxed card (staging test, 2026-12-17). With
-  // no frame set, the image renders exactly as before, at the tool's
-  // placement, contained.
+  // A Would You Rather draw is an IMAGE, not a card (Jessica,
+  // 2026-12-18): it renders directly on the frame — the frame
+  // fills the overlay behind the picked image, which sits at the
+  // locked box below. NO black card sits behind it: the black card
+  // is only for text — Trivia questions, Trivia answers, and Pick
+  // Five topics. The tool's staged placement is the standing slot
+  // the picker occupies before a draw (the "W U Rather Draw" slot
+  // on the right) — it must not move a drawn image off the frame,
+  // so on the frame the image keeps the locked box and the
+  // placement is ignored. On the frame the image fills the locked
+  // box completely (cover) — a Would You Rather image is
+  // full-screen on the frame, not a medium letterboxed card
+  // (staging test, 2026-12-17). With no frame set, the image
+  // renders exactly as before, at the tool's placement, contained.
   // LOCKED (Jessica, 2026-12-18): on the Yippee frame the image
   // takes the locked YIPPEE_WYR_IMAGE_BOX — 1064x559 at x=428,
   // y=270, measured from the frame art — permanently, for every
@@ -139,9 +166,17 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // below only ever applies to a draw that never named the frame.
   const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
   const imageBox=yippeeWyrImageBox(project,cardDesign(tool))??cardImagePlacement(tool);
-  const img=<img key={tool.id} src={asset.url} alt={asset.name} style={{position:'absolute',left:imageBox.x+'%',top:imageBox.y+'%',width:imageBox.width+'%',height:imageBox.height+'%',...(frame?.url?{}:overlayToolPlacement(tool)),objectFit:frame?.url?'cover':'contain',zIndex:50}}/>;
+  const img=<DrawnImage key={tool.id} asset={asset} tool={tool} box={imageBox} framed={!!frame?.url}/>;
   if(!frame?.url)return img;
-  return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}
+  // The drawn image is the CURRENT card on the frame: it sits
+  // above a text card still showing underneath (the host may draw
+  // a new card before hiding the old one — at the old zIndex 40
+  // it sat below every text card at 50, so a Would You Rather
+  // draw made while the trivia question was still up never
+  // appeared at all, Yippee staging test 2026-12-18). The timer
+  // and the scoreboard sit outside the image box, so nothing
+  // they need is covered.
+  return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div>;}
 
  const effectiveTool=tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:{...cardDesign(tool),...(state.selectedDesign||{})}}}:tool;
  // Hard line (Jessica, 2026-12-18): a card drawn on the Yippee

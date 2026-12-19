@@ -170,6 +170,32 @@ export async function hydrateProjectAssets(project: Project): Promise<Project> {
   return { ...project, assets };
 }
 
+/**
+ * The URL an <img> (or background) should actually load a
+ * server-stored asset from: the same-origin asset route, which
+ * streams the bytes fresh from object storage. The stored
+ * `asset.url` is a presigned URL minted with a 7-day expiry, and a
+ * direct cross-origin fetch of it can fail silently
+ * (lib/download-asset.ts) — so an <img> fed the stored URL lands
+ * in the DOM and never decodes: the draw registers, the pick shows
+ * on the dashboard, and nothing appears on the overlay (Yippee
+ * staging test, 2026-12-18: a drawn Would You Rather image sat in
+ * the overlay DOM as "#13.png" and never rendered). The asset
+ * route never expires and is same-origin. The stored url is kept
+ * only as the fallback for viewers the asset route cannot serve —
+ * an anonymous audience on the published overlay, where the route
+ * needs a signed-in creator. The exact pattern already used in
+ * app/project/[id]/page.tsx, lib/ai-background-context.ts and
+ * lib/composition-export.ts, now shared so every display path
+ * resolves the same way.
+ */
+export function displayAssetUrl(asset: ProjectAsset): string | undefined {
+  if (asset.storageKey?.startsWith("projects/")) {
+    return `/api/assets/content?key=${encodeURIComponent(asset.storageKey)}`;
+  }
+  return asset.url;
+}
+
 
 export async function deleteStoredAsset(storageKey: string): Promise<void> {
   if (storageKey.startsWith("projects/")) {

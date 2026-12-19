@@ -72,6 +72,7 @@ function compileQuestionCards() {
       if (id === '../lib/tool-style') return load('lib/tool-style.ts');
       if (id === '../lib/game-tools') return load('lib/game-tools.ts');
       if (id === '../lib/question-cards') return load('lib/question-cards.ts');
+      if (id === '../lib/asset-store') return load('lib/asset-store.ts');
       throw new Error('unstubbed import in QuestionCards harness: ' + id);
     },
     crypto: require('node:crypto').webcrypto,

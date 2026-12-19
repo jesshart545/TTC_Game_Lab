@@ -1,4 +1,5 @@
 import { dashboardTargets } from './dashboard-actions';
+import { singleTimerTool } from './timer-controls';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
@@ -788,6 +789,14 @@ function renameYippeeClipCardButton(project: Project): Project {
  *    TimerValuePicker), shown only while a question card is on
  *    the overlay. One timer, one settable value — never a
  *    separate clock per value.
+ *  - exactly ONE visible toggle in the whole document, for THE
+ *    timer (lib/timer-controls singleTimerTool): the document
+ *    still files a second enabled countdown tool (the Trivia
+ *    Timer Jewel "removed" in Step 6a), so one toggle per tool
+ *    showed TWO "Start / Pause Timer" buttons with two different
+ *    values on the dashboard (staging test, 2026-12-18). The
+ *    second tool keeps no toggle and no value buttons — it has
+ *    no button and no picker, so it cannot show a second value.
  *
  *  Gated on the Yippee project only, like the other seeds, and
  *  keyed on the timer ACTIONS, not on a guessed tool id — the
@@ -822,12 +831,15 @@ function seedYippeeTimerControls(project: Project): Project {
       changed = true;
     }
   }
-  // 2. Exactly one visible start/pause toggle per countdown tool
-  // the document already has timer buttons for — plus one for
-  // every enabled countdown tool, so a timer with no button at
-  // all still gets its single button. Extra visible toggles are
-  // duplicates of the same button and come out; a hidden
-  // (sequenceOnly) toggle is an internal step target and stays.
+  // 2. One visible start/pause toggle for THE timer (see 2b) —
+  // and none for any other countdown tool. Extra visible toggles
+  // for the same tool are duplicates of the same button and come
+  // out; a hidden (sequenceOnly) toggle is an internal step
+  // target and stays. A timer with no button at all still gets
+  // its single button — but only THE timer is ever minted one:
+  // minting for every enabled countdown tool and then taking the
+  // extras out again in 2b would never settle, and the heal
+  // would change the document on every run.
   const toolIds = new Set<string>(tools.map(t => t.id));
   for (const control of controls) {
     const match = /^timer\.toggle\.(.+)$/.exec(control.action || '');
@@ -852,20 +864,65 @@ function seedYippeeTimerControls(project: Project): Project {
         controls[controls.indexOf(keep)] = { ...keep, label: TIMER_TOGGLE_LABEL, detail: TIMER_TOGGLE_DETAIL };
         changed = true;
       }
-    } else if (tools.some(t => t.id === toolId)) {
-      const tool = tools.find(t => t.id === toolId)!;
-      const minted: ProjectEvent = {
-        ...assignControlAction(project, { id: crypto.randomUUID(), label: TIMER_TOGGLE_LABEL, action: '', detail: TIMER_TOGGLE_DETAIL, sequenceOnly: false }, `timer.toggle.${toolId}`),
-        label: TIMER_TOGGLE_LABEL,
-        detail: TIMER_TOGGLE_DETAIL,
-      };
-      controls.push(minted);
-      changed = true;
     }
   }
-  // 3. The five value buttons, hidden, one per choice — reused by
-  // action when already there, never duplicated.
+  // THE timer (lib/timer-controls singleTimerTool — the tool the
+  // host's timer buttons already point at, most toggle + value
+  // controls, tie-break first in gameTools order), chosen here
+  // from the working controls so the mint below and the 2b
+  // removal agree on the same tool.
+  const theTimer = singleTimerTool({ ...project, controls });
+  for (const toolId of toolIds) {
+    const visible = controls.filter(c => c.action === `timer.toggle.${toolId}` && !c.sequenceOnly);
+    if (visible.length) continue;
+    if (!tools.some(t => t.id === toolId)) continue;
+    if (theTimer && toolId !== theTimer.id) continue;
+    if (!theTimer && controls.some(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''))) continue;
+    const tool = tools.find(t => t.id === toolId)!;
+    const minted: ProjectEvent = {
+      ...assignControlAction(project, { id: crypto.randomUUID(), label: TIMER_TOGGLE_LABEL, action: '', detail: TIMER_TOGGLE_DETAIL, sequenceOnly: false }, `timer.toggle.${toolId}`),
+      label: TIMER_TOGGLE_LABEL,
+      detail: TIMER_TOGGLE_DETAIL,
+    };
+    controls.push(minted);
+    changed = true;
+  }
+  // 2b. Exactly ONE visible toggle in the whole document
+  // (Jessica, 2026-12-18: one timer, one button). The dedupe
+  // above leaves one toggle per countdown tool — but the Yippee
+  // document still files a second enabled countdown tool (the
+  // Trivia Timer Jewel "removed" in Step 6a), so the staging
+  // test showed TWO "Start / Pause Timer" buttons, one per tool,
+  // each with its own value. Keep only the toggle for THE timer
+  // and take the other visible toggles out; a toggle for a tool
+  // that is not an enabled countdown does nothing when pressed
+  // and comes out too when another toggle remains. Hidden
+  // (sequenceOnly) toggles are internal step targets and stay.
+  // With no enabled countdown tool at all, keep the first
+  // visible toggle so the button the host has been pressing
+  // survives.
+  if (theTimer) {
+    for (let i = controls.length - 1; i >= 0; i--) {
+      const match = /^timer\.toggle\.(.+)$/.exec(controls[i].action || '');
+      if (!match || controls[i].sequenceOnly) continue;
+      if (match[1] !== theTimer.id) { controls.splice(i, 1); changed = true; }
+    }
+  } else {
+    const visible = controls.filter(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''));
+    for (const extra of visible.slice(1)) { controls.splice(controls.indexOf(extra), 1); changed = true; }
+  }
+  // 3. The five value buttons, hidden, one per choice — for THE
+  // timer only. Value buttons for any other tool belong to a
+  // timer with no button and no picker: they come out, so no
+  // second value can ever show on a dashboard. Reused by action
+  // when already there, never duplicated.
   for (const tool of tools) {
+    if (theTimer && tool.id !== theTimer.id) {
+      for (let i = controls.length - 1; i >= 0; i--) {
+        if ((controls[i].action || '').startsWith(`timer.set.${tool.id}.`)) { controls.splice(i, 1); changed = true; }
+      }
+      continue;
+    }
     for (const seconds of TIMER_VALUE_CHOICES) {
       const action = `timer.set.${tool.id}.${seconds}`;
       const existing = controls.find(c => c.action === action);
