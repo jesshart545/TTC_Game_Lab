@@ -594,15 +594,18 @@ function legacyProject() {
   // drag to move" (a countdown tool's always-on frame) — over the
   // title, on a surface labelled "Exactly what your audience will
   // see". The preview must show exactly what the audience will
-  // see, so neither frame renders there; both render in Arrange
-  // mode, and dragging still commits there.
+  // see, so neither frame renders there; the control's frame renders
+  // in Arrange mode, and dragging still commits there. The timer's
+  // frame is gone entirely (Jessica, 2026-12-17/18): the timer is
+  // glued to the dynamite box and cannot be dragged anywhere, so
+  // it has no drag handle in Arrange mode either.
   const dom5 = freshDom();
   const container5 = document.getElementById('root');
   const StageReviewDefect2 = compile('components/StageReview.tsx', {
     './DashboardRemote': DashboardRemote,
-    // The timer drag selects the tool, so the review evaluates the
-    // appearance-preview branch that asks StandingToolFace whether
-    // the tool already stands on the overlay — a countdown does not.
+    // The review evaluates the appearance-preview branch that asks
+    // StandingToolFace whether the tool already stands on the
+    // overlay — a countdown does not.
     './StandingToolFace': { standsOnOverlay: () => false },
   }).default;
   const defect2Project = {
@@ -640,33 +643,32 @@ function legacyProject() {
   const arrange5 = [...container5.querySelectorAll('.sr-review-head button')].find(b => b.textContent === 'Arrange positions');
   assert(arrange5, 'the Overlay review offers Arrange positions');
   await React.act(async () => arrange5.click());
-  assert(container5.textContent.includes('Pick Five Timer · drag to move'), 'Arrange mode shows the countdown timer drag handle');
+  assert(!container5.querySelector('[aria-label="Move Pick Five Timer"]') && !container5.textContent.includes('Pick Five Timer · drag to move'), 'Arrange mode shows no countdown timer drag handle — the timer is glued to the dynamite');
   assert(container5.textContent.includes('W U Rather Draw · drag to move'), 'Arrange mode shows the selected control drag handle');
-  assert(container5.querySelectorAll('.sr-dragbox-resize').length >= 2, 'Arrange mode shows the resize corners too');
-  // Dragging still works in the staging editor: carry the timer
-  // +5% / +5% of the canvas and the commit lands in
-  // config.placement (the timer's default home is the dynamite
-  // box, x 46 y 87; a bigger downward drag would hit the frame's
-  // own clamp, y at most 100 minus the timer's height).
+  assert(container5.querySelectorAll('.sr-dragbox-resize').length >= 1, 'Arrange mode shows the resize corner for the control handle');
+  // Dragging still works in the staging editor: carry the control
+  // +5% / +5% of the canvas and the commit lands in its
+  // overlayResult.
   const dragLayer5 = container5.querySelector('.sr-draglayer');
   dragLayer5.getBoundingClientRect = () => ({ left: 0, right: 960, top: 0, bottom: 540, width: 960, height: 540 });
-  const timerBox = [...container5.querySelectorAll('.sr-dragbox-move')].find(b => (b.getAttribute('aria-label') || '').includes('Pick Five Timer'));
-  const changesBeforeTimerDrag = changes5.length;
+  const controlBox = [...container5.querySelectorAll('.sr-dragbox-move')].find(b => (b.getAttribute('aria-label') || '').includes('W U Rather Draw'));
+  assert(controlBox, 'the control drag handle is present in Arrange mode');
+  const changesBeforeControlDrag = changes5.length;
   const dragPointer5 = (type, x, y) => new dom5.window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
   await React.act(async () => {
-    timerBox.dispatchEvent(dragPointer5('pointerdown', 100, 100));
-    timerBox.dispatchEvent(dragPointer5('pointermove', 148, 127));
-    timerBox.dispatchEvent(dragPointer5('pointerup', 148, 127));
+    controlBox.dispatchEvent(dragPointer5('pointerdown', 100, 100));
+    controlBox.dispatchEvent(dragPointer5('pointermove', 148, 127));
+    controlBox.dispatchEvent(dragPointer5('pointerup', 148, 127));
   });
-  assert(changes5.length > changesBeforeTimerDrag, 'the timer drag saves in Arrange mode');
-  const savedTimer = changes5[changes5.length - 1].gameTools.find(t => t.id === 'timer1');
-  assert(Math.abs(savedTimer.config.placement.x - 51) < 0.01 && Math.abs(savedTimer.config.placement.y - 92) < 0.01,
-    `the timer drag moved its placement from (46, 87) to (51, 92) — got (${savedTimer.config.placement.x}, ${savedTimer.config.placement.y})`);
+  assert(changes5.length > changesBeforeControlDrag, 'the control drag saves in Arrange mode');
+  const savedControl = changes5[changes5.length - 1].controls.find(c => c.id === 'c-wur');
+  assert(Math.abs(savedControl.overlayResult.x - 20) < 0.01 && Math.abs(savedControl.overlayResult.y - 17) < 0.01,
+    `the control drag moved its overlay result from (15, 12) to (20, 17) — got (${savedControl.overlayResult.x}, ${savedControl.overlayResult.y})`);
   // And leaving Arrange mode returns the preview to clean.
   const done5 = [...container5.querySelectorAll('.sr-review-head button')].find(b => b.textContent === 'Done arranging');
   await React.act(async () => done5.click());
   assert(!container5.querySelector('.sr-dragbox') && !container5.textContent.includes('drag to move'), 'leaving Arrange mode takes the handles off the preview again');
   await React.act(async () => root5.unmount());
-  console.log('PASS: defect 2 — no drag handles on the Overlay preview (selected control or countdown tool); both appear in Arrange mode and the timer drag still commits.');
+  console.log('PASS: defect 2 — no drag handles on the Overlay preview (selected control or countdown tool); the control handle appears in Arrange mode and its drag still commits, and the timer has no drag handle anywhere — it is glued to the dynamite.');
   console.log('PASS: stage review spaces — Jewel plus one toggled review spot, and legacy survival.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

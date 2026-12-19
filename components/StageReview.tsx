@@ -12,7 +12,7 @@ import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
-import { countdownDragPlacement, stageFitWidth } from "../lib/build-controls";
+import { stageFitWidth } from "../lib/build-controls";
 import { toolHasRealContent, libraryItemCount } from "../lib/tool-content";
 import { assetPlaced } from "../lib/asset-filing";
 import { mediaKind } from "../lib/board-design";
@@ -362,14 +362,6 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   // generic default while the game itself stood centered, so the
   // visible game could not be grabbed at all.
   const standingDragTools = (project.gameTools || []).filter(t => standingPlacementTypes.includes(t.type) && standsPlaced(t));
-  // A countdown timer gets its own drag frame, always present like
-  // the boards' and standing tools' — before this it had no
-  // Move/Resize control at all, and the YouTube frame layer covering
-  // it meant it could not be dragged to the dynamite box. The frame
-  // sits on the timer's rendered spot (see countdownDragPlacement),
-  // so a host drags the timer into the dynamite box once and it
-  // stays there.
-  const countdownDragTools = (project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && t.type === "countdown");
   const toolPlacement = (t: GameTool): Placement => {
     const p = (t.config.placement || {}) as Partial<Placement>;
     return normalizePlacement({ x: p.x ?? 15, y: p.y ?? 15, width: p.width ?? 70, height: p.height ?? 60 });
@@ -422,13 +414,15 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                   onSelect={() => setSelection({ kind: "tool", id: t.id })}
                   onCommit={placement => saveTool({ ...currentProject.current.gameTools.find(x => x.id === t.id)!, config: { ...currentProject.current.gameTools.find(x => x.id === t.id)!.config, placement } })} />
               ))}
-              {countdownDragTools.filter(t => !(selection?.kind === "tool" && selection.id === t.id) && !(control && (control.toolIds || []).includes(t.id))).map(t => (
-                <StageDragBox key={'countdown-' + t.id} label={t.name} canvasRef={stageFrameRef}
-                  placement={normalizePlacement(countdownDragPlacement(project, t))}
-                  selected={false}
-                  onSelect={() => setSelection({ kind: "tool", id: t.id })}
-                  onCommit={placement => saveTool({ ...currentProject.current.gameTools.find(x => x.id === t.id)!, config: { ...currentProject.current.gameTools.find(x => x.id === t.id)!.config, placement } })} />
-              ))}
+              {/* The countdown timer has NO drag frame here (Jessica,
+                  2026-12-17/18): it is glued to the dynamite box on
+                  the question-card frame — 173x56 at (874, 937) —
+                  and cannot be moved, shifted, or bumped off it,
+                  in staging or anywhere else. Only the time value
+                  is editable (the timer's own editor); placement,
+                  size, and position are locked. The live overlay
+                  renders it at that spot whenever the frame is up,
+                  whatever any saved placement says. */}
               {/* A showing card image (a Would You Rather image draw) gets
                   its own drag frame, so the host can resize it by
                   click-and-pull in staging (Jessica, 2026-12-17: sizing
@@ -462,9 +456,9 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                     onCommit={placement => { const current = currentProject.current.gameTools.find(x => x.id === t.id)!; saveTool(withCardImagePlacement(current, placement)); }} />
                 );
               })}
-              {tool && tool.type !== 'youtube' && tool.type !== 'question-card' && tool.type !== 'blank-card' && tool.type !== 'random-picker' && tool.inOverlayBuild && !placedBoards.some(t => t.id === tool.id) && !standingDragTools.some(t => t.id === tool.id) && (
+              {tool && tool.type !== 'youtube' && tool.type !== 'question-card' && tool.type !== 'blank-card' && tool.type !== 'random-picker' && tool.type !== 'countdown' && tool.inOverlayBuild && !placedBoards.some(t => t.id === tool.id) && !standingDragTools.some(t => t.id === tool.id) && (
                 <StageDragBox key={'tool-' + tool.id} label={tool.name} canvasRef={stageFrameRef}
-                  placement={tool.type === 'countdown' ? normalizePlacement(countdownDragPlacement(project, tool)) : toolPlacement(tool)}
+                  placement={toolPlacement(tool)}
                   selected
                   onSelect={() => setSelection({ kind: "tool", id: tool.id })}
                   onCommit={placement => saveTool({ ...currentProject.current.gameTools.find(x => x.id === tool.id)!, config: { ...currentProject.current.gameTools.find(x => x.id === tool.id)!.config, placement } })} />
