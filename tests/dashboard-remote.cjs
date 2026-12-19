@@ -27,8 +27,18 @@ assert(review.includes('className="dash-remote"') && review.includes('<RemoteTop
 
 // Every pre-existing published control survives the restyle —
 // nothing the host had is lost to the new chrome.
-for (const marker of ['published-controls', 'control=>!control.sequenceOnly', '>Reset game</button>', 'WheelHostPanel', 'CliffhangerHostPanel', 'CityCrimeSceneHostPanel', 'CityCrimeSceneHostStage', 'QuestionHostPanel', 'PickerHostPanel', 'GameInfoHostPanel', 'YouTubeHostPanel', 'published-trivia-grid', 'Stop sequence'])
+for (const marker of ['published-controls', 'control=>!control.sequenceOnly', '>Reset game</button>', 'CliffhangerHostPanel', 'CityCrimeSceneHostPanel', 'CityCrimeSceneHostStage', 'QuestionHostPanel', 'PickerHostPanel', 'GameInfoHostPanel', 'YouTubeHostPanel', 'published-trivia-grid', 'Stop sequence'])
   assert(published.includes(marker), `the published dashboard still renders: ${marker}`);
+
+// No wheel-settings section on the host dashboard (Jessica,
+// 2026-12-17): the giant static wheel preview and the Slots
+// textbox / Save button made the host scroll mid-show, which
+// defeats the dashboard as a condensed remote. The six wheel
+// slots stay exactly as they are in the tool config — the wheel
+// still spins from them — but the host dashboard never shows
+// the settings section. (The panel itself still exists for the
+// build surfaces, BuildSpace testing and the StageReview.)
+assert(!published.includes('WheelHostPanel'), 'the published host dashboard has no Game Wheel host settings section — no wheel preview, no Slots editor');
 assert(published.includes('<section className="dash-remote-module"><h2>{trivia.name}</h2>'), 'the trivia controls sit in a remote module');
 assert(published.includes('<section className="dash-remote-module"><h2>Private YouTube tool</h2>'), 'the YouTube controls sit in a remote module');
 
