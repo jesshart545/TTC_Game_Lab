@@ -9,7 +9,7 @@ export type OverlayResult = {
 };
 export type ChainTiming = { mode: "immediate" | "delay"; seconds?: number };
 export type ChainStep = { id: string; kind: "tool" | "asset" | "composition" | "animation" | "control"; refId: string; label: string; cardAction?: "clear" | "reveal"; timing: ChainTiming };
-export type ProjectEvent = { appearance?: {backgroundColor?:string;color?:string;fontFamily?:string;fontSize?:number;borderRadius?:number}; id: string; label: string; action: string; detail: string; compositionId?: string; overlayResult?: OverlayResult; sequenceOnly?: boolean; sequenceMode?: "all" | "per-press"; buttonMode?: "single" | "chain"; toolIds?: string[]; chain?: ChainStep[] };
+export type ProjectEvent = { appearance?: {backgroundColor?:string;color?:string;fontFamily?:string;fontSize?:number;borderRadius?:number}; id: string; label: string; action: string; detail: string; compositionId?: string; overlayResult?: OverlayResult; sequenceOnly?: boolean; sequenceMode?: "all" | "per-press"; buttonMode?: "single" | "chain"; toolIds?: string[]; chain?: ChainStep[]; titleOnly?: boolean };
 export type ProjectAssetEdits = {
   fit?: "contain" | "cover" | "fill";
   loop?: boolean;
@@ -279,11 +279,15 @@ export const YIPPEE_KI_YAY_PROJECT_ID = "project-1794933069810";
 
 function repairGameStartControl(project: Project): Project {
   const controls = project.controls || [];
+  // The opening-sequence control answers to either label: "Game
+  // Start" is the stored label the heal renames to "Play Opener"
+  // (Jessica, 2026-12-19 17:25 CST), so a document healed after
+  // the rename still gets its one-press repair on later loads.
   const index = controls.findIndex(control =>
     control.action === "sequence" &&
     control.sequenceMode === "per-press" &&
     typeof control.label === "string" &&
-    control.label.trim().toLowerCase() === "game start");
+    ["game start", "play opener"].includes(control.label.trim().toLowerCase()));
   if (index === -1) return project;
   const next = controls.slice();
   next[index] = { ...controls[index], sequenceMode: "all", detail: "One press runs all actions in order." };

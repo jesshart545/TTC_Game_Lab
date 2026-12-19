@@ -343,7 +343,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   // The Pick Five cycle still works: its hide step was re-pointed
   // from the removed button to the locked toggle.
   const pick5 = healed.controls.find(c => c.id === 'seq-pick5');
-  assert.deepEqual(sequenceControls(healed, pick5).map(s => s.control.action), ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the Pick Five hide step is re-pointed to the locked toggle');
+  assert.deepEqual([...sequenceControls(healed, pick5).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the Pick Five hide step is re-pointed to the locked toggle');
   assert.equal(controlConnectionError(healed, pick5), null, 'the Pick Five cycle passes the publishing check after the removal');
   assert.equal(controlConnectionError(healed.publishedSnapshot, healed.publishedSnapshot.controls.find(c => c.id === 'seq-pick5')), null, 'the Pick Five cycle passes in the snapshot too');
   // Idempotent: healing the healed project changes nothing.
@@ -546,4 +546,179 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(published.includes('const timerTool = singleTimerTool(project);'), 'the published dashboard computes the single timer tool');
   assert.ok(published.includes('tool={timerTool}'), 'the published picker renders for the single timer tool');
   console.log('PASS: with two countdown tools in the document the Yippee timer is still one Start/Pause button and one value (the Pick Five Timer), an orphan toggle comes out, and both dashboards render one picker for that one tool.');
+}
+
+// ---------------------------------------------------------------------------
+// ONE timer button, ONE retiming button, "Play Opener" (Jessica,
+// 2026-12-19 17:10–17:26 CST): the timer button does ONLY start
+// and pause. One extra button stays as the retiming button —
+// pressing it cycles the timer value through 5/10/15/20/30, the
+// same values the picker offers, and the picker follows the new
+// value. The live document's "Start/Stop Timer" sequence is
+// repurposed as that button ("Change Timer Value", five steps,
+// one per value). The "Show/Hide Timer" sequence comes out — the
+// timer can't be hidden, it lives on the question board
+// constantly. The "Game Start" button is NOT deleted: its chain
+// IS the opening sequence (PR #278) — the countdown clip plays
+// full-screen once, then the music clip plays, then the countdown
+// hides — so the button must exist, under its true name. "Game
+// Start" is misleading (it makes the host believe the button runs
+// the game, and it doesn't), so it is renamed "Play Opener" —
+// same id, same chain, same one-press mode. "Background only"
+// stays — fallback only, in case the background doesn't come
+// back up as it should. And the three buttons in scope show
+// their title only: no description text under them on any
+// dashboard (the detail stays on the control — the builder's
+// edit panel still reads it — the dashboards just don't print
+// it).
+// ---------------------------------------------------------------------------
+{
+  const retimingProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'timer-1', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20 } },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-toggle-1', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'seq-show-timer', label: 'Show/Hide Timer', action: 'sequence', detail: 'Each press runs the next action; repeats after the last.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-st1', kind: 'control', refId: 'btn-toggle-1', label: 'Show/Hide Timer · Show timer', timing: { mode: 'immediate' } },
+        { id: 's-st2', kind: 'control', refId: 'btn-toggle-1', label: 'Show/Hide Timer · Hide timer', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'seq-start-timer', label: 'Start/Stop Timer', action: 'sequence', detail: 'Each press runs the next action; repeats after the last.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-ss1', kind: 'control', refId: 'btn-toggle-1', label: 'Start/Stop Timer · Start timer', timing: { mode: 'immediate' } },
+        { id: 's-ss2', kind: 'control', refId: 'btn-toggle-1', label: 'Start/Stop Timer · Stop timer', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'seq-show-hidden', label: 'Show/Hide Timer', action: 'sequence', detail: '', sequenceOnly: true, chain: [] },
+      { id: 'play-countdown', label: 'Play countdown', action: 'asset.play.countdown-clip', detail: 'Play countdown' },
+      { id: 'play-music', label: 'Play intro music', action: 'asset.play.intro-music', detail: 'Play intro music' },
+      { id: 'hide-countdown', label: 'Hide countdown', action: 'result.hide.play-countdown', detail: 'Hide countdown' },
+      { id: 'seq-game-start', label: 'Game Start', action: 'sequence', detail: 'One press runs all actions in order.', buttonMode: 'chain', sequenceMode: 'all', chain: [
+        { id: 's-g1', kind: 'control', refId: 'play-countdown', label: 'Play countdown', timing: { mode: 'immediate' } },
+        { id: 's-g2', kind: 'control', refId: 'play-music', label: 'Play intro music', timing: { mode: 'delay', seconds: 0.01 } },
+        { id: 's-g3', kind: 'control', refId: 'hide-countdown', label: 'Hide countdown', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'seq-bg-only', label: 'Background only', action: 'sequence', detail: 'Press once to show only the background; press again to bring everything back.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-bg1', kind: 'control', refId: 'btn-toggle-1', label: 'Show only the background', timing: { mode: 'immediate' } },
+        { id: 's-bg2', kind: 'control', refId: 'btn-toggle-1', label: 'Bring everything back', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'btn-pick5-toggle', label: 'Pick Five · Draw / hide', action: 'cards.toggle.pick5', detail: 'Draw a Pick Five card; press again to hide it.' },
+    ],
+  });
+  // The Pick Five cycle's hide step points at the Show/Hide Timer
+  // sequence button — the repair must re-point it to the locked
+  // toggle once that button is gone, not leave it dangling.
+  const withPick5PointingAtSeq = retimingProject();
+  withPick5PointingAtSeq.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'seq-show-timer';
+  const withSnapshot = { ...withPick5PointingAtSeq, publishedSnapshot: retimingProject() };
+  withSnapshot.publishedSnapshot.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'seq-show-timer';
+  const healed = healProjectDocument(withSnapshot);
+  const visibleLabels = healed.controls.filter(c => !c.sequenceOnly).map(c => c.label);
+  // Exactly one start/pause timer button, and exactly one
+  // retiming button — no Show/Hide Timer, no Game Start label.
+  assert.ok(!visibleLabels.includes('Show/Hide Timer'), 'no visible dashboard button is still labeled "Show/Hide Timer" — the timer cannot be hidden');
+  assert.ok(!visibleLabels.includes('Start/Stop Timer'), 'no visible dashboard button is still labeled "Start/Stop Timer" — it is repurposed, not kept');
+  assert.ok(!visibleLabels.includes('Game Start'), 'no visible dashboard button is still labeled "Game Start" — the name misleads the host into thinking the button runs the game');
+  assert.ok(!healed.controls.some(c => c.id === 'seq-show-timer'), 'the "Show/Hide Timer" sequence is removed from the document');
+  const timerButtons = healed.controls.filter(c => !c.sequenceOnly && ((c.action || '').startsWith('timer.') || (c.action === 'sequence' && /timer/i.test(c.label || ''))));
+  assert.equal(timerButtons.length, 2, 'exactly two visible timer buttons remain: the start/pause toggle and the retiming button');
+  const toggle = timerButtons.find(c => (c.action || '').startsWith('timer.toggle.'));
+  assert.ok(toggle, 'the start/pause toggle survives');
+  assert.equal(toggle.label, 'Start / Pause Timer', 'the toggle is labeled for what it does — start and pause, never stop');
+  assert.equal(toggle.titleOnly, true, 'the start/pause toggle shows its title only — no description text under it');
+  assert.ok(typeof toggle.detail === 'string' && toggle.detail.length > 0, 'the toggle keeps its detail on the control — the dashboards hide it, they do not delete it');
+  const retiming = timerButtons.find(c => c.action === 'sequence');
+  assert.ok(retiming, 'the retiming button survives as a sequence');
+  assert.equal(retiming.label, 'Change Timer Value', 'the retiming button is labeled for what it does');
+  assert.equal(retiming.sequenceMode, 'per-press', 'the retiming button runs one step per press');
+  assert.equal(retiming.titleOnly, true, 'the retiming button shows its title only');
+  assert.deepEqual([...sequenceControls(healed, retiming).map(s => s.control.action)], ['timer.set.timer-1.5', 'timer.set.timer-1.10', 'timer.set.timer-1.15', 'timer.set.timer-1.20', 'timer.set.timer-1.30'], 'the retiming button cycles the timer value through 5/10/15/20/30 in order');
+  assert.equal(controlConnectionError(healed, retiming), null, 'the retiming button passes the publishing check');
+  // "Play Opener": the Game Start control renamed, never deleted.
+  // Same id, same chain, same one-press mode — only the label
+  // changes, plus titleOnly.
+  const opener = healed.controls.find(c => c.id === 'seq-game-start');
+  assert.ok(opener, 'the opening-sequence control is NOT deleted — it survives the heal');
+  assert.equal(opener.label, 'Play Opener', 'the opening-sequence button is renamed "Play Opener"');
+  assert.equal(opener.action, 'sequence', 'the opener is still a sequence');
+  assert.equal(opener.sequenceMode, 'all', 'the opener still runs the whole opening on one press');
+  assert.equal(opener.detail, 'One press runs all actions in order.', 'the opener keeps its detail on the control');
+  assert.equal(opener.titleOnly, true, 'the opener shows its title only');
+  assert.deepEqual([...opener.chain.map(s => s.refId)], ['play-countdown', 'play-music', 'hide-countdown'], 'the opener keeps its chain steps untouched');
+  assert.deepEqual([...sequenceControls(healed, opener).map(s => s.control.action)], ['asset.play.countdown-clip', 'asset.play.intro-music', 'result.hide.play-countdown'], 'one press on the opener plays the countdown clip once, then the music, then hides the countdown');
+  assert.equal(controlConnectionError(healed, opener), null, 'the opener passes the publishing check');
+  // "Background only" stays — fallback only — and it keeps its
+  // description: the title-only rule covers the three buttons in
+  // scope, not every button on the dashboard.
+  assert.ok(visibleLabels.includes('Background only'), '"Background only" is still on the dashboard');
+  const bgOnly = healed.controls.find(c => c.label === 'Background only');
+  assert.equal(bgOnly.titleOnly, undefined, '"Background only" is out of scope for the title-only rule');
+  // The snapshot mirrors the document.
+  const snapshotVisible = healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label);
+  assert.ok(!snapshotVisible.includes('Show/Hide Timer'), 'no visible "Show/Hide Timer" button remains in the snapshot either');
+  assert.ok(!snapshotVisible.includes('Game Start'), 'no visible "Game Start" button remains in the snapshot either');
+  assert.ok(snapshotVisible.includes('Change Timer Value'), 'the retiming button is in the snapshot too');
+  assert.ok(snapshotVisible.includes('Background only'), '"Background only" is in the snapshot too');
+  assert.ok(snapshotVisible.includes('Start / Pause Timer'), 'the start/pause toggle is in the snapshot too');
+  assert.ok(snapshotVisible.includes('Play Opener'), 'the opener is in the snapshot too, renamed');
+  assert.equal(healed.publishedSnapshot.controls.find(c => c.id === 'seq-game-start').label, 'Play Opener', 'the snapshot opener is renamed too');
+  // The Pick Five cycle still works: its hide step was re-pointed
+  // from the removed sequence button to the locked toggle.
+  const pick5 = healed.controls.find(c => c.id === 'seq-pick5');
+  assert.deepEqual([...sequenceControls(healed, pick5).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the Pick Five hide step is re-pointed to the locked toggle');
+  assert.equal(controlConnectionError(healed, pick5), null, 'the Pick Five cycle passes the publishing check after the removal');
+  assert.equal(controlConnectionError(healed.publishedSnapshot, healed.publishedSnapshot.controls.find(c => c.id === 'seq-pick5')), null, 'the Pick Five cycle passes in the snapshot too');
+  // The Trivia and Wheel cycles still pass too.
+  for (const label of ['Trivia', 'Wheel']) {
+    const cycle = healed.controls.find(c => c.action === 'sequence' && c.label === label);
+    assert.equal(controlConnectionError(healed, cycle), null, `the ${label} cycle still passes after the timer button changes`);
+  }
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
+  // A timer with no Start/Stop sequence at all still gets its
+  // retiming button minted — a healed document always has one.
+  const noSeq = { ...retimingProject(), controls: retimingProject().controls.filter(c => c.id !== 'seq-start-timer') };
+  const healedNoSeq = healProjectDocument(noSeq);
+  const mintedRetiming = healedNoSeq.controls.find(c => !c.sequenceOnly && c.action === 'sequence' && c.label === 'Change Timer Value');
+  assert.ok(mintedRetiming, 'a document with no Start/Stop sequence still gets its retiming button minted');
+  assert.equal(mintedRetiming.titleOnly, true, 'a minted retiming button shows its title only too');
+  // HOLD: a Game Start control whose opening step dangles is
+  // renamed, never deleted — the button must exist even while
+  // its chain needs repair, so Jessica can see the findings and
+  // decide.
+  const dangling = retimingProject();
+  dangling.controls.find(c => c.id === 'seq-game-start').chain[1].refId = 'gone-9';
+  const healedDangling = healProjectDocument(dangling);
+  const heldOpener = healedDangling.controls.find(c => c.id === 'seq-game-start');
+  assert.ok(heldOpener, 'a Game Start control with a dangling opening step is held, not deleted');
+  assert.equal(heldOpener.label, 'Play Opener', 'the held opener is renamed all the same');
+  // Any other project keeps its buttons — the changes are
+  // Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [{ id: 'timer-1', type: 'countdown', name: 'Timer', enabled: true, config: { seconds: 20 } }], controls: [
+    { id: 'seq-show', label: 'Show/Hide Timer', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'per-press', chain: [] },
+    { id: 'seq-start', label: 'Game Start', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'all', chain: [] },
+  ] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same buttons is returned unchanged');
+  // The picker follows the timer's saved value, so the retiming
+  // button's press shows in the picker — the picker clears its
+  // own picked value whenever the saved seconds change.
+  const pickerSrc = fs.readFileSync('components/TimerValuePicker.tsx', 'utf8');
+  assert.ok(pickerSrc.includes('useEffect'), 'the picker syncs its selection when the saved value changes');
+  assert.ok(pickerSrc.includes('setPicked(null)'), 'the picker clears its own picked value so the saved value shows');
+  assert.ok(pickerSrc.includes('tool.config.seconds'), 'the picker reads the timer\'s saved seconds as its selection');
+  // The published dashboard updates the saved value when a timer
+  // value is set, so the picker follows there too.
+  const publishedSrc = fs.readFileSync('app/published/[slug]/page.tsx', 'utf8');
+  assert.ok(publishedSrc.includes('timerAction'), 'the published dashboard parses timer actions');
+  assert.ok(publishedSrc.includes("timerSet.operation==='set'"), 'the published dashboard spots a timer value choice');
+  assert.ok(publishedSrc.includes('seconds: setSeconds'), 'the published dashboard writes the chosen seconds into the tool config');
+  // Title-only is rendered, not just stored: the dashboards omit
+  // the description element for a titleOnly button.
+  const buildSpaceSrc = fs.readFileSync('components/BuildSpace.tsx', 'utf8');
+  assert.ok(buildSpaceSrc.includes('!c.titleOnly'), 'the builder dashboard preview hides the description under a title-only button');
+  const stageReviewSrc = fs.readFileSync('components/StageReview.tsx', 'utf8');
+  assert.ok(stageReviewSrc.includes('!c.titleOnly'), 'the staging review hides the description under a title-only button');
+  assert.ok(publishedSrc.includes('!control.titleOnly'), 'the published host dashboard hides the description under a title-only button');
+  console.log('PASS: one start/pause timer button and one retiming button ("Change Timer Value", cycling 5/10/15/20/30) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, the three buttons in scope show title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
 }

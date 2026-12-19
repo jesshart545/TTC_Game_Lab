@@ -431,7 +431,7 @@ function repairCycleSequenceModes(project: Project): Project {
   let working: Project | null = null;
   for (const sequence of sequences) {
     if (sequence.sequenceMode === 'per-press') continue;
-    if (typeof sequence.label === 'string' && sequence.label.trim().toLowerCase() === 'game start') continue;
+    if (typeof sequence.label === 'string' && ['game start', 'play opener'].includes(sequence.label.trim().toLowerCase())) continue;
     const chain = sequence.chain || [];
     const tool = resolveStepTool(project, sequence, chain.length);
     if (!tool) continue;
@@ -815,9 +815,9 @@ function seedYippeeClipLists(project: Project): Project {
  *  Matched by EXACT normalized label only, so the locked "Yippee
  *  Ki Yay" clip button (press 1 play, press 2 remove — verified
  *  working 2026-12-17), Show/Hide Timer, Start/Stop Timer, and
- *  the scoreboard immunity controls are never touched: "yippee ki
- *  yay" is not "yippee ki yay frame". A control with any other
- *  label is never removed — never a guess.
+ *  the scoreboard immunity controls are never touched by this
+ *  removal: "yippee ki yay" is not "yippee ki yay frame". A
+ *  control with any other label is never removed — never a guess.
  *
  *  Runs FIRST in the heal, before repairSequenceTargets, so a
  *  cycle step that pointed at a removed button (e.g. a Pick Five
@@ -839,6 +839,42 @@ function removeYippeeExtraButtons(project: Project): Project {
   const controls = project.controls || [];
   if (!controls.some(c => YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || '')))) return project;
   return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
+}
+
+/** Rename the "Game Start" button to "Play Opener" in the Yippee Ki
+ *  Yay document (Jessica, 2026-12-19 17:22–17:25 CST): "Game Start"
+ *  is misleading — it makes the host believe the button runs the
+ *  game, and it doesn't. The button plays the opening sequence
+ *  only. The control is NOT deleted: its chain IS the opening
+ *  sequence (PR #278) — the countdown clip plays full-screen once,
+ *  then the music clip plays, then the countdown hides — so the
+ *  button must exist, under its true name. Only the visible label
+ *  changes: the button keeps its id, its sequence action, its
+ *  one-press ("all") mode, its detail and its chain steps. It also
+ *  gets titleOnly (Jessica, 2026-12-19 17:26 CST): the dashboard
+ *  shows the title only, no description text under it. Matched by
+ *  EXACT normalized label only, on the visible sequence control: a
+ *  hidden (sequenceOnly) one is an internal step target and stays.
+ *  Gated on the Yippee project only, like
+ *  removeYippeeExtraButtons. Runs in the heal before
+ *  repairSequenceTargets, so a dangling opening step is still
+ *  repaired (or reported) by the repair instead of the button
+ *  vanishing with it. Idempotent: a second run finds the "Play
+ *  Opener" label already there (and titleOnly already set) and
+ *  returns the same project reference. */
+const PLAY_OPENER_LABEL = 'Play Opener';
+function renameYippeeGameStartButton(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  const needsRename = controls.some(c => !c.sequenceOnly && c.action === 'sequence' && norm(c.label || '') === 'game start');
+  const needsFlag = controls.some(c => !c.sequenceOnly && c.action === 'sequence' && norm(c.label || '') === 'play opener' && !c.titleOnly);
+  if (!needsRename && !needsFlag) return project;
+  return { ...project, controls: controls.map(c => {
+    if (c.sequenceOnly || c.action !== 'sequence') return c;
+    if (norm(c.label || '') === 'game start') return { ...c, label: PLAY_OPENER_LABEL, titleOnly: true };
+    if (norm(c.label || '') === 'play opener' && !c.titleOnly) return { ...c, titleOnly: true };
+    return c;
+  }) };
 }
 
 /** Rename the YouTube Clip Card's dashboard button (Jessica,
@@ -894,7 +930,14 @@ function renameYippeeClipCardButton(project: Project): Project {
  *    the timer shows (it lives on the card); when the card hides,
  *    the timer hides (components/RuntimeActionLayers ToolRun
  *    renders a countdown only while a card is showing). A Reset
- *    button comes out too: there is ONE timer button.
+ *    button comes out too: there is ONE timer button. The live
+ *    document's Show/Hide Timer button is a SEQUENCE (cycle)
+ *    control Jewel minted, not a direct timer.show control —
+ *    the action match above never sees it, so it comes out by
+ *    EXACT normalized label instead (visible controls only).
+ *    The Start/Stop Timer sequence is repurposed below (Step 4)
+ *    as the retiming button — it changes the timer's value, it
+ *    does not start or stop it.
  *  - the ONE remaining timer button is the start/pause toggle,
  *    relabeled "Start / Pause Timer" — the old "Start/Stop Timer"
  *    label says "stop", which it never does.
@@ -932,6 +975,9 @@ function renameYippeeClipCardButton(project: Project): Project {
 const TIMER_VALUE_CHOICES = [5, 10, 15, 20, 30];
 const TIMER_TOGGLE_LABEL = 'Start / Pause Timer';
 const TIMER_TOGGLE_DETAIL = 'Start the timer; press again to pause. Press again after it hits zero to restart from the chosen value.';
+const SEQUENCE_SHOW_HIDE_TIMER_LABELS = new Set(['show hide timer']);
+const RETIMING_BUTTON_LABEL = 'Change Timer Value';
+const RETIMING_BUTTON_DETAIL = 'Press to change the timer value: 5, 10, 15, 20, then 30 seconds, then back to 5. The picker follows the new value.';
 
 function seedYippeeTimerControls(project: Project): Project {
   if (project.id !== YIPPEE_PROJECT_ID) return project;
@@ -944,6 +990,29 @@ function seedYippeeTimerControls(project: Project): Project {
     const action = controls[i].action || '';
     if (controls[i].sequenceOnly) continue;
     if (/^timer\.(show|hide|reset)\..+$/.test(action)) {
+      controls.splice(i, 1);
+      changed = true;
+    }
+  }
+  // 1b. The live document's Show/Hide Timer button is a SEQUENCE
+  // (cycle) control Jewel minted in the PR #286 era — not the
+  // direct timer.show control Step 1 matches — so the cleanup
+  // above never sees it, and the dashboard showed three timer
+  // buttons (live check, 2026-12-19 16:49 CST). Matched by EXACT
+  // normalized label only, on visible controls: a hidden
+  // (sequenceOnly) one is an internal step target and stays. Its
+  // show/hide function is the card's own — when the question card
+  // shows, the timer shows; when the card hides, the timer hides
+  // — so the button comes out. (The Start/Stop Timer sequence is
+  // NOT removed here: Step 4 repurposes it as the retiming
+  // button.) A cycle step that pointed at this button is
+  // re-pointed by repairSequenceTargets below (a step whose
+  // target is a sequence control already counts as missing), so
+  // the removal cannot dangle a step.
+  for (let i = controls.length - 1; i >= 0; i--) {
+    if (controls[i].sequenceOnly) continue;
+    if (controls[i].action !== 'sequence') continue;
+    if (SEQUENCE_SHOW_HIDE_TIMER_LABELS.has(norm(controls[i].label || ''))) {
       controls.splice(i, 1);
       changed = true;
     }
@@ -1028,6 +1097,20 @@ function seedYippeeTimerControls(project: Project): Project {
     const visible = controls.filter(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''));
     for (const extra of visible.slice(1)) { controls.splice(controls.indexOf(extra), 1); changed = true; }
   }
+  // The surviving start/pause toggle shows its title only
+  // (Jessica, 2026-12-19 17:26 CST): the dashboard button needs
+  // no description text under it. The detail stays on the
+  // control — the builder's edit panel still reads it — the
+  // dashboards just don't print it.
+  {
+    const toggle = theTimer
+      ? controls.find(c => !c.sequenceOnly && c.action === `timer.toggle.${theTimer.id}`)
+      : controls.find(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''));
+    if (toggle && !toggle.titleOnly) {
+      controls[controls.indexOf(toggle)] = { ...toggle, titleOnly: true };
+      changed = true;
+    }
+  }
   // 3. The five value buttons, hidden, one per choice — for THE
   // timer only. Value buttons for any other tool belong to a
   // timer with no button and no picker: they come out, so no
@@ -1057,6 +1140,64 @@ function seedYippeeTimerControls(project: Project): Project {
       };
       controls.push(minted);
       changed = true;
+    }
+  }
+  // 4. The retiming button (Jessica, 2026-12-19 17:12 CST): ONE
+  // extra button stays, and it changes the timer's value —
+  // pressing it cycles the value through 5/10/15/20/30, the same
+  // values the picker offers, and the picker follows the new
+  // value. The old "Start/Stop Timer" sequence is repurposed as
+  // that button: its chain becomes the five hidden timer.set
+  // controls in order, one press per step, wrapping after 30.
+  // Relabeled "Change Timer Value" so the host can tell it from
+  // the start/pause button. If no such sequence exists, one is
+  // minted — a healed document always has exactly one retiming
+  // button. The chain is rebuilt from the value buttons Step 3
+  // minted, so the step targets always match the buttons that
+  // exist. The runSequence progress signature is the resolved
+  // step actions, so repurposing the chain resets the cycle to
+  // its first step (5 seconds) on the next press — a clean
+  // start, never a half-advanced cycle. A second retiming
+  // button (a duplicate sequence) comes out — one, never two.
+  if (theTimer) {
+    const setButtons = TIMER_VALUE_CHOICES.map(seconds => controls.find(c => c.action === `timer.set.${theTimer.id}.${seconds}`));
+    if (setButtons.every(Boolean)) {
+      const expected = TIMER_VALUE_CHOICES.map((seconds, i) => ({ refId: (setButtons[i] as ProjectEvent).id, label: `Change Timer Value · Set the timer to ${seconds} seconds` }));
+      const isRetiming = (c: ProjectEvent): boolean => !c.sequenceOnly && c.action === 'sequence' && (norm(c.label || '') === 'start stop timer' || norm(c.label || '') === 'change timer value');
+      const matches = controls.filter(isRetiming);
+      for (const extra of matches.slice(1)) { controls.splice(controls.indexOf(extra), 1); changed = true; }
+      const existing = matches[0];
+      const chainMatches = (c: ProjectEvent): boolean => {
+        const chain = c.chain || [];
+        return chain.length === expected.length && expected.every((step, i) => chain[i]?.refId === step.refId && chain[i]?.label === step.label);
+      };
+      if (existing) {
+        if (existing.label !== RETIMING_BUTTON_LABEL || existing.detail !== RETIMING_BUTTON_DETAIL || existing.buttonMode !== 'chain' || existing.sequenceMode !== 'per-press' || !existing.titleOnly || !chainMatches(existing)) {
+          controls[controls.indexOf(existing)] = {
+            ...existing,
+            label: RETIMING_BUTTON_LABEL,
+            detail: RETIMING_BUTTON_DETAIL,
+            buttonMode: 'chain',
+            sequenceMode: 'per-press',
+            titleOnly: true,
+            chain: expected.map((step, i) => ({ id: (existing.chain || [])[i]?.id || crypto.randomUUID(), kind: 'control' as const, refId: step.refId, label: step.label, timing: { mode: 'immediate' as const } })),
+          };
+          changed = true;
+        }
+      } else {
+        const minted: ProjectEvent = {
+          id: crypto.randomUUID(),
+          label: RETIMING_BUTTON_LABEL,
+          action: 'sequence',
+          detail: RETIMING_BUTTON_DETAIL,
+          buttonMode: 'chain',
+          sequenceMode: 'per-press',
+          titleOnly: true,
+          chain: expected.map(step => ({ id: crypto.randomUUID(), kind: 'control' as const, refId: step.refId, label: step.label, timing: { mode: 'immediate' as const } })),
+        };
+        controls.push(minted);
+        changed = true;
+      }
     }
   }
   if (!changed) return project;
@@ -1148,6 +1289,7 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   healed = removeYippeeExtraButtons(healed);
+  healed = renameYippeeGameStartButton(healed);
   healed = renameYippeeClipCardButton(healed);
   healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
@@ -1165,6 +1307,7 @@ export function healProjectDocument(project: Project): Project {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
     healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
+    healedSnapshot = renameYippeeGameStartButton(healedSnapshot);
     healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
