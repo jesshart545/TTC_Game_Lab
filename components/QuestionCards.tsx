@@ -1,11 +1,11 @@
 "use client";
 import {overlayToolPlacement} from "../lib/tool-style";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, Fragment, type CSSProperties } from 'react';
 import type { GameTool, Project, ProjectAsset } from '../lib/project';
 import { displayAssetUrl } from '../lib/asset-store';
 import {GameInfoOverlay, DYNAMITE_BOX} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
-import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, yippeeBlackCardTextBox, yippeeFramePresent, yippeeWyrImageBox, type CardState } from '../lib/question-cards';
+import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, QUESTION_CARD_FRAME_FILE, yippeeBlackCardTextBox, yippeeFramePresent, yippeeWyrImageBox, type CardState } from '../lib/question-cards';
 import './question-cards.css';
 export function useCardClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[]);return now;}
 export function FittedCard({project,tool,text,answer=false,phase='question',shownAt=Date.now()}: {project:Project;tool:GameTool;text:string;answer?:boolean;phase?:string;shownAt?:number}){
@@ -112,6 +112,33 @@ function DrawnImage({asset, tool, box, framed}: {asset: ProjectAsset; tool: Game
     if (!fellBack && asset.url && asset.url !== src) { setFellBack(true); setSrc(asset.url); }
   }} style={{position:'absolute',left:box.x+'%',top:box.y+'%',width:box.width+'%',height:box.height+'%',...(framed?{}:overlayToolPlacement(tool)),objectFit:framed?'cover':'contain',zIndex:50}}/>;
 }
+// The frame's foreground art, re-measured from the 1344x756 frame
+// Jessica provided (percent of overlay height): the "YIPPEE KI YAY"
+// title letters dip to ~y 179, and the dynamite bundle starts at
+// ~y 583. Both overlap the card's box, so the frame is layered above
+// the card in these two clipped bands — the title and the dynamite
+// stay visible in front of the card's edges, exactly as on the
+// frame art itself (PR #298). The bands show only frame art that
+// is identical to what sits underneath them (same image, same
+// spot), so they change nothing except restoring the title and
+// the dynamite over the card. The bands sit at z-52: above the
+// card (z-50) and below the live timer (z-55) and the scoreboard
+// marks (z-52, later in the DOM) — so they can never cover the
+// timer. PR #298's FramedDraw wrapper (frame-first load gating)
+// is NOT ported: main's render shows a drawn card the moment it
+// is drawn, and the load-event gate would break that — the
+// frame-first rule lives on as the yippeeFramePresent gate (no
+// frame asset, no card) and the frame as the parent layer.
+const FRAME_TITLE_BOTTOM_PCT=23.68;
+const FRAME_DYNAMITE_TOP_PCT=77.12;
+/** The frame's title and dynamite bands, layered in front of a
+ *  drawn card's edges. Rendered as siblings of the card (never
+ *  inside a z-60 image wrapper, whose stacking context would put
+ *  them above the timer). */
+function FrameBands({frameUrl}:{frameUrl:string}){
+ const bandStyle=(clipPath:string):CSSProperties=>({position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameUrl)})`,backgroundSize:'100% 100%',clipPath,zIndex:52});
+ return <><div aria-hidden="true" style={bandStyle(`inset(0 0 ${100-FRAME_TITLE_BOTTOM_PCT}% 0)`)}/><div aria-hidden="true" style={bandStyle(`inset(${FRAME_DYNAMITE_TOP_PCT}% 0 0 0)`)}/></>;
+}
 export default function QuestionCards({project,states}:{project:Project;states:Record<string,CardState>}){
  const now=useCardClock();
  // The scoreboard marks always land on the frame's baked-in squares
@@ -176,14 +203,34 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // appeared at all, Yippee staging test 2026-12-18). The timer
   // and the scoreboard sit outside the image box, so nothing
   // they need is covered.
-  return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div>;}
+  // The frame's title and dynamite bands (PR #298) layer in front
+  // of the card's edges — as siblings of the z-60 frame wrapper,
+  // never inside it: inside that stacking context they would sit
+  // above the live timer (z-55). At z-52 they stay below it.
+  return <Fragment key={tool.id}><div style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div><FrameBands frameUrl={frame.url}/></Fragment>;}
 
- const effectiveTool=tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:{...cardDesign(tool),...(state.selectedDesign||{})}}}:tool;
+ // A picked card's own design never displaces the frame (PR #298):
+ // the drawn item is the black card on the frame, whatever the
+ // picked card's own design says — so when the tool's own design
+ // names the Yippee frame, its backgroundKey survives the merge
+ // with the picked design. A tool with no frame keeps the old
+ // behavior: the picked card's own background wins.
+ const baseDesign=cardDesign(tool);
+ const mergedQuestion={...baseDesign,...(state.selectedDesign||{})};
+ if(typeof baseDesign.backgroundKey==='string'&&baseDesign.backgroundKey.includes(QUESTION_CARD_FRAME_FILE))mergedQuestion.backgroundKey=baseDesign.backgroundKey;
+ const effectiveTool=tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:mergedQuestion}}:tool;
  // Hard line (Jessica, 2026-12-18): a card drawn on the Yippee
  // frame shows only while the frame is present — a named frame whose
  // asset is missing shows nothing at all, never a frameless dark
  // card. A card that never named a frame is unaffected.
  if(!yippeeFramePresent(project,cardDesign(effectiveTool,answer)))return null;
- return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={effectiveTool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/></div>;
+ // The frame's title and dynamite bands (PR #298) layer in front
+ // of the card's edges when the card sits on the Yippee frame —
+ // at z-52, above the card (z-50) and below the live timer (z-55).
+ const textDesign=cardDesign(effectiveTool,answer);
+ const textFrameKey=typeof textDesign.backgroundKey==='string'?textDesign.backgroundKey:'';
+ const textFrame=textFrameKey&&textFrameKey.includes(QUESTION_CARD_FRAME_FILE)?project.assets.find(a=>(a.storageKey||a.name)===textFrameKey):undefined;
+ const textFrameUrl=textFrame?.url;
+ return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={effectiveTool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/>{textFrameUrl?<FrameBands frameUrl={textFrameUrl}/>:null}</div>;
  })}</>;
 }
