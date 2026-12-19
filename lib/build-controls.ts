@@ -258,29 +258,18 @@ export function stageFitWidth(contentWidth:number,contentHeight:number,siblingsH
  return width>=200?width:null;
 }
 
-// --- Countdown timer drag frame (Set the Stage) ---
-// The countdown timer is a placed overlay item, so in Set the Stage it
-// gets a Move/Resize frame like the boards and standing tools (Jessica,
-// 2026-12-17): before this, the timer had no Move/Resize control at all,
-// and the YouTube frame layer covering it meant it could not be dragged
-// to the dynamite box. The frame mirrors the timer's rendered position
-// exactly — a firing control's deliberately positioned overlay result
-// wins, else the tool's own saved placement, else the timer's own
-// default — so the frame sits on the timer instead of somewhere the
-// timer is not. Dragging it writes the new spot to the tool and to
-// every single-tool timer control (see saveTool in StageReview), so a
-// host drags the timer into the dynamite box once and it stays there.
-export function countdownDragPlacement(project:Project,tool:GameTool):{x:number;y:number;width:number;height:number}{
- const deliberate=(project.controls||[]).find(c=>(c.toolIds||[]).includes(tool.id)&&c.overlayResult&&!isDefaultOverlayResult(c.overlayResult));
- if(deliberate?.overlayResult)return {x:deliberate.overlayResult.x,y:deliberate.overlayResult.y,width:deliberate.overlayResult.width,height:deliberate.overlayResult.height};
- const p=(tool.config.placement||{}) as {x?:unknown;y?:unknown;width?:unknown;height?:unknown};
- if(Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))return {x:Number(p.x),y:Number(p.y),width:Number(p.width)||20,height:Number(p.height)||12};
- // The timer's own default (StyledTimer): the dynamite box on the
- // question-card frame (components/GameInfoTools DYNAMITE_BOX —
- // x 46, y 87, 8 by 7). The timer lives only on the frame's
- // dynamite box (Jessica, 2026-12-17), so a timer with nothing
- // saved sits in its designed home, never bottom-left on the
- // backdrop. The literal is duplicated here because lib/ must not
- // import from components/; it must stay equal to DYNAMITE_BOX.
- return {x:46,y:87,width:8,height:7};
-}
+// --- Countdown timer placement (locked, no drag frame) ---
+// The countdown timer is GLUED to the dynamite box on the
+// question-card frame (Jessica, 2026-12-17/18): 173x56 at (874,
+// 937) — components/GameInfoTools DYNAMITE_BOX. It has no drag
+// frame in Set the Stage and no placement fields in its editor,
+// so it cannot be moved, shifted, or bumped off the dynamite —
+// only the time value is editable. The live overlay renders it
+// at that spot whenever the frame is up (see FrameTimer in
+// components/RuntimeActionLayers), whatever any saved placement
+// or control position says — so there is no drag placement to
+// compute here anymore. The old countdownDragPlacement (a firing
+// control's position wins, else the tool's saved placement, else
+// the dynamite box) was removed with the drag frame: a host used
+// to drag the timer into the dynamite box once; now it lives
+// there permanently and cannot be dragged out.

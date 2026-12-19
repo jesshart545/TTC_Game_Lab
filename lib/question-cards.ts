@@ -76,7 +76,12 @@ export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
  *  is 12px below the black card's center. It is kept ONLY as the
  *  fallback placement for image draws that never named the Yippee
  *  frame (and the staging drag default); a draw ON the Yippee frame
- *  never uses it — see YIPPEE_WYR_IMAGE_BOX below, the locked fit. */
+ *  never uses it — see YIPPEE_WYR_IMAGE_BOX below, the locked fit.
+ *  PR #298's 1084x720 box at (420, 184) for a framed draw is NOT
+ *  this constant: it lives as YIPPEE_BLACK_CARD_BOX below (the
+ *  text box, PR #302) and YIPPEE_WYR_IMAGE_BOX (the image fit,
+ *  PR #303) — a draw ON the frame takes those locked boxes, and
+ *  this constant stays the unframed fallback. */
 export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
 /** The LOCKED Would You Rather image fit (Jessica, 2026-12-18): the
  *  one size and position every Would You Rather image takes on the
@@ -121,13 +126,16 @@ export function yippeeWyrImageBox(project:Project,design:Record<string,unknown>)
  return {...YIPPEE_WYR_IMAGE_BOX};
 }
 /** The drawn-image placement for a card tool (question-card or
- *  random-picker): the box a picked image sits in on the frame. The
- *  host resizes it by drag-and-pull in the staging area (Jessica,
- *  2026-12-17: sizing is a basic function, available via drag and
- *  drop and click and pull), and the size persists in the tool's
- *  config — so a host who drags the Would You Rather image smaller
- *  keeps it smaller. No saved placement means the frame's black
- *  center above; the placement is never the tool's staged slot. */
+ *  random-picker) when NO frame is set: the box a picked image
+ *  sits in. The host resizes it by drag-and-pull in the staging
+ *  area (Jessica, 2026-12-17: sizing is a basic function,
+ *  available via drag and drop and click and pull), and the size
+ *  persists in the tool's config. When a frame IS set, a framed
+ *  draw ignores this placement and pins to the frame's black
+ *  center above (QUESTION_CARD_FRAME_CENTER) — the card element
+ *  stays 1084x720 at (420, 184), no manual resizing mid-game.
+ *  No saved placement means the frame's black center above; the
+ *  placement is never the tool's staged slot. */
 export function cardImagePlacement(tool:GameTool):{x:number;y:number;width:number;height:number}{
  const raw=record((tool.config as Record<string,unknown>).cardImagePlacement);
  return {
@@ -264,6 +272,32 @@ export function withQuestionCardFrame(project:Project,assetKey:string):{project:
  *  background has to be this image for the marks to land inside its
  *  squares and plates. */
 export const QUESTION_CARD_FRAME_FILE='yippee-ki-yay-frame-with-scoreboards.jpg';
+/** The bundled URL of the definitive frame image above. The file
+ *  in the repo is the frame Jessica provided on 2026-12-18 —
+ *  1344x756, Team 1–4 scoreboards, blank timer display (no
+ *  baked-in digits). The 1920x1080 frame PNG is a different
+ *  scoreboard layout and is NOT the frame. Never the old
+ *  1152x864 image_9c05f11a.jpg, which is different art with
+ *  no scoreboards. */
+export const QUESTION_CARD_FRAME_IMAGE_URL='/game-art/'+QUESTION_CARD_FRAME_FILE;
+/** Whether a Library asset is the old 1152x864 question-card
+ *  frame (image_9c05f11a.jpg): different art, no scoreboards —
+ *  it must never render as the question-card frame. */
+export function isLegacyQuestionCardFrame(asset:{name?:unknown;storageKey?:unknown;url?:unknown}|undefined):boolean{
+ if(!asset)return false;
+ return [asset.name,asset.storageKey,asset.url].some(v=>typeof v==='string'&&v.includes('image_9c05f11a'));
+}
+/** The URL to render a question-card frame from: a Library
+ *  asset's own URL, except the legacy 1152x864 frame, which is
+ *  replaced with the bundled definitive frame above. Undefined
+ *  when there is no frame asset to render — the caller renders
+ *  no card at all then: a draw card never shows without its
+ *  frame (Jessica, 2026-12-17/18). */
+export function questionCardFrameUrl(frame:{name?:unknown;storageKey?:unknown;url?:unknown}|undefined):string|undefined{
+ if(!frame)return undefined;
+ if(isLegacyQuestionCardFrame(frame))return QUESTION_CARD_FRAME_IMAGE_URL;
+ return typeof frame.url==='string'&&frame.url?frame.url:undefined;
+}
 /** The asset key of the frame image in a project, if the project
  *  holds a Library copy of it — matched by url, storage key or
  *  name, so an uploaded copy keeps its own key. Null when the

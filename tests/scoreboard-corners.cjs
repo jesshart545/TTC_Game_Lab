@@ -24,69 +24,20 @@ const { createRoot } = require('react-dom/client');
 // working.
 
 const bc = load('lib/build-controls.ts');
-const { countdownDragPlacement, initialResult } = bc;
 
-function projectWith(tools, controls = []) {
-  return { id: 'score-test', assets: [], assetPools: [], compositions: [], controls, gameTools: tools, overlay: {} };
-}
-const timerTool = (id, overrides = {}) => ({
-  id, type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true,
-  config: { seconds: 20, ...overrides },
-});
-
-// ---------- Part A: the timer's drag frame sits on the timer ----------
-// A deliberately positioned firing control wins — the frame sits
-// where the timer actually renders, not where the tool would sit.
-{
-  const project = projectWith(
-    [timerTool('timer1', { placement: { x: 46, y: 87, width: 8, height: 7 } })],
-    [{ id: 'c1', toolIds: ['timer1'], overlayResult: { x: 88, y: 55, width: 10, height: 10, entrance: 'none', exit: 'none', entranceSeconds: 0, exitSeconds: 0, layer: 20 } }],
-  );
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(countdownDragPlacement(project, project.gameTools[0]))),
-    { x: 88, y: 55, width: 10, height: 10 },
-    'a firing control with a deliberate position puts the timer drag frame on the timer',
-  );
-}
-// A control still stamped with the "never positioned" default defers
-// to the tool's own saved placement.
-{
-  const project = projectWith(
-    [timerTool('timer1', { placement: { x: 46, y: 87, width: 8, height: 7 } })],
-    [{ id: 'c1', toolIds: ['timer1'], overlayResult: { ...initialResult } }],
-  );
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(countdownDragPlacement(project, project.gameTools[0]))),
-    { x: 46, y: 87, width: 8, height: 7 },
-    'a default-stamped control defers to the tool placement, so the frame can sit in the dynamite box',
-  );
-}
-// No control and no tool placement falls back to the timer's own
-// default — the same spot StyledTimer renders at: the dynamite box
-// on the question-card frame (Jessica, 2026-12-17: the timer lives
-// only in the dynamite box, so a timer with nothing saved sits in
-// its designed home, never bottom-left on the backdrop).
-{
-  const project = projectWith([timerTool('timer1')]);
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(countdownDragPlacement(project, project.gameTools[0]))),
-    { x: 46, y: 87, width: 8, height: 7 },
-    'with nothing saved, the drag frame falls back to the timer default — the dynamite box',
-  );
-}
-// A control for another tool does not move this timer's frame.
-{
-  const project = projectWith(
-    [timerTool('timer1', { placement: { x: 46, y: 87, width: 8, height: 7 } })],
-    [{ id: 'c2', toolIds: ['other'], overlayResult: { x: 88, y: 55, width: 10, height: 10, entrance: 'none', exit: 'none', entranceSeconds: 0, exitSeconds: 0, layer: 20 } }],
-  );
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(countdownDragPlacement(project, project.gameTools[0]))),
-    { x: 46, y: 87, width: 8, height: 7 },
-    'a control for another tool does not move this timer',
-  );
-}
-console.log('PASS: the timer drag frame sits on the timer — a deliberate control position wins, a default-stamped control defers to the tool placement, otherwise the timer default.');
+// ---------- Part A: the timer is glued to the dynamite, not draggable ----------
+// The countdown timer is a permanent fixture of the dynamite box on
+// the question-card frame (Jessica, 2026-12-17/18): 173x56 at
+// (874, 937). It cannot be moved off the dynamite accidentally,
+// shifted, or bumped — so there is no drag frame for it in Set the
+// Stage, no drag placement to compute, and no placement fields in
+// its editor. Only the time value is editable. These checks fail if
+// any way to move the timer comes back.
+assert.equal(bc.countdownDragPlacement, undefined, 'there is no countdown drag placement anymore — the timer is glued, not dragged');
+assert(!fs.readFileSync('components/StageReview.tsx', 'utf8').includes('countdownDragPlacement'), 'Set the Stage has no countdown drag frame');
+assert(!fs.readFileSync('components/StageReview.tsx', 'utf8').includes('countdownDragTools'), 'Set the Stage lists no countdown drag tools');
+assert(!fs.readFileSync('components/GameToolEditor.tsx', 'utf8').includes('Left position'), 'the timer editor has no Left/Top/Width/Height placement fields');
+console.log('PASS: the timer is glued to the dynamite — no drag frame, no drag placement, no placement fields; only the time value changes.');
 
 // ---------- Shared jsdom + compile harness for the render tests ----------
 const Null = () => null;
@@ -168,8 +119,8 @@ function compileGameInfoTools() {
   assert.equal(TACTICAL_BOARD_SRC, '/game-art/yippee-ki-yay-tactical-scoreboard.jpg', 'the tactical board image path is the uploaded tactical-status board (kept for reference; it never renders as the scoreboard base)');
   assert.deepEqual(
     JSON.parse(JSON.stringify(DYNAMITE_BOX)),
-    { x: 46, y: 87, width: 8, height: 7 },
-    'the dynamite box is the spot the timer numbers sit in — the same spot the frame test pins the timer at',
+    { x: 45.52, y: 86.76, width: 9.01, height: 5.19 },
+    'the dynamite box is the digits spot the timer numbers sit in, measured from the 1920x1080 frame art — 173x56 at (874, 937) — the same spot the frame test pins the timer at',
   );
 
   // The chalk tally marks: groups of five are four verticals
