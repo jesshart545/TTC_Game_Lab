@@ -90,17 +90,40 @@ assert.equal(filled.gameTools.filter(t => t.type === 'sound-board').length, 1);
 assert.equal(cleanSoundPads(boardOf(filled).config.pads).length, 17);
 assert(toggleOf(filled) || filled.controls.some(c => c.action === 'audio.toggle.board-empty'), 'adopted board gets its toggle');
 
-// A finished board is never duplicated, and its pads are never
-// touched — the creator's board stands. (The heal still seeds the
-// unrelated Background-only buttons, so the check is on the board
-// itself, not the whole document reference.)
-const other = { id: 'board-other', type: 'sound-board', name: 'My board', enabled: true, inToolbox: true, inOverlayBuild: true, config: { title: 'My board', triggerOnly: true, pads: [{ id: 'p1', label: 'Custom', assetKey: 'segment-01.mp3' }] } };
+// A finished board whose pads are the locked 17 is never
+// duplicated, and its pads are never touched — the creator's board
+// stands, even when it carries its own id (the Dec 17 built board).
+// (The heal still seeds the unrelated Background-only buttons, so
+// the check is on the board itself, not the whole document
+// reference.)
+const other = { id: 'board-other', type: 'sound-board', name: 'My board', enabled: true, inToolbox: true, inOverlayBuild: true, config: { title: 'My board', triggerOnly: true, pads: labels.map((label, i) => ({ id: `other-pad-${i + 1}`, label, assetKey: files[i] })) } };
 const withOther = yippee();
 withOther.gameTools = [other];
 const otherHealed = healProjectDocument(withOther);
 assert.equal(otherHealed.gameTools.filter(t => t.type === 'sound-board').length, 1);
 assert.deepEqual(roundTrip(boardOf(otherHealed)), roundTrip(other));
 assert(!otherHealed.controls.some(c => c.action.startsWith('audio.toggle.')), 'no sound-board toggle added');
+
+// A finished board whose pads are NOT the locked 17 is a wrong
+// board: the heal removes it (and its toggle) and seeds the
+// canonical 17-pad board in its place — the draft can never stay
+// stuck on wrong pads (2026-12-19: the draft's board carried
+// generic sound-effect pads — Cuckoo, Meow, Horse Gallop).
+const wrongLabels = ['Yippee-Ki-Yay', 'Yippee-Ki-Yay', 'Aaaaah', 'Ahh Yeah', 'Aww', 'Bam', 'Cuckoo', 'Deep Cuckoo', 'Deep Voice Cuckoo', 'Hark', 'Hee Haw', 'Horse Gallop', 'In Your Face', 'Laughter', 'Meow', 'Music', 'Noice'];
+const wrongFiles = ['Yippee Ki Yay Sound Effect.mp3', 'Yippee Ki Yay_7s.mp3', 'Whoop.mp3', 'Applause 2.mp3', 'Sad trombone.mp3', 'Drum roll.mp3', 'Cricket.mp3', 'Cowboy.mp3', 'Cuckoo.mp3', 'Meow.mp3', 'Horse Gallop.mp3', 'Laughter.mp3', 'Music.mp3', 'Noice.mp3', 'Aaaaah.mp3', 'Ahh Yeah.mp3', 'Aww.mp3'];
+const wrong = { id: 'board-wrong', type: 'sound-board', name: 'Sound Board', enabled: true, inToolbox: true, inOverlayBuild: true, config: { title: 'Sound Board', triggerOnly: true, pads: wrongLabels.map((label, i) => ({ id: `wrong-pad-${i + 1}`, label, assetKey: wrongFiles[i] })) } };
+const withWrong = yippee();
+withWrong.gameTools = [wrong];
+withWrong.controls = [{ id: 'c-wrong', label: 'Show Sound Board', action: 'audio.toggle.board-wrong', detail: 'Press once to show; press the same button again to remove.', toolIds: ['board-wrong'] }];
+const wrongHealed = healProjectDocument(withWrong);
+assert.equal(wrongHealed.gameTools.filter(t => t.type === 'sound-board').length, 1);
+const replaced = boardOf(wrongHealed);
+assert.equal(replaced.id, YIPPEE_SOUND_BOARD_TOOL_ID);
+assert.deepEqual(roundTrip(cleanSoundPads(replaced.config.pads).map(p => p.label)), labels);
+assert.deepEqual(roundTrip(cleanSoundPads(replaced.config.pads).map(p => p.assetKey)), files);
+assert(!wrongHealed.controls.some(c => c.action === 'audio.toggle.board-wrong'), 'wrong board toggle removed');
+assert(toggleOf(wrongHealed), 'canonical toggle minted');
+assert.equal(wrongHealed.controls.filter(c => c.action.startsWith('audio.toggle.')).length, 1);
 
 // Any other project is left untouched — no auto-wiring.
 const otherProject = yippee();
@@ -137,4 +160,4 @@ assert.deepEqual(roundTrip(cleanSoundPads(boardOf(keyedHealed).config.pads).map(
 // or control detail.
 const haystack = JSON.stringify([board.name, board.config.title, toggle.label, toggle.detail, ...cleanSoundPads(board.config.pads).map(p => p.label)]).toLowerCase();
 assert(!haystack.includes('surprise') && !haystack.includes('smoothent'), 'no surprise wording');
-console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; one dashboard toggle; idempotent; snapshot healed; Create sound board leaves the add list once in place.');
+console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; one dashboard toggle; idempotent; snapshot healed; Create sound board leaves the add list once in place; wrong finished board replaced by the canonical board.');
