@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { GameTool, Project, ProjectEvent } from "../lib/project";
 import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
 
@@ -20,9 +20,19 @@ import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
 export default function TimerValuePicker({ project, tool, onTrigger }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void> }) {
   const [picked, setPicked] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const saved = Number(tool.config.seconds) || 0;
+  // The picker follows the timer's saved value: the retiming
+  // button (Jessica, 2026-12-19) changes the value through the
+  // same timer.set controls, and the dashboards persist each
+  // choice into the tool's saved seconds — so the picker's
+  // selection always matches the timer's value, whichever
+  // control set it last. Without this, a retiming press would
+  // leave the picker showing the old value. (Hooks stay above
+  // the early return below, so the effect runs on every render.)
+  useEffect(() => { setPicked(null); }, [saved]);
   const controls = (project.controls || []).filter(c => TIMER_VALUE_CHOICES.some(seconds => c.action === `timer.set.${tool.id}.${seconds}`));
   if (!controls.length) return null;
-  const active = picked ?? (Number(tool.config.seconds) || 0);
+  const active = picked ?? saved;
   return <section className="card-host timer-value-picker" aria-label={`${tool.name} timer value`}>
     <h3>Timer value</h3>
     <p>Choose how long the timer runs for this question. The timer button starts and pauses it.</p>
