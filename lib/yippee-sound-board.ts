@@ -22,6 +22,14 @@
 // the 17 pads when it is missing any, and wires the one dashboard
 // toggle button (the Bank's model, via the same shape
 // lib/build-controls addCreationControl mints for a sound board).
+// A finished board whose pads are the locked 17 is the creator's
+// board and stands — it is never duplicated. A finished board
+// whose pads are NOT the locked 17 is a wrong board: the heal
+// removes it (and its toggle) and seeds the canonical board in
+// its place, so the draft can never stay stuck on wrong pads
+// (2026-12-19: the draft's board carried generic sound-effect
+// pads — Cuckoo, Meow, Horse Gallop — and the old "finished board
+// stands" return let it stand forever).
 // Gated on the Yippee project only — any other project is left
 // untouched, because nothing appears on a dashboard or overlay
 // until the user puts it there from the Library. Idempotent: a
@@ -119,21 +127,43 @@ function convergedPads(project: Project, existing: SoundPad[]): SoundPad[] {
 
 const samePads = (a: SoundPad[], b: SoundPad[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** Whether a board's pads are the locked 17, in the manifest's
+ *  order. Only an exact label match counts: a board carrying any
+ *  other labels — however many pads it has — is not the locked
+ *  board. Labels are compared after cleanSoundPads, the same
+ *  cleaning every reader applies. */
+function padsMatchLocked17(pads: unknown): boolean {
+  const cleaned = cleanSoundPads(pads);
+  if (cleaned.length !== YIPPEE_SOUND_BOARD_PADS.length) return false;
+  return cleaned.every((p, i) => p.label === YIPPEE_SOUND_BOARD_PADS[i].label);
+}
+
 /** Seed (and converge) the Yippee Ki Yay sound board. Returns the
  *  same project reference when nothing changes, so callers can
  *  tell (by reference) whether a save-back is needed. */
 export function seedYippeeSoundBoard(project: Project): Project {
   if (!project || project.id !== YIPPEE_KI_YAY_PROJECT_ID) return project;
   const tools = [...(project.gameTools || [])];
+  const controls = [...(project.controls || [])];
   let board = tools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID && t.type === 'sound-board' && t.enabled);
   let changed = false;
   if (!board) {
     // Adopt an empty board (e.g. made via the "Create sound board"
-    // button) instead of making a second one; a finished board is
-    // never duplicated — the creator's board stands.
+    // button) instead of making a second one. A finished board
+    // whose pads are the locked 17 is the creator's board and
+    // stands — it is never duplicated. A finished board whose pads
+    // are NOT the locked 17 is a wrong board: remove it and its
+    // dashboard toggle, then seed the canonical board in its
+    // place below.
     const empty = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length === 0);
     const finished = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length > 0);
-    if (finished) return project;
+    if (finished) {
+      if (padsMatchLocked17((finished.config as Record<string, unknown> | undefined)?.pads)) return project;
+      tools.splice(tools.indexOf(finished), 1);
+      const oldToggle = controls.findIndex(c => c.action === `audio.toggle.${finished.id}`);
+      if (oldToggle >= 0) controls.splice(oldToggle, 1);
+      changed = true;
+    }
     if (empty) {
       board = empty;
     } else {
@@ -169,7 +199,6 @@ export function seedYippeeSoundBoard(project: Project): Project {
   // Board" shows the board's face on the overlay; the sounds play
   // from the overlay page either way. Reused by action, never
   // duplicated — the same shape addCreationControl mints.
-  const controls = [...(project.controls || [])];
   const toggleAction = `audio.toggle.${board.id}`;
   if (!controls.some(c => c.action === toggleAction)) {
     const control: ProjectEvent = {
