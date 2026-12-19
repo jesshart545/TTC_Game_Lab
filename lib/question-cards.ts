@@ -83,6 +83,12 @@ export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
  *  Yippee Ki Yay frame, permanently — not a per-image setting, not
  *  adjustable by drag, the same every time for every image, because
  *  WYR images always land on the frame and never land without it.
+ *  A Would You Rather image is an IMAGE, not a card: it renders
+ *  directly on the frame at this box, with NO black card behind it
+ *  — the black card is only for text (Trivia questions and answers,
+ *  Pick Five topics). The box below is measured against the frame
+ *  art's own black middle, which is part of the frame image itself,
+ *  not a card element.
  *  Measured from the frame art (pure-black scan of BOTH the repo
  *  frame and Jessica's provided clean frame — same geometry):
  *  title lettering ends at y 265; the dynamite fuse tip starts at

@@ -1,6 +1,30 @@
-import type {Project} from './project';
+import type {GameTool, Project} from './project';
 export type TimerState={visible:boolean;running:boolean;remaining:number;at:number;seconds?:number};
 export const TIMER_VALUE_CHOICES=[5,10,15,20,30] as const;
+/** The ONE timer a dashboard shows controls for (Jessica,
+ *  2026-12-18: one timer only — the Pick Five Timer — one
+ *  start/pause button, one value picker, one consistent value).
+ *  When the document somehow holds more than one enabled
+ *  countdown tool — the Yippee document still files a second
+ *  one (the Trivia Timer Jewel "removed" in Step 6a), so the
+ *  staging test showed TWO "Start / Pause Timer" buttons and
+ *  two pickers reading different values (7 seconds in one
+ *  group, 20 sec selected in another) — the dashboards and the
+ *  heal agree on the same one: the tool the host's timer
+ *  buttons already point at (most toggle + value controls),
+ *  tie-break the first in gameTools order (the Pick Five Timer
+ *  predates the Trivia Timer). One tool, or undefined when the
+ *  project holds no enabled countdown tool at all. */
+export function singleTimerTool(project: Project): GameTool | undefined {
+  const tools = (project.gameTools || []).filter(t => t.type === 'countdown' && t.enabled);
+  if (!tools.length) return undefined;
+  if (tools.length === 1) return tools[0];
+  const timerControlCount = (toolId: string) => (project.controls || []).filter(c => {
+    const parsed = timerAction(c.action || '');
+    return parsed && parsed.toolId === toolId && (parsed.operation === 'toggle' || parsed.operation === 'set');
+  }).length;
+  return [...tools].sort((a, b) => timerControlCount(b.id) - timerControlCount(a.id))[0];
+}
 /** Parse a timer action. `timer.set.<toolId>.<seconds>` chooses the
  *  ONE timer's value (Jessica, 2026-12-18: the host picks 5/10/15/
  *  20/30 on the dashboard when the question card appears, and the

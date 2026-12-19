@@ -478,3 +478,72 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same timer buttons is returned unchanged');
   console.log('PASS: the Yippee timer is one Start/Pause button (Show/Hide/Reset out, duplicates out), five hidden 5/10/15/20/30 value buttons are minted, the cycles still pass, and the heal is idempotent and Yippee-only.');
 }
+
+// ---------------------------------------------------------------------------
+// ONE timer total (Jessica, 2026-12-18): the Yippee document still
+// files a second enabled countdown tool — the Trivia Timer Jewel
+// "removed" in Step 6a, still filed in the library — so the staging
+// test showed TWO "Start / Pause Timer" buttons and two pickers
+// reading different values (7 seconds in one group, 20 sec selected
+// in another). One timer, one button, one value: the heal mints a
+// toggle only for the one timer tool, removes every other visible
+// toggle, and both dashboards render one picker for that tool.
+// ---------------------------------------------------------------------------
+{
+  const { singleTimerTool } = load('lib/timer-controls.ts');
+  const twoTimerProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'timer-1', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20 } },
+      { id: 'timer-2', type: 'countdown', name: 'Trivia Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 7 } },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-toggle-1', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'btn-toggle-2', label: 'Start/Stop Timer', action: 'timer.toggle.timer-2', detail: 'Start the countdown or pause it.' },
+      ...[5, 10, 15, 20, 30].flatMap(seconds => [
+        { id: `btn-set-1-${seconds}`, label: `Timer ${seconds} seconds`, action: `timer.set.timer-1.${seconds}`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true },
+        { id: `btn-set-2-${seconds}`, label: `Timer ${seconds} seconds`, action: `timer.set.timer-2.${seconds}`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true },
+      ]),
+    ],
+  });
+  // singleTimerTool picks the one timer: both tools hold the same
+  // number of timer controls here, so the tie-break is gameTools
+  // order — the Pick Five Timer predates the Trivia Timer.
+  assert.equal(singleTimerTool(twoTimerProject())?.id, 'timer-1', 'one timer tool is chosen — the Pick Five Timer, first in gameTools order on a tie');
+  assert.equal(singleTimerTool({ ...twoTimerProject(), gameTools: twoTimerProject().gameTools.filter(t => t.type !== 'countdown') }), undefined, 'no enabled countdown tool means no timer tool');
+  const withSnapshot = { ...twoTimerProject(), publishedSnapshot: twoTimerProject() };
+  const healed = healProjectDocument(withSnapshot);
+  const timerControls = healed.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(timerControls.filter(c => !c.sequenceOnly).length, 1, 'exactly one visible timer button remains with two countdown tools in the document');
+  const toggle = timerControls.find(c => !c.sequenceOnly);
+  assert.equal(toggle.action, 'timer.toggle.timer-1', 'the one visible timer button drives the Pick Five Timer');
+  assert.equal(toggle.label, 'Start / Pause Timer', 'the toggle is labeled for what it does');
+  assert.ok(!timerControls.some(c => (c.action || '').startsWith('timer.set.timer-2.')), 'no value button remains for the second timer — no second value can show');
+  for (const seconds of [5, 10, 15, 20, 30]) {
+    assert.ok(timerControls.some(c => c.action === `timer.set.timer-1.${seconds}` && c.sequenceOnly), `the ${seconds}-second value button survives for the one timer`);
+  }
+  const snapshotTimer = healed.publishedSnapshot.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(snapshotTimer.filter(c => !c.sequenceOnly).length, 1, 'the snapshot keeps exactly one visible timer button too');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed two-timer consolidation returns the same reference');
+  // An orphan toggle (a deleted timer's id) with a real toggle
+  // present comes out — it does nothing when pressed.
+  const orphan = twoTimerProject();
+  orphan.controls.push({ id: 'btn-orphan', label: 'Start / Pause Timer', action: 'timer.toggle.deleted-timer', detail: 'A toggle for a timer that no longer exists.' });
+  const healedOrphan = healProjectDocument(orphan);
+  assert.ok(!healedOrphan.controls.some(c => c.action === 'timer.toggle.deleted-timer'), 'an orphan toggle for a deleted timer is removed when the real timer button remains');
+  assert.equal(healedOrphan.controls.filter(c => !c.sequenceOnly && (c.action || '').startsWith('timer.toggle.')).length, 1, 'one toggle remains after the orphan is removed');
+  // Both dashboards render one picker: each render site picks the
+  // same single tool, never one picker per countdown tool.
+  const stageReview = fs.readFileSync('components/StageReview.tsx', 'utf8');
+  assert.equal((stageReview.match(/<TimerValuePicker/g) || []).length, 1, 'the staging dashboard renders the picker at exactly one site');
+  assert.ok(stageReview.includes('const timerTool = singleTimerTool(project);'), 'the staging dashboard computes the single timer tool');
+  assert.ok(stageReview.includes('tool={timerTool}'), 'the staging picker renders for the single timer tool');
+  const published = fs.readFileSync('app/published/[slug]/page.tsx', 'utf8');
+  assert.equal((published.match(/<TimerValuePicker/g) || []).length, 1, 'the published dashboard renders the picker at exactly one site');
+  assert.ok(published.includes('const timerTool = singleTimerTool(project);'), 'the published dashboard computes the single timer tool');
+  assert.ok(published.includes('tool={timerTool}'), 'the published picker renders for the single timer tool');
+  console.log('PASS: with two countdown tools in the document the Yippee timer is still one Start/Pause button and one value (the Pick Five Timer), an orphan toggle comes out, and both dashboards render one picker for that one tool.');
+}

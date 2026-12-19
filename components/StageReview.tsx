@@ -22,6 +22,7 @@ import { ControlAppearancePreview } from "./RuntimeActionLayers";
 import { standsOnOverlay } from "./StandingToolFace";
 import YouTubeHostPanel from "./YouTubeHostPanel";
 import TimerValuePicker from "./TimerValuePicker";
+import { singleTimerTool } from "../lib/timer-controls";
 import { RemoteTopBar, controlGlyph } from "./DashboardRemote";
 import { reorderVisibleControls } from "../lib/stage-review";
 
@@ -253,6 +254,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const tool = (project.gameTools || []).find(t => selection?.kind === "tool" ? t.id === selection.id : control?.toolIds?.includes(t.id));
   const hasVisualResult = control?.action !== 'sequence' && !!control && tool?.type !== 'youtube' && !control.action.startsWith("result.hide.") && (!asset || mediaKind(asset) !== "audio");
   const youtube = (project.gameTools || []).find(t => t.type === "youtube" && t.enabled);
+  // The ONE timer this dashboard shows controls for (Jessica,
+  // 2026-12-18: one timer, one button, one value): a document
+  // with a second enabled countdown tool rendered a second
+  // picker with a different value, so the picker below is one
+  // per project, never one per countdown tool.
+  const timerTool = singleTimerTool(project);
   // The remote's second zone: the tool panels (host panels from
   // the page's extras, wheel panels, the YouTube module). The zone
   // caption renders only when at least one panel will. The YouTube
@@ -553,9 +560,9 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 starts and pauses it. The picker renders nothing
                 for a timer with no value buttons, so other
                 projects are untouched. */}
-            {isAnyCardShowing(project, cardStates) && (project.gameTools || []).filter(t => t.enabled && t.type === "countdown").map(t => (
-              <TimerValuePicker key={t.id} project={project} tool={t} onTrigger={onTrigger} />
-            ))}
+            {isAnyCardShowing(project, cardStates) && timerTool && (
+              <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} />
+            )}
             {youtube && (
               <div className="youtube-draft-testing">
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
