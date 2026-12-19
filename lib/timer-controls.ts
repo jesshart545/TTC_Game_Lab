@@ -1,14 +1,58 @@
-import type {Project} from './project';
-export type TimerState={visible:boolean;running:boolean;remaining:number;at:number};
-export function timerAction(action:string){const match=/^timer\.(show|toggle|reset|hide)\.(.+)$/.exec(action);return match?{operation:match[1],toolId:match[2]}:null;}
+import type {GameTool, Project} from './project';
+export type TimerState={visible:boolean;running:boolean;remaining:number;at:number;seconds?:number};
+export const TIMER_VALUE_CHOICES=[5,10,15,20,30] as const;
+/** The ONE timer a dashboard shows controls for (Jessica,
+ *  2026-12-18: one timer only — the Pick Five Timer — one
+ *  start/pause button, one value picker, one consistent value).
+ *  When the document somehow holds more than one enabled
+ *  countdown tool — the Yippee document still files a second
+ *  one (the Trivia Timer Jewel "removed" in Step 6a), so the
+ *  staging test showed TWO "Start / Pause Timer" buttons and
+ *  two pickers reading different values (7 seconds in one
+ *  group, 20 sec selected in another) — the dashboards and the
+ *  heal agree on the same one: the tool the host's timer
+ *  buttons already point at (most toggle + value controls),
+ *  tie-break the first in gameTools order (the Pick Five Timer
+ *  predates the Trivia Timer). One tool, or undefined when the
+ *  project holds no enabled countdown tool at all. */
+export function singleTimerTool(project: Project): GameTool | undefined {
+  const tools = (project.gameTools || []).filter(t => t.type === 'countdown' && t.enabled);
+  if (!tools.length) return undefined;
+  if (tools.length === 1) return tools[0];
+  const timerControlCount = (toolId: string) => (project.controls || []).filter(c => {
+    const parsed = timerAction(c.action || '');
+    return parsed && parsed.toolId === toolId && (parsed.operation === 'toggle' || parsed.operation === 'set');
+  }).length;
+  return [...tools].sort((a, b) => timerControlCount(b.id) - timerControlCount(a.id))[0];
+}
+/** Parse a timer action. `timer.set.<toolId>.<seconds>` chooses the
+ *  ONE timer's value (Jessica, 2026-12-18: the host picks 5/10/15/
+ *  20/30 on the dashboard when the question card appears, and the
+ *  single timer button then starts/pauses it). The seconds ride in
+ *  the action, so the same action works in staging and on the live
+ *  dashboard — no separate clock per value. */
+export function timerAction(action:string){const set=/^timer\.set\.(.+)\.(\d+)$/.exec(action);if(set)return{operation:'set',toolId:set[1],seconds:Math.max(1,Math.min(86400,Number(set[2])))};
+ const match=/^timer\.(show|toggle|reset|hide)\.(.+)$/.exec(action);return match?{operation:match[1],toolId:match[2]}:null;}
 export function timerTransition(previous:TimerState|undefined,operation:string,seconds:number,at:number):TimerState{
  const state=previous||{visible:false,running:false,remaining:seconds,at};
  const remaining=state.running?Math.max(0,state.remaining-(at-state.at)/1000):state.remaining;
  if(operation==='show')return {...state,visible:true,remaining,at};
  if(operation==='hide')return {...state,visible:false,running:false,remaining,at};
- if(operation==='reset')return {visible:state.visible,running:false,remaining:seconds,at};
- // toggle: show and start, or pause; restart from full duration when remaining is zero or when starting from hidden, so a hide ends the round and the next start is fresh
- return {visible:true,running:!state.running,remaining:(remaining>0&&state.visible)?remaining:seconds,at};
+ // set: the host's chosen value becomes the timer's value — the
+ // countdown stops at the new value and waits for the timer button.
+ // The choice is kept on the state (seconds), so a later start, a
+ // pause/resume, and a restart after zero all use the CHOSEN value,
+ // not the saved Build Space duration, until another value is set.
+ if(operation==='set')return {...state,visible:state.visible,running:false,remaining:seconds,seconds,at};
+ if(operation==='reset')return {visible:state.visible,running:false,remaining:state.seconds??seconds,seconds:state.seconds,at};
+ // toggle: show and start, or pause; restart from the chosen value
+ // when remaining is zero or when starting from hidden, so a hide
+ // ends the round and the next start is fresh. A timer that has hit
+ // zero has STOPPED (Jessica, 2026-12-18): the next press restarts
+ // it from the chosen value in ONE press — it must not take a first
+ // press to flip the still-running flag off and a second to start.
+ const atZero=remaining<=0;
+ return {visible:true,running:atZero?true:!state.running,remaining:(remaining>0&&state.visible)?remaining:(state.seconds??seconds),seconds:state.seconds,at};
 }
 export function timerShowOnlyIntent(text:string){
  return /\b(?:timer|countdown)\b/i.test(text)&&/\b(?:add|show|display|place|put)\b/i.test(text)&&/\b(?:overlay|screen|button)\b/i.test(text)&&(/\b(?:only|just)\b/i.test(text)||/\b(?:don.t|do not|without|shouldn.t|mustn.t|not)\b[^.\n]{0,35}\bstart/i.test(text)||/\b(?:separate|another|different)\s+button\b[^.\n]{0,40}\bstart/i.test(text));

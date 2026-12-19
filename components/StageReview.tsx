@@ -7,8 +7,8 @@ import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/proje
 import { titleFromToolSave } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
-import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
-import type { YouTubeState } from "../lib/youtube";
+import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
+import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
 import WheelHostPanel from "./WheelHostPanel";
@@ -21,6 +21,8 @@ import { standingPlacementTypes, standsPlaced } from '../lib/standing-placement'
 import { ControlAppearancePreview } from "./RuntimeActionLayers";
 import { standsOnOverlay } from "./StandingToolFace";
 import YouTubeHostPanel from "./YouTubeHostPanel";
+import TimerValuePicker from "./TimerValuePicker";
+import { singleTimerTool } from "../lib/timer-controls";
 import { RemoteTopBar, controlGlyph } from "./DashboardRemote";
 import { reorderVisibleControls } from "../lib/stage-review";
 
@@ -252,6 +254,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const tool = (project.gameTools || []).find(t => selection?.kind === "tool" ? t.id === selection.id : control?.toolIds?.includes(t.id));
   const hasVisualResult = control?.action !== 'sequence' && !!control && tool?.type !== 'youtube' && !control.action.startsWith("result.hide.") && (!asset || mediaKind(asset) !== "audio");
   const youtube = (project.gameTools || []).find(t => t.type === "youtube" && t.enabled);
+  // The ONE timer this dashboard shows controls for (Jessica,
+  // 2026-12-18: one timer, one button, one value): a document
+  // with a second enabled countdown tool rendered a second
+  // picker with a different value, so the picker below is one
+  // per project, never one per countdown tool.
+  const timerTool = singleTimerTool(project);
   // The remote's second zone: the tool panels (host panels from
   // the page's extras, wheel panels, the YouTube module). The zone
   // caption renders only when at least one panel will. The YouTube
@@ -427,11 +435,19 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                   into the tool's card-image placement, so it persists
                   after save; the image's default is the frame's black
                   center. Only a showing image gets a frame — there is
-                  nothing to grab before a draw. */}
+                  nothing to grab before a draw. LOCKED (Jessica,
+                  2026-12-18): an image drawn on the Yippee frame has
+                  NO drag frame — its size is the locked
+                  YIPPEE_WYR_IMAGE_BOX, permanently set, the same for
+                  every image, not adjustable per image — so a host
+                  dragging here would change nothing on the overlay.
+                  The handle below stays only for a draw that never
+                  named the frame. */}
               {(project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && (t.type === 'question-card' || t.type === 'random-picker')).map(t => {
                 const st = cardStates[t.id];
                 if (!st || !st.selectedAssetKey) return null;
                 if (cardPhase(project, t, st) === 'hidden') return null;
+                if (yippeeWyrImageBox(project, cardDesign(t))) return null;
                 return (
                   <StageDragBox key={'card-image-' + t.id} label={t.name + ' image'} canvasRef={stageFrameRef}
                     placement={cardImagePlacement(t)}
@@ -531,10 +547,20 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
+            {/* The timer-value picker (Jessica, 2026-12-18): it
+                appears on this dashboard only while a question
+                card is showing on the overlay — the host picks
+                5/10/15/20/30, and the single timer button then
+                starts and pauses it. The picker renders nothing
+                for a timer with no value buttons, so other
+                projects are untouched. */}
+            {isAnyCardShowing(project, cardStates) && timerTool && (
+              <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} />
+            )}
             {youtube && (
               <div className="youtube-draft-testing">
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
-                <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} />
+                <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} card={youtube.config.clipCard as YouTubeClipCard | undefined} onCardChange={card => onChange({ ...project, gameTools: (project.gameTools || []).map(t => t.id === youtube.id ? { ...t, config: { ...t.config, clipCard: card } } : t) })} />
               </div>
             )}
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}

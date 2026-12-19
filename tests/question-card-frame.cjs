@@ -10,13 +10,15 @@ const { createRoot } = require('react-dom/client');
 // The question-card frame (Jessica, 2026-12-17/18): one image set as
 // the background of every question card, filling the whole overlay,
 // so no draw ever shows up stacked on the backdrop — and every drawn
-// card (Would You Rather image, trivia question/answer, Pick Five)
-// is one 1084x720 card at (420, 184) on that frame, the frame first
-// and the card on top of it, the frame's title and dynamite layered
-// in front of the card's edges. The Library action that sets the
-// frame, the render that shows it, and the timer that sits in its
-// dynamite box must all keep working — these tests fail if any of
-// them stops.
+// text card (trivia question/answer, Pick Five) is one 1084x720
+// card at (420, 184) on that frame (the locked black card, PR
+// #302), while a Would You Rather image takes the locked 1064x559
+// fit at 428,270 (PR #303) — the frame first and the card on top
+// of it, the frame's title and dynamite layered in front of the
+// card's edges (PR #298), and no card ever without its frame. The
+// Library action that sets the frame, the render that shows it,
+// and the timer that sits in its dynamite box must all keep
+// working — these tests fail if any of them stops.
 
 const qc = load('lib/question-cards.ts');
 const { withQuestionCardFrame, questionCardFrameTargets, QUESTION_CARD_FRAME_BOX, QUESTION_CARD_FRAME_CENTER } = qc;
@@ -43,7 +45,7 @@ const pickerTool = (id, overrides = {}) => ({
 // compare through JSON (the existing tests do the same for
 // vm-created values) rather than by prototype.
 assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_BOX)), { x: 0, y: 0, width: 100, height: 100 });
-assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 21.875, y: 17.04, width: 56.46, height: 66.67 }, 'the black-center box is the ONE card placement on the 1920x1080 frame (Jessica, 2026-12-17/18): the card is exactly 1084x720 at top-left (420, 184) — 420/1920, 184/1080, 1084/1920, 720/1080 in percent. The frame\'s title dips to ~y262 and the dynamite starts at ~y835, both overlapping this box, so the frame\'s foreground art is layered above the card in the render — never the card on top of the title');
+assert.deepEqual(JSON.parse(JSON.stringify(QUESTION_CARD_FRAME_CENTER)), { x: 23, y: 25, width: 54, height: 53 }, 'the fallback image box stays 23/25/54/53 — it is only the default for image draws that never named the Yippee frame, NOT the framed fit: a finer scan (Jessica, 2026-12-18) finds the dynamite fuse rising to y 831, so this box\'s bottom edge (y 842) covers the fuse tips, and a draw ON the frame takes the locked YIPPEE_WYR_IMAGE_BOX instead; PR #298\'s 1084x720 box at (420, 184) lives as YIPPEE_BLACK_CARD_BOX for text (PR #302) and YIPPEE_WYR_IMAGE_BOX for images (PR #303)');
 
 const base = projectWith([
   cardTool('cards'),
@@ -185,6 +187,7 @@ function compileQuestionCards() {
       if (id === '../lib/tool-style') return load('lib/tool-style.ts');
       if (id === '../lib/game-tools') return load('lib/game-tools.ts');
       if (id === '../lib/question-cards') return load('lib/question-cards.ts');
+      if (id === '../lib/asset-store') return load('lib/asset-store.ts');
       throw new Error('unstubbed import in QuestionCards harness: ' + id);
     },
     crypto: require('node:crypto').webcrypto,
@@ -206,7 +209,8 @@ function compileQuestionCards() {
 
   const questionCardsExports = compileQuestionCards();
   const { default: QuestionCards, StyledTimer } = questionCardsExports;
-  const frameAsset = { storageKey: 'frame-key', name: 'yippee-ki-yay-frame-with-scoreboards.jpg', type: 'image/jpeg', url: 'https://example.test/frame.png' };
+  const FRAME_KEY = 'projects/project-1/980ff67f-yippee-ki-yay-frame-with-scoreboards.jpg';
+  const frameAsset = { storageKey: FRAME_KEY, name: 'yippee-ki-yay-frame-with-scoreboards.jpg', type: 'image/jpeg', url: 'https://example.test/frame.png' };
   const wyrAsset = { storageKey: 'wyr-img', name: 'wyr-1.png', type: 'image/png', url: 'https://example.test/wyr.png' };
 
   async function render(element) {
@@ -216,23 +220,23 @@ function compileQuestionCards() {
     await React.act(async () => root.render(element));
     return { container, root, unmount: async () => { await React.act(async () => root.unmount()); container.remove(); } };
   }
-  // A framed draw renders its card only once the frame image has
-  // actually loaded (frame first, then the card on top of it) — so
-  // tests fire the frame img's load event before asserting the card.
-  async function loadFrame(container) {
-    const frameImg = container.querySelector('img[src*="frame.png"]');
-    assert(frameImg, 'the frame image renders');
-    await React.act(async () => { frameImg.dispatchEvent(new dom.window.Event('load')); });
-    return frameImg;
+  // The locked Would You Rather image fit (Jessica, 2026-12-18,
+  // PR #303): 1064x559 at x=428, y=270 on the 1920x1080 frame.
+  // Asserted in pixels, converted from the render's percent
+  // styles the way tests/wyr-image-render.cjs does it.
+  const px2 = n => Math.round(n * 100) / 100;
+  function assertWyrBox(el, what) {
+    assert.deepEqual(
+      { x: px2(parseFloat(el.style.left) / 100 * 1920), y: px2(parseFloat(el.style.top) / 100 * 1080), width: px2(parseFloat(el.style.width) / 100 * 1920), height: px2(parseFloat(el.style.height) / 100 * 1080) },
+      { x: 428, y: 270, width: 1064, height: 559 },
+      `${what} sits at the locked 1064x559 fit at 428,270`,
+    );
   }
-  // The one card placement: 1084x720 at (420, 184) on the 1920x1080
-  // frame, in percent.
-  const specRect = { left: '21.875%', top: '17.04%', width: '56.46%', height: '66.67%' };
-  function assertSpecRect(el, what) {
-    assert.equal(el.style.left, specRect.left, `${what} sits at the locked left edge (420/1920)`);
-    assert.equal(el.style.top, specRect.top, `${what} sits at the locked top edge (184/1080)`);
-    assert.equal(el.style.width, specRect.width, `${what} is exactly 1084 wide (1084/1920)`);
-    assert.equal(el.style.height, specRect.height, `${what} is exactly 720 tall (720/1080)`);
+  function assertFrameBands(container, what) {
+    const bands = [...container.querySelectorAll('div')].filter(d => d.style.clipPath);
+    assert.equal(bands.length, 2, `${what}: the frame title and dynamite are layered in front of the card edges`);
+    assert(bands.some(d => d.style.clipPath.includes('76.32%')), `${what}: the title band covers the top down to the title letters (~y179 on Jessica's 1344x756 frame)`);
+    assert(bands.some(d => d.style.clipPath.includes('77.12%')), `${what}: the dynamite band covers from the dynamite top (~y583 on Jessica's 1344x756 frame)`);
   }
   function pickerProject(questionCard, placement) {
     return {
@@ -255,33 +259,35 @@ function compileQuestionCards() {
   // A picker draw renders as a black card on the frame (Jessica,
   // 2026-12-17/18): the drawn item is a black 1084x720 card at
   // (420, 184), white lettering centered on black — not bare text
-  // on the frame image, and not a list of words.
+  // on the frame image, and not a list of words. The frame is the
+  // card's own background (FittedCard's framed path, PR #302) and
+  // the text sits in its black center; the exact 420/184/1084/720
+  // fit is asserted in tests/card-fit-black-card.cjs.
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, textColor: '#ffffff' });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, textColor: '#ffffff' });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState() } }));
-    await loadFrame(container);
     const card = container.querySelector('.fitted-card');
     assert(card, 'a picker draw renders a card');
-    const black = card.parentElement;
-    assertSpecRect(black, 'the Pick Five black card');
-    assert.equal(black.style.backgroundColor, 'rgb(0, 0, 0)', 'the drawn card is a black card');
-    assert(!card.style.backgroundImage, 'the black card carries no frame image as its background');
-    assert.equal(card.style.color, 'rgb(255, 255, 255)', 'the lettering is white on the black card');
+    assert(card.style.backgroundImage.includes('frame.png'), 'the drawn card carries the frame as its background');
+    const text = container.querySelector('.fitted-card-text');
+    assert(text, 'the drawn card has a text layer on the black card');
+    assert.equal(text.style.color, 'rgb(255, 255, 255)', 'the lettering is white on the black card');
     assert(card.textContent.includes('Give five examples of a heist movie.'), 'the black card carries the drawn question text');
+    assertFrameBands(container, 'the Pick Five black card');
     await unmount();
   }
   // On the frame, a picked card's own background does NOT replace
   // the black card (Jessica, 2026-12-17/18): the drawn item is the
   // black card, whatever the picked card's own design says.
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100 });
     project.assets.push({ storageKey: 'own-key', name: 'own.png', type: 'image/png', url: 'https://example.test/own.png' });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedDesign: { backgroundKey: 'own-key' } }) } }));
-    await loadFrame(container);
     const card = container.querySelector('.fitted-card');
     assert(card, 'a picker draw with its own design renders a card');
-    assert(!card.style.backgroundImage.includes('own.png'), 'on the frame, a picked card does not keep its own background — the black card wins');
-    assert.equal(card.parentElement.style.backgroundColor, 'rgb(0, 0, 0)', 'on the frame, the drawn card is the black card');
+    assert(card.style.backgroundImage.includes('frame.png'), 'on the frame, a picked card does not keep its own background — the frame wins');
+    assert(!card.style.backgroundImage.includes('own.png'), 'on the frame, the picked card\'s own background never replaces the frame');
+    assert(container.querySelector('.fitted-card-text'), 'on the frame, the drawn card is the black card with its text layer');
     await unmount();
   }
   // Without a frame, a picked card keeps its own background — the
@@ -295,45 +301,39 @@ function compileQuestionCards() {
     assert(card.style.backgroundImage.includes('own.png'), 'without a frame, a picked card keeps its own background over the tool frame');
     await unmount();
   }
-  // An image draw sits on the frame when one is set, and alone when not.
-  // Frame first, then the card: before the frame image loads, no card
-  // shows on the overlay at all — not even for a moment.
+  // An image draw sits on the frame when one is set, and alone when
+  // not. On the frame it takes the LOCKED Would You Rather fit
+  // (Jessica, 2026-12-18, PR #303): 1064x559 at x=428, y=270,
+  // filled cover — not the 1084x720 card box, which would cover the
+  // title and the dynamite. Frame first: the image sits on the
+  // frame layer, and the frame's title and dynamite bands layer in
+  // front of the card's edges (PR #298).
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100 });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
-    assert(!container.querySelector('img[src*="wyr.png"]'), 'before the frame loads, the drawn image does not show');
-    const frameImg = await loadFrame(container);
-    assert.equal(frameImg.style.width, '100%', 'the frame image fills the overlay');
-    assert.equal(frameImg.style.height, '100%', 'the frame image fills the overlay');
-    assert.equal(frameImg.style.objectFit, 'fill', 'the frame image fills the whole overlay');
     const img = container.querySelector('img[src*="wyr.png"]');
-    assert(img, 'once the frame is up, the image draw renders the picked image');
-    assertSpecRect(img, 'the framed image');
-    assert.equal(img.style.objectFit, 'contain', 'the card image is fitted contain — never stretched, never cropped');
-    const bands = [...container.querySelectorAll('div')].filter(d => d.style.clipPath);
-    assert.equal(bands.length, 2, 'the frame title and dynamite are layered in front of the card edges');
-    assert(bands.some(d => d.style.clipPath.includes('76.32%')), 'the title band covers the top down to the title letters (~y179)');
-    assert(bands.some(d => d.style.clipPath.includes('77.12%')), 'the dynamite band covers from the dynamite top (~y583)');
+    assert(img, 'the image draw renders the picked image on the frame');
+    assertWyrBox(img, 'the framed image');
+    assert.equal(img.style.objectFit, 'cover', 'the framed image fills the locked fit (cover)');
+    assert.equal(container.querySelector('.fitted-card'), null, 'a Would You Rather image draw renders no black card');
+    const frameDiv = img.parentElement;
+    assert(frameDiv && frameDiv.style.backgroundImage.includes('frame.png'), 'the image sits directly on the frame image, with nothing between them');
+    assert.equal(frameDiv.style.zIndex, '60', 'the framed image layer sits above a text card still showing underneath');
+    assertFrameBands(container, 'the framed image');
     await unmount();
   }
-  // If the frame image fails to load, nothing renders at all — a card
-  // never appears without its frame.
+  // A framed draw with no frame asset to sit on shows nothing —
+  // the hard-line gate (Jessica, 2026-12-18): a named frame whose
+  // asset is missing keeps the draw off the overlay entirely.
+  // (There is no frame-load-failure path to test here: the frame
+  // renders as a background layer, not a load-gated <img> — PR
+  // #298's load-event gate was not ported, because main's render
+  // shows a drawn card the moment it is drawn.)
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
-    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
-    const frameImg = container.querySelector('img[src*="frame.png"]');
-    assert(frameImg, 'the frame image renders');
-    await React.act(async () => { frameImg.dispatchEvent(new dom.window.Event('error')); });
-    assert(!container.querySelector('img[src*="wyr.png"]'), 'a failed frame shows no card');
-    assert(!container.querySelector('img[src*="frame.png"]'), 'a failed frame shows no frame either');
-    await unmount();
-  }
-  // A framed draw with no frame asset to sit on shows nothing.
-  {
-    const project = pickerProject({ backgroundKey: 'missing-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: 'projects/project-1/missing-yippee-ki-yay-frame-with-scoreboards.jpg', x: 0, y: 0, width: 100, height: 100 });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
     assert(!container.querySelector('img[src*="wyr.png"]'), 'a framed image draw with an unresolvable frame shows nothing');
-    assert(!container.querySelector('img[src*="frame.png"]'), 'a framed image draw with an unresolvable frame shows no frame');
+    assert(![...container.querySelectorAll('div')].some(d => d.style.backgroundImage && d.style.backgroundImage.includes('frame.png')), 'a framed image draw with an unresolvable frame shows no frame layer');
     await unmount();
   }
   {
@@ -341,30 +341,26 @@ function compileQuestionCards() {
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
     const img = container.querySelector('img[src*="wyr.png"]');
     assert(img, 'an image draw without a frame still renders the picked image');
-    assert(!container.querySelector('img[src*="frame.png"]'), 'with no frame set, no frame layer is added');
+    assert(![...container.querySelectorAll('div')].some(d => d.style.backgroundImage && d.style.backgroundImage.includes('frame.png')), 'with no frame set, no frame layer is added');
     await unmount();
   }
-  // A framed image draw sits in the frame's black center even when
-  // the tool itself is staged in a slot on the side (the Would You
-  // Rather draw slot on the right, Jessica 2026-12-17): the staged
-  // placement is where the picker stands before a draw, not where a
-  // drawn image goes — the draw goes on the frame, the image in its
-  // black center, exactly 1084x720 at (420, 184). A saved drag size
-  // is ignored too: the element stays 1084x720 at (420, 184), no
-  // manual resizing mid-game.
+  // A framed image draw sits in the locked Would You Rather fit
+  // even when the tool itself is staged in a slot on the side (the
+  // Would You Rather draw slot on the right, Jessica 2026-12-17):
+  // the staged placement is where the picker stands before a draw,
+  // not where a drawn image goes — the draw goes on the frame, at
+  // the locked 1064x559 fit. A saved drag size is ignored too: the
+  // element keeps the locked fit, no manual resizing mid-game.
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 }, { x: 72, y: 20, width: 25, height: 60 });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100 }, { x: 72, y: 20, width: 25, height: 60 });
     project.gameTools[0].config.cardImagePlacement = { x: 72, y: 20, width: 25, height: 60 };
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img' }) } }));
-    await loadFrame(container);
     const img = container.querySelector('img[src*="wyr.png"]');
     assert(img, 'a framed image draw renders the picked image');
-    assertSpecRect(img, 'the framed image');
-    assert.equal(img.style.objectFit, 'contain', 'the framed image is fitted contain in its 1084x720 box — never stretched, never cropped');
-    const frameImg = container.querySelector('img[src*="frame.png"]');
-    assert(frameImg, 'the frame fills the overlay behind the picked image');
-    assert.equal(frameImg.style.width, '100%', 'the frame layer covers the whole overlay');
-    assert.equal(frameImg.style.height, '100%', 'the frame layer covers the whole overlay');
+    assertWyrBox(img, 'the framed image');
+    assert.equal(img.style.objectFit, 'cover', 'the framed image fills the locked fit (cover) — never stretched, never cropped');
+    const frameDiv = img.parentElement;
+    assert(frameDiv && frameDiv.style.backgroundImage.includes('frame.png'), 'the frame fills the overlay behind the picked image');
     await unmount();
   }
   // Without a frame, an image draw keeps the tool's staged placement —
@@ -383,15 +379,15 @@ function compileQuestionCards() {
   // The frame only ever shows when a card is drawn, never on its own:
   // no draw state, and a cleared draw, both leave the overlay frameless.
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100 });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: {} }));
-    assert(!container.querySelector('img[src*="frame.png"]'), 'with no draw, the frame stays off the overlay');
+    assert(![...container.querySelectorAll('div')].some(d => d.style.backgroundImage && d.style.backgroundImage.includes('frame.png')), 'with no draw, the frame stays off the overlay');
     await unmount();
   }
   {
-    const project = pickerProject({ backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100 });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState({ selectedAssetKey: 'wyr-img', cleared: true }) } }));
-    assert(!container.querySelector('img[src*="frame.png"]'), 'with the draw cleared, the frame stays off the overlay');
+    assert(![...container.querySelectorAll('div')].some(d => d.style.backgroundImage && d.style.backgroundImage.includes('frame.png')), 'with the draw cleared, the frame stays off the overlay');
     assert(!container.querySelector('img[src*="wyr.png"]'), 'with the draw cleared, the image stays off the overlay');
     await unmount();
   }
@@ -401,7 +397,7 @@ function compileQuestionCards() {
   // answer replaces the question on that same card — the card does
   // not move, resize, or redraw elsewhere.
   {
-    const framed = { backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
+    const framed = { backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
     const project = {
       id: 'trivia-black-card', name: 'Trivia black card', kind: 'talk', status: 'Draft', updatedAt: 'now',
       assets: [frameAsset], assetPools: [], compositions: [], controls: [],
@@ -410,18 +406,16 @@ function compileQuestionCards() {
       gamePlan: {},
     };
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { cards: drawState() } }));
-    await loadFrame(container);
     const card = container.querySelector('.fitted-card');
     assert(card, 'a trivia question renders a card');
-    const black = card.parentElement;
-    assertSpecRect(black, 'the trivia question card');
-    assert.equal(black.style.backgroundColor, 'rgb(0, 0, 0)', 'the trivia question is on a black card');
-    assert(!card.style.backgroundImage, 'the trivia card carries no frame image as its background');
+    assert(card.style.backgroundImage.includes('frame.png'), 'the trivia question sits on the frame');
+    assert(container.querySelector('.fitted-card-text'), 'the trivia question has a text layer on the black card');
     assert(card.textContent.includes('Give five examples of a heist movie.'), 'the black card carries the question text');
+    assertFrameBands(container, 'the trivia question card');
     await unmount();
   }
   {
-    const framed = { backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
+    const framed = { backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
     const project = {
       id: 'trivia-answer-card', name: 'Trivia answer card', kind: 'talk', status: 'Draft', updatedAt: 'now',
       assets: [frameAsset], assetPools: [], compositions: [], controls: [],
@@ -430,22 +424,20 @@ function compileQuestionCards() {
       gamePlan: {},
     };
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { cards: drawState({ revealAt: 500 }) } }));
-    await loadFrame(container);
     const card = container.querySelector('.fitted-card');
     assert(card, 'a trivia answer renders a card');
-    const black = card.parentElement;
-    assertSpecRect(black, 'the trivia answer card');
-    assert.equal(black.style.backgroundColor, 'rgb(0, 0, 0)', 'the trivia answer is on the same black card');
+    assert(card.style.backgroundImage.includes('frame.png'), 'the trivia answer sits on the frame');
+    assert(container.querySelector('.fitted-card-text'), 'the trivia answer has a text layer on the black card');
     assert(card.textContent.includes('Any five.'), 'the answer replaces the question on the same card');
     assert(!card.textContent.includes('Give five examples of a heist movie.'), 'the question is gone once the answer replaces it');
     await unmount();
   }
   // A framed text draw with no frame asset to sit on shows nothing.
   {
-    const project = pickerProject({ backgroundKey: 'missing-key', x: 0, y: 0, width: 100, height: 100 });
+    const project = pickerProject({ backgroundKey: 'projects/project-1/missing-yippee-ki-yay-frame-with-scoreboards.jpg', x: 0, y: 0, width: 100, height: 100 });
     const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { picker1: drawState() } }));
     assert(!container.querySelector('.fitted-card'), 'a framed text draw with an unresolvable frame shows no card');
-    assert(!container.querySelector('img[src*="frame.png"]'), 'a framed text draw with an unresolvable frame shows no frame');
+    assert(![...container.querySelectorAll('div')].some(d => d.style.backgroundImage && d.style.backgroundImage.includes('frame.png')), 'a framed text draw with an unresolvable frame shows no frame');
     await unmount();
   }
   // The countdown timer renders exactly at its glued spot — the
@@ -558,7 +550,7 @@ function compileQuestionCards() {
   // therefore include a drawn, framed question card, and the timer
   // renders in its dynamite box on that frame.
   function timerProject(overlayResult) {
-    const framed = { backgroundKey: 'frame-key', x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
+    const framed = { backgroundKey: FRAME_KEY, x: 0, y: 0, width: 100, height: 100, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0 };
     return {
       id: 'timer-pos', name: 'Timer position', kind: 'talk', status: 'Draft', updatedAt: 'now',
       assets: [frameAsset], assetPools: [], compositions: [],
@@ -626,5 +618,5 @@ function compileQuestionCards() {
     assert(!container.querySelector('section[aria-label="Timer"]'), 'with no card showing, the frame is down and the timer is gone');
     await unmount();
   }
-  console.log('PASS: every drawn card is the one 1084x720 card at (420, 184) on the 1920x1080 frame — WYR image fitted contain, trivia question and answer on the same black card, Pick Five on a black card — frame first, then the card, the frame title and dynamite in front of the card edges, and no card ever without its frame; the timer is glued to the dynamite digits spot (173x56 at (874, 937)), always on when the frame is up and gone with it, and no saved placement or control position can move it.');
+  console.log('PASS: every drawn text card is the one 1084x720 card at (420, 184) on the 1920x1080 frame and every Would You Rather image takes the locked 1064x559 fit at 428,270 — trivia question and answer on the same black card, Pick Five on a black card — frame first, then the card, the frame title and dynamite in front of the card edges, and no card ever without its frame; the timer is glued to the dynamite digits spot (173x56 at (874, 937)), always on when the frame is up and gone with it, and no saved placement or control position can move it.');
 })().catch(error => { console.error(error); process.exit(1); });

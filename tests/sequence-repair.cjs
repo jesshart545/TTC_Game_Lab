@@ -277,3 +277,273 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(page.includes('const storedNext: Project = healProjectDocument({'), 'every builder save heals');
   console.log('PASS: healProjectDocument repairs the document and its published snapshot (sequences, wheel order, Background-only seed), is idempotent, seeds only Yippee, and is wired into the API, the load/save helpers and the builder page.');
 }
+
+// ---------------------------------------------------------------------------
+// Remove smoothent1's three extra buttons (Jessica, 2026-12-18): he
+// went into his Yippee Ki Yay page while the fixes were landing and
+// added "Yippee Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png"
+// and "Remove Pick Five Card", which broke what had just been fixed.
+// Two of them are wrong on their face — a frame is an ITEM, not a
+// button (Jessica, 2026-12-18 16:03 CST: "the frames are things
+// theirselves they don't get buttons they are items buttons control
+// what items do"). The frame IS the card; it just exists, and
+// buttons control what it does. Matched by EXACT label only, so the
+// locked "Clip Card" clip button, the ONE timer button and the
+// immunity controls are never touched.
+// ---------------------------------------------------------------------------
+{
+  const extraButtonsProject = () => ({
+    ...yippeeProject(),
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: 'Show the frame.' },
+      { id: 'btn-hide-frame', label: 'Hide yippee-ki-yay-youtube-frame.png', action: 'result.hide.btn-frame', detail: 'Hide the frame.' },
+      { id: 'btn-remove-pick5', label: 'Remove Pick Five Card', action: 'cards.clear.pick5', detail: 'Remove the Pick Five card.' },
+      { id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'Press 1 plays the clip; press 2 removes it.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-c1', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Play clip', timing: { mode: 'immediate' } },
+        { id: 's-c2', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Remove clip', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'btn-show-timer', label: 'Show/Hide Timer', action: 'timer.show.timer-1', detail: 'Show or hide the timer.' },
+      { id: 'btn-start-timer', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'btn-immunity', label: 'Use Immunity', action: 'scoreboard.immunity.team-1', detail: 'Use one immunity.' },
+      { id: 'btn-pick5-toggle', label: 'Pick Five · Draw / hide', action: 'cards.toggle.pick5', detail: 'Draw a Pick Five card; press again to hide it.' },
+    ],
+  });
+  // The Pick Five cycle's hide step points at the extra "Remove Pick
+  // Five Card" button — the repair must re-point it to the locked
+  // toggle once the extra button is gone, not leave it dangling.
+  const withPick5PointingAtExtra = extraButtonsProject();
+  withPick5PointingAtExtra.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'btn-remove-pick5';
+  const withSnapshot = { ...withPick5PointingAtExtra, publishedSnapshot: extraButtonsProject() };
+  withSnapshot.publishedSnapshot.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'btn-remove-pick5';
+  const healed = healProjectDocument(withSnapshot);
+  const labels = healed.controls.map(c => c.label);
+  assert.ok(!labels.includes('Yippee Ki Yay Frame'), 'the "Yippee Ki Yay Frame" button is removed from the document');
+  assert.ok(!labels.includes('Hide yippee-ki-yay-youtube-frame.png'), 'the "Hide yippee-ki-yay-youtube-frame.png" button is removed from the document');
+  assert.ok(!labels.includes('Remove Pick Five Card'), 'the "Remove Pick Five Card" button is removed from the document');
+  const snapshotLabels = healed.publishedSnapshot.controls.map(c => c.label);
+  assert.ok(!snapshotLabels.includes('Yippee Ki Yay Frame'), 'the frame button is removed from the published snapshot too');
+  assert.ok(!snapshotLabels.includes('Hide yippee-ki-yay-youtube-frame.png'), 'the hide-frame button is removed from the published snapshot too');
+  assert.ok(!snapshotLabels.includes('Remove Pick Five Card'), 'the remove-Pick-Five button is removed from the published snapshot too');
+  // The locked buttons survive — the clip button (renamed "Clip
+  // Card", Jessica 2026-12-18 23:23 CST, so nobody mistakes the
+  // project's name for the card's button), the ONE timer button
+  // (Jessica, 2026-12-18: Show/Hide Timer is gone, the single
+  // start/pause button is "Start / Pause Timer") and the immunity
+  // control are NOT the extra buttons, even though their names
+  // overlap ("Clip Card" is not "Yippee Ki Yay Frame").
+  assert.ok(!labels.includes('Show/Hide Timer'), 'the "Show/Hide Timer" button is gone — the card shows and hides the timer itself');
+  assert.ok(!snapshotLabels.includes('Show/Hide Timer'), 'the "Show/Hide Timer" button is gone from the snapshot too');
+  assert.ok(!labels.includes('Yippee Ki Yay'), 'the old "Yippee Ki Yay" label is gone — the clip button is now "Clip Card"');
+  assert.ok(!snapshotLabels.includes('Yippee Ki Yay'), 'the old "Yippee Ki Yay" label is gone from the snapshot too');
+  for (const label of ['Clip Card', 'Start / Pause Timer', 'Use Immunity', 'Trivia', 'Pick Five', 'Wheel']) {
+    assert.ok(labels.includes(label), `the locked "${label}" button survives the removal`);
+    assert.ok(snapshotLabels.includes(label), `the locked "${label}" button survives in the snapshot`);
+  }
+  // The Pick Five cycle still works: its hide step was re-pointed
+  // from the removed button to the locked toggle.
+  const pick5 = healed.controls.find(c => c.id === 'seq-pick5');
+  assert.deepEqual(sequenceControls(healed, pick5).map(s => s.control.action), ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the Pick Five hide step is re-pointed to the locked toggle');
+  assert.equal(controlConnectionError(healed, pick5), null, 'the Pick Five cycle passes the publishing check after the removal');
+  assert.equal(controlConnectionError(healed.publishedSnapshot, healed.publishedSnapshot.controls.find(c => c.id === 'seq-pick5')), null, 'the Pick Five cycle passes in the snapshot too');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
+  // Any other project keeps a button with the same label — the
+  // removal is Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [{ id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: '' }] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same label is returned unchanged');
+  console.log('PASS: the three extra buttons smoothent1 added are removed from the document and the snapshot (exact label match only), the locked buttons survive, and a Pick Five step that pointed at the removed button is re-pointed to the locked toggle.');
+}
+
+// ---------------------------------------------------------------------------
+// Rename the YouTube Clip Card's dashboard button (Jessica,
+// 2026-12-18 23:23 CST): the card's one permanent control button
+// was labeled "Yippee Ki Yay" — the project's name, not the card's
+// — so nobody could tell which button runs the clip card. It is now
+// "Clip Card", the card's own name, so there is no confusion. Only
+// the visible label changes: the button keeps its id, its sequence
+// action, its press cycle, its detail and its chain steps, and it
+// stays tied to the card id, never to one video. The "YouTube"
+// button (which only opens YouTube search) is never touched, and
+// neither is "Yippee Ki Yay Frame" — that label belongs to one of
+// smoothent1's extra buttons, which the removal above takes out.
+// The label lives in the project document, not in code, so the
+// rename happens in the heal, on the document AND its published
+// snapshot.
+// ---------------------------------------------------------------------------
+{
+  const clipButtonProject = () => ({
+    ...yippeeProject(),
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-youtube', label: 'YouTube', action: 'tool.youtube-1', detail: 'Open private YouTube search.' },
+      { id: 'btn-frame', label: 'Yippee Ki Yay Frame', action: 'tool.frame-1', detail: 'Show the frame.' },
+      { id: 'btn-pick5-toggle', label: 'Pick Five · Draw / hide', action: 'cards.toggle.pick5', detail: 'Draw a Pick Five card; press again to hide it.' },
+      { id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'Press 1 plays the clip; press 2 removes it.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+        { id: 's-c1', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Play clip', timing: { mode: 'immediate' } },
+        { id: 's-c2', kind: 'control', refId: 'btn-pick5-toggle', label: 'Yippee Ki Yay · Remove clip', timing: { mode: 'immediate' } },
+      ]},
+      { id: 'btn-hidden-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: 'A hidden step target, not a dashboard button.', buttonMode: 'chain', sequenceMode: 'per-press', sequenceOnly: true, chain: [] },
+    ],
+  });
+  const withSnapshot = { ...clipButtonProject(), publishedSnapshot: clipButtonProject() };
+  const healed = healProjectDocument(withSnapshot);
+  const clip = healed.controls.find(c => c.id === 'btn-clip');
+  assert.equal(clip.label, 'Clip Card', 'the clip button is renamed "Clip Card" on the document');
+  const snapshotClip = healed.publishedSnapshot.controls.find(c => c.id === 'btn-clip');
+  assert.equal(snapshotClip.label, 'Clip Card', 'the clip button is renamed "Clip Card" on the published snapshot too');
+  const labels = healed.controls.map(c => c.label);
+  const visibleLabels = healed.controls.filter(c => !c.sequenceOnly).map(c => c.label);
+  assert.ok(!visibleLabels.includes('Yippee Ki Yay'), 'no visible dashboard button is still labeled "Yippee Ki Yay"');
+  assert.ok(!healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label).includes('Yippee Ki Yay'), 'no snapshot button is still labeled "Yippee Ki Yay" either');
+  // Only the visible label changed: the button keeps its id, its
+  // sequence action, its press cycle, its detail and its chain.
+  assert.equal(clip.id, 'btn-clip', 'the renamed button keeps its id');
+  assert.equal(clip.action, 'sequence', 'the renamed button keeps its sequence action');
+  assert.equal(clip.buttonMode, 'chain', 'the renamed button keeps its chain mode');
+  assert.equal(clip.sequenceMode, 'per-press', 'the renamed button keeps its per-press mode');
+  assert.equal(clip.detail, 'Press 1 plays the clip; press 2 removes it.', 'the renamed button keeps its detail');
+  assert.deepEqual(clip.chain, clipButtonProject().controls.find(c => c.id === 'btn-clip').chain, 'the renamed button keeps its chain steps untouched');
+  // Nothing else is renamed: the "YouTube" button (search only),
+  // the other locked buttons and the project name are untouched,
+  // and a hidden step target sharing the old label is left alone.
+  assert.equal(healed.controls.find(c => c.id === 'btn-youtube').label, 'YouTube', 'the "YouTube" button is never renamed');
+  assert.equal(healed.name, 'Yippee Ki Yay', 'the project name is untouched — only the button label changes');
+  assert.equal(healed.controls.find(c => c.id === 'btn-hidden-clip').label, 'Yippee Ki Yay', 'a hidden sequenceOnly control sharing the old label is left alone');
+  assert.ok(!labels.includes('Yippee Ki Yay Frame'), 'the extra "Yippee Ki Yay Frame" button is still removed, not renamed');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
+  // Any other project keeps a button with the same label — the
+  // rename is Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [{ id: 'btn-clip', label: 'Yippee Ki Yay', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'per-press', chain: [] }] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same label is returned unchanged');
+  console.log('PASS: the YouTube Clip Card button is renamed "Yippee Ki Yay" to "Clip Card" on the document and the snapshot — id, action, cycle, detail and chain untouched, "YouTube" untouched, other projects untouched.');
+}
+
+// ---------------------------------------------------------------------------
+// The Yippee timer buttons (Jessica, 2026-12-18 16:05–16:10 CST):
+// ONE timer button, start/pause only — the separate Show/Hide
+// Timer button comes out (the card shows and hides the timer
+// itself), and five hidden value buttons (5/10/15/20/30) are
+// minted for the dashboard picker.
+// ---------------------------------------------------------------------------
+{
+  const timerProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'timer-1', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20 } },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-show-timer', label: 'Show/Hide Timer', action: 'timer.show.timer-1', detail: 'Show or hide the timer.' },
+      { id: 'btn-hide-timer', label: 'Hide Timer', action: 'timer.hide.timer-1', detail: 'Hide the timer.' },
+      { id: 'btn-start-timer', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'btn-start-timer-dup', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'A duplicate start button.' },
+      { id: 'btn-show-internal', label: 'Internal show', action: 'timer.show.timer-1', detail: 'A sequence step target.', sequenceOnly: true },
+    ],
+  });
+  const withSnapshot = { ...timerProject(), publishedSnapshot: timerProject() };
+  const healed = healProjectDocument(withSnapshot);
+  const timerControls = healed.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(timerControls.filter(c => !c.sequenceOnly).length, 1, 'exactly one visible timer button remains on the dashboard');
+  const toggle = timerControls.find(c => !c.sequenceOnly);
+  assert.equal(toggle.action, 'timer.toggle.timer-1', 'the one visible timer button is the start/pause toggle');
+  assert.equal(toggle.label, 'Start / Pause Timer', 'the toggle is labeled for what it does — start and pause, never stop');
+  assert.ok(!timerControls.some(c => !c.sequenceOnly && /^timer\.(show|hide|reset)\./.test(c.action || '')), 'no visible Show, Hide or Reset timer button remains');
+  assert.ok(timerControls.some(c => c.id === 'btn-show-internal' && c.sequenceOnly), 'a hidden sequence step target is left alone, not removed');
+  for (const seconds of [5, 10, 15, 20, 30]) {
+    const set = timerControls.find(c => c.action === `timer.set.timer-1.${seconds}`);
+    assert.ok(set, `a hidden value button exists for ${seconds} seconds`);
+    assert.equal(set.sequenceOnly, true, `the ${seconds}-second value button never renders as its own dashboard button`);
+  }
+  const snapshotTimer = healed.publishedSnapshot.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(snapshotTimer.filter(c => !c.sequenceOnly).length, 1, 'the snapshot keeps exactly one visible timer button too');
+  assert.ok(snapshotTimer.some(c => c.action === 'timer.set.timer-1.30' && c.sequenceOnly), 'the snapshot carries the value buttons too');
+  // The Trivia, Pick Five and Wheel cycles still pass their check
+  // after the consolidation — no cycle pointed at a timer button.
+  for (const label of ['Trivia', 'Pick Five', 'Wheel']) {
+    const cycle = healed.controls.find(c => c.action === 'sequence' && c.label === label);
+    assert.equal(controlConnectionError(healed, cycle), null, `the ${label} cycle still passes after the timer consolidation`);
+  }
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed timer consolidation returns the same reference');
+  // A timer with no button at all still gets its one toggle.
+  const noButton = { ...timerProject(), controls: yippeeProject().controls };
+  const healedNoButton = healProjectDocument(noButton);
+  assert.ok(healedNoButton.controls.some(c => c.action === 'timer.toggle.timer-1' && !c.sequenceOnly), 'a timer with no button gets its single start/pause button');
+  // Any other project keeps its timer buttons — the consolidation
+  // is Yippee-only, never site-wide.
+  const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [{ id: 'timer-1', type: 'countdown', name: 'Timer', enabled: true, config: { seconds: 20 } }], controls: [{ id: 'btn-show', label: 'Show/Hide Timer', action: 'timer.show.timer-1', detail: '' }] };
+  assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same timer buttons is returned unchanged');
+  console.log('PASS: the Yippee timer is one Start/Pause button (Show/Hide/Reset out, duplicates out), five hidden 5/10/15/20/30 value buttons are minted, the cycles still pass, and the heal is idempotent and Yippee-only.');
+}
+
+// ---------------------------------------------------------------------------
+// ONE timer total (Jessica, 2026-12-18): the Yippee document still
+// files a second enabled countdown tool — the Trivia Timer Jewel
+// "removed" in Step 6a, still filed in the library — so the staging
+// test showed TWO "Start / Pause Timer" buttons and two pickers
+// reading different values (7 seconds in one group, 20 sec selected
+// in another). One timer, one button, one value: the heal mints a
+// toggle only for the one timer tool, removes every other visible
+// toggle, and both dashboards render one picker for that tool.
+// ---------------------------------------------------------------------------
+{
+  const { singleTimerTool } = load('lib/timer-controls.ts');
+  const twoTimerProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'timer-1', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 20 } },
+      { id: 'timer-2', type: 'countdown', name: 'Trivia Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 7 } },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-toggle-1', label: 'Start/Stop Timer', action: 'timer.toggle.timer-1', detail: 'Start the countdown or pause it.' },
+      { id: 'btn-toggle-2', label: 'Start/Stop Timer', action: 'timer.toggle.timer-2', detail: 'Start the countdown or pause it.' },
+      ...[5, 10, 15, 20, 30].flatMap(seconds => [
+        { id: `btn-set-1-${seconds}`, label: `Timer ${seconds} seconds`, action: `timer.set.timer-1.${seconds}`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true },
+        { id: `btn-set-2-${seconds}`, label: `Timer ${seconds} seconds`, action: `timer.set.timer-2.${seconds}`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true },
+      ]),
+    ],
+  });
+  // singleTimerTool picks the one timer: both tools hold the same
+  // number of timer controls here, so the tie-break is gameTools
+  // order — the Pick Five Timer predates the Trivia Timer.
+  assert.equal(singleTimerTool(twoTimerProject())?.id, 'timer-1', 'one timer tool is chosen — the Pick Five Timer, first in gameTools order on a tie');
+  assert.equal(singleTimerTool({ ...twoTimerProject(), gameTools: twoTimerProject().gameTools.filter(t => t.type !== 'countdown') }), undefined, 'no enabled countdown tool means no timer tool');
+  const withSnapshot = { ...twoTimerProject(), publishedSnapshot: twoTimerProject() };
+  const healed = healProjectDocument(withSnapshot);
+  const timerControls = healed.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(timerControls.filter(c => !c.sequenceOnly).length, 1, 'exactly one visible timer button remains with two countdown tools in the document');
+  const toggle = timerControls.find(c => !c.sequenceOnly);
+  assert.equal(toggle.action, 'timer.toggle.timer-1', 'the one visible timer button drives the Pick Five Timer');
+  assert.equal(toggle.label, 'Start / Pause Timer', 'the toggle is labeled for what it does');
+  assert.ok(!timerControls.some(c => (c.action || '').startsWith('timer.set.timer-2.')), 'no value button remains for the second timer — no second value can show');
+  for (const seconds of [5, 10, 15, 20, 30]) {
+    assert.ok(timerControls.some(c => c.action === `timer.set.timer-1.${seconds}` && c.sequenceOnly), `the ${seconds}-second value button survives for the one timer`);
+  }
+  const snapshotTimer = healed.publishedSnapshot.controls.filter(c => (c.action || '').startsWith('timer.'));
+  assert.equal(snapshotTimer.filter(c => !c.sequenceOnly).length, 1, 'the snapshot keeps exactly one visible timer button too');
+  // Idempotent: healing the healed project changes nothing.
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed two-timer consolidation returns the same reference');
+  // An orphan toggle (a deleted timer's id) with a real toggle
+  // present comes out — it does nothing when pressed.
+  const orphan = twoTimerProject();
+  orphan.controls.push({ id: 'btn-orphan', label: 'Start / Pause Timer', action: 'timer.toggle.deleted-timer', detail: 'A toggle for a timer that no longer exists.' });
+  const healedOrphan = healProjectDocument(orphan);
+  assert.ok(!healedOrphan.controls.some(c => c.action === 'timer.toggle.deleted-timer'), 'an orphan toggle for a deleted timer is removed when the real timer button remains');
+  assert.equal(healedOrphan.controls.filter(c => !c.sequenceOnly && (c.action || '').startsWith('timer.toggle.')).length, 1, 'one toggle remains after the orphan is removed');
+  // Both dashboards render one picker: each render site picks the
+  // same single tool, never one picker per countdown tool.
+  const stageReview = fs.readFileSync('components/StageReview.tsx', 'utf8');
+  assert.equal((stageReview.match(/<TimerValuePicker/g) || []).length, 1, 'the staging dashboard renders the picker at exactly one site');
+  assert.ok(stageReview.includes('const timerTool = singleTimerTool(project);'), 'the staging dashboard computes the single timer tool');
+  assert.ok(stageReview.includes('tool={timerTool}'), 'the staging picker renders for the single timer tool');
+  const published = fs.readFileSync('app/published/[slug]/page.tsx', 'utf8');
+  assert.equal((published.match(/<TimerValuePicker/g) || []).length, 1, 'the published dashboard renders the picker at exactly one site');
+  assert.ok(published.includes('const timerTool = singleTimerTool(project);'), 'the published dashboard computes the single timer tool');
+  assert.ok(published.includes('tool={timerTool}'), 'the published picker renders for the single timer tool');
+  console.log('PASS: with two countdown tools in the document the Yippee timer is still one Start/Pause button and one value (the Pick Five Timer), an orphan toggle comes out, and both dashboards render one picker for that one tool.');
+}

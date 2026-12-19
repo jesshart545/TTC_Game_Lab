@@ -1,9 +1,12 @@
 import { dashboardTargets } from './dashboard-actions';
+import { singleTimerTool } from './timer-controls';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
+import { YIPPEE_MOVIE_TITLES, YIPPEE_TV_THEME_SONGS, YIPPEE_NAME_THAT_ARTIST_SONGS } from './yippee-clip-lists';
 import { assetIsReferenced } from './published-assets';
+import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, type YouTubeClipCard, type YouTubePlacement } from './youtube';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -502,6 +505,56 @@ function seedBackgroundOnly(project: Project): Project {
   return { ...project, controls };
 }
 
+/** Whether two Clip Cards carry the same saved card (same permanent
+ *  frame/video-frame/bow and same current clip). Only the fields the
+ *  sanitizer keeps are compared, so a second heal of an already-good
+ *  card changes nothing and returns the same project reference. */
+function sameClipCard(a: YouTubeClipCard, b: YouTubeClipCard): boolean {
+  const box = (x: { x: number; y: number; width: number; height: number }, y: { x: number; y: number; width: number; height: number }) =>
+    x.x === y.x && x.y === y.y && x.width === y.width && x.height === y.height;
+  const sticker = (x: YouTubeClipCard["permanentCard"]["sticker"], y: YouTubeClipCard["permanentCard"]["sticker"]) =>
+    x.asset === y.asset && box(x, y) && x.zIndex === y.zIndex && x.visible === y.visible;
+  const clip = (x: YouTubeClipCard["currentClip"], y: YouTubeClipCard["currentClip"]): boolean => {
+    if (!x || !y) return x === y;
+    return x.videoId === y.videoId && x.title === y.title && x.startSeconds === y.startSeconds && x.durationSeconds === y.durationSeconds
+      && x.fit === y.fit && x.scale === y.scale && x.offsetX === y.offsetX && x.offsetY === y.offsetY && x.volume === y.volume && x.muted === y.muted;
+  };
+  return a.cardId === b.cardId && a.permanentCard.frame.asset === b.permanentCard.frame.asset
+    && box(a.permanentCard.videoFrame, b.permanentCard.videoFrame)
+    && sticker(a.permanentCard.sticker, b.permanentCard.sticker)
+    && a.permanentCard.buttonId === b.permanentCard.buttonId
+    && clip(a.currentClip, b.currentClip);
+}
+
+/** The reusable YouTube Clip Card for Yippee Ki Yay (Jessica,
+ *  2026-12-18): one permanent card/template on the project's
+ *  `youtube` tool (`config.clipCard`). The card — frame, video-frame
+ *  box, red bow sticker, button — stays the same between rounds;
+ *  only the current clip is replaced. The seed mints the card from
+ *  the clip's existing placement (the live look today) when none is
+ *  saved, and sanitizes a malformed one into shape. A creator-chosen
+ *  video frame or sticker position/size is never overwritten, and a
+ *  staged current clip is kept. No button or sequence is minted:
+ *  the card's one permanent button lives in the YouTube panel and
+ *  runs its display → play → hide cycle from the live card state.
+ *
+ *  Gated on the Yippee project only, like seedBackgroundOnly.
+ *  Idempotent: a second run finds the saved card already matching
+ *  and returns the same project reference. */
+function seedYippeeClipCard(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  let gameTools = project.gameTools || [];
+  const youtube = gameTools.find(t => t.type === 'youtube' && t.enabled) || gameTools.find(t => t.type === 'youtube');
+  if (!youtube) return project;
+  const fallback = defaultYoutubeClipCard((youtube.config || {}).placement as YouTubePlacement | undefined);
+  const card = safeYoutubeClipCard((youtube.config || {}).clipCard, fallback) ?? fallback;
+  const saved = (youtube.config || {}).clipCard as YouTubeClipCard | undefined;
+  if (saved && saved.cardId === YOUTUBE_CLIP_CARD_ID && sameClipCard(saved, card)) return project;
+  const next: GameTool = { ...youtube, config: { ...youtube.config, clipCard: card } };
+  gameTools = gameTools.map(t => t.id === youtube.id ? next : t);
+  return { ...project, gameTools };
+}
+
 /** The working "Trivia" question-card cycle for Yippee Ki Yay, as
  *  project data (Jessica, 2026-12-17 20:33 CST: Trivia must be
  *  functioning correctly — the game is published with a complete
@@ -630,6 +683,386 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
   return { ...project, gameTools, controls };
 }
 
+/** The three clip-category lists for Yippee Ki Yay, as pools with
+ *  dashboard draw controls (Jessica, 2026-12-17/18): Movies (100
+ *  titles), TV Theme Songs (100 shows), and Name That Artist (100
+ *  songs), all 2000-2024 — the lists Jessica supplied herself after
+ *  smoothent1 could not upload them before Jewel went offline.
+ *
+ *  Before this seed, the three clip categories had NO draw at all:
+ *  the live project held Trivia (200), Pick Five (298) and Would
+ *  You Rather (25 images) — 723 cards — but no pool and no draw
+ *  control for Movie Clip, TV Theme Songs or Name That Artist, so
+ *  the host had nothing to draw from when the wheel landed on 3, 4
+ *  or 6 (confirmed live 2026-12-17 23:38 CST).
+ *
+ *  What is seeded, per list: a `card-list` tool holding the 100
+ *  titles as cards, and a `random-picker` tool pointed at it with
+ *  `dashboardOnly: true`. The picker draws at random, no repeats
+ *  within the session (the random picker + no repeats rule), and
+ *  the drawn title shows ONLY on the dashboard for the host — the
+ *  picker draws with the new 'draw-private' action (lib/
+ *  question-cards), which keeps the card cleared and never sets
+ *  frameDrawn, so the overlay render gate never sees it and the
+ *  title can never reach the audience. The host reads the title
+ *  in the picker's "Private current pick (dashboard only)" panel,
+ *  searches YouTube for it, stages the clip on the Clip Card, and
+ *  the Clip Card button calls the staged card to the overlay.
+ *
+ *  The wheel is NOT changed: the six slots stay exactly as they
+ *  are. The wheel landing on a category allows the draw — the host
+ *  sees which category landed and presses that list's Draw button
+ *  — exactly as the Trivia, Pick Five and Would You Rather buttons
+ *  already work. No sequence controls are minted for these lists:
+ *  the draw control is the picker's own panel button on the
+ *  dashboard (staging review and the published host dashboard both
+ *  render PickerHostPanel for an enabled random-picker with
+ *  inOverlayBuild), so nothing is added to the host's remote.
+ *
+ *  Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds the three lists and pickers
+ *  already in place with the canonical content and returns the
+ *  same project reference. A list that drifted from Jessica's
+ *  locked 100 titles is repaired back to them — the lists are her
+ *  content, and a drifted list breaks the "100 titles" spec. Card
+ *  ids are deterministic (prefix + index), so a title's used[]
+ *  history survives re-heals. */
+const YIPPEE_CLIP_LISTS: { listName: string; pickerName: string; idPrefix: string; titles: string[] }[] = [
+  { listName: 'Movies (100)', pickerName: 'Movie Clip', idPrefix: 'movies', titles: YIPPEE_MOVIE_TITLES },
+  { listName: 'TV Theme Songs (100)', pickerName: 'TV Theme Songs', idPrefix: 'tv-theme-songs', titles: YIPPEE_TV_THEME_SONGS },
+  { listName: 'Name That Artist (100)', pickerName: 'Name That Artist', idPrefix: 'name-that-artist', titles: YIPPEE_NAME_THAT_ARTIST_SONGS },
+];
+function seedYippeeClipLists(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  let gameTools = project.gameTools || [];
+  let changed = false;
+  for (const spec of YIPPEE_CLIP_LISTS) {
+    const canonicalCards = spec.titles.map((text, index) => ({ id: `${spec.idPrefix}-${String(index + 1).padStart(3, '0')}`, text, design: {} }));
+    // 1. The card list: reuse a list of the same name, repairing
+    // drifted content back to the canonical 100; mint it when none
+    // exists. A reused list keeps its id, so a picker already
+    // pointed at it stays pointed.
+    let list = gameTools.find(t => t.type === 'card-list' && norm(t.name) === norm(spec.listName));
+    if (list) {
+      const saved = Array.isArray((list.config || {}).cards) ? (list.config as { cards: unknown[] }).cards : [];
+      const savedTexts = saved.map((c) => (c && typeof c === 'object' ? String((c as { text?: unknown }).text || '') : ''));
+      const sameContent = savedTexts.length === canonicalCards.length && savedTexts.every((text, i) => text === canonicalCards[i].text);
+      const savedIds = saved.map((c) => (c && typeof c === 'object' ? String((c as { id?: unknown }).id || '') : ''));
+      const sameIds = savedIds.every((id, i) => id === canonicalCards[i].id);
+      if (!sameContent || !sameIds || list.enabled !== true || list.inToolbox !== true) {
+        list = { ...list, enabled: true, inToolbox: true, config: { ...list.config, cards: canonicalCards } };
+        gameTools = gameTools.map(t => t.id === list!.id ? list! : t);
+        changed = true;
+      }
+    } else {
+      list = { id: 'list-' + crypto.randomUUID(), type: 'card-list', name: spec.listName, enabled: true, inToolbox: true, inOverlayBuild: false, config: { cards: canonicalCards } };
+      gameTools = [...gameTools, list];
+      changed = true;
+    }
+    const listId = list.id;
+    // 2. The picker: reuse a picker of the same name, repairing its
+    // wiring (source, list, dashboard-only, flags); mint it when
+    // none exists. It is NOT given a sequence control — its draw
+    // button lives in its own dashboard panel.
+    let picker = gameTools.find(t => t.type === 'random-picker' && norm(t.name) === norm(spec.pickerName));
+    const wantConfig = { ...(picker?.config || {}), source: 'cards', listId, dashboardOnly: true };
+    if (picker) {
+      const cfg = picker.config || {};
+      if (cfg.source !== 'cards' || cfg.listId !== listId || cfg.dashboardOnly !== true || picker.enabled !== true || picker.inToolbox !== true || picker.inOverlayBuild !== true) {
+        picker = { ...picker, enabled: true, inToolbox: true, inOverlayBuild: true, config: wantConfig };
+        gameTools = gameTools.map(t => t.id === picker!.id ? picker! : t);
+        changed = true;
+      }
+    } else {
+      picker = { id: 'picker-' + crypto.randomUUID(), type: 'random-picker', name: spec.pickerName, enabled: true, inToolbox: true, inOverlayBuild: true, config: wantConfig };
+      gameTools = [...gameTools, picker];
+      changed = true;
+    }
+  }
+  // 3. Frame the pickers like every other random picker: the Trivia
+  // seed's 1b step frames every card tool missing a backgroundKey,
+  // and it runs BEFORE this seed in the heal — so a picker minted
+  // here without the frame design would be framed on the NEXT heal
+  // instead, and the heal would not be idempotent (a healed
+  // project must heal to the same reference). A creator-chosen key
+  // is never overwritten; without the frame asset in the project
+  // there is nothing to fill from, and a later heal frames them
+  // once the frame lands. The designs are inert for these pickers
+  // — a dashboard-only draw never renders a card — but they keep
+  // the pickers consistent with every other picker in the project.
+  const frameKey = questionCardFrameKey({ ...project, gameTools });
+  if (frameKey) {
+    const framed = withQuestionCardFrameIfMissing({ ...project, gameTools }, frameKey);
+    if (framed.count > 0) { gameTools = framed.project.gameTools; changed = true; }
+  }
+  if (!changed) return project;
+  return { ...project, gameTools };
+}
+
+/** The three extra dashboard buttons smoothent1 added to Yippee Ki
+ *  Yay while the fixes were landing (Jessica, 2026-12-18): "Yippee
+ *  Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png", and
+ *  "Remove Pick Five Card". They break what the fixes just fixed,
+ *  and two of them are wrong on their face — a frame is an ITEM,
+ *  not a button (Jessica, 2026-12-18 16:03 CST: "the frames are
+ *  things theirselves they don't get buttons they are items buttons
+ *  control what items do"). The frame IS the card (the 1920x1080
+ *  Yippee Ki Yay frame); it just exists as one item, and buttons
+ *  control what it does — the frame itself never gets a button
+ *  named after it. "Hide yippee-ki-yay-youtube-frame.png" is a
+ *  button named after the frame asset file itself.
+ *
+ *  Matched by EXACT normalized label only, so the locked "Yippee
+ *  Ki Yay" clip button (press 1 play, press 2 remove — verified
+ *  working 2026-12-17), Show/Hide Timer, Start/Stop Timer, and
+ *  the scoreboard immunity controls are never touched: "yippee ki
+ *  yay" is not "yippee ki yay frame". A control with any other
+ *  label is never removed — never a guess.
+ *
+ *  Runs FIRST in the heal, before repairSequenceTargets, so a
+ *  cycle step that pointed at a removed button (e.g. a Pick Five
+ *  hide step) is re-pointed by the repair to the proper action's
+ *  button — the locked Pick Five toggle — instead of dangling.
+ *  A button the repair recreates for such a step is sequenceOnly
+ *  (hidden), never a dashboard button, so the three stay gone from
+ *  the dashboard. Gated on the Yippee project only, like the other
+ *  seeds. Idempotent: a second run finds none of the three labels
+ *  and returns the same project reference. */
+const YIPPEE_EXTRA_BUTTON_LABELS = new Set([
+  'yippee ki yay frame',
+  'hide yippee ki yay youtube frame png',
+  'remove pick five card',
+]);
+
+function removeYippeeExtraButtons(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  if (!controls.some(c => YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || '')))) return project;
+  return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
+}
+
+/** Rename the YouTube Clip Card's dashboard button (Jessica,
+ *  2026-12-18 23:23 CST): the card's one permanent control button
+ *  was labeled "Yippee Ki Yay" — the project's name, not the card's
+ *  — so nobody could tell which button runs the clip card. It is
+ *  now "Clip Card", the card's own name, so there is no confusion.
+ *  Only the visible label changes: the button keeps its id, its
+ *  sequence action, its press cycle (show paused → play → hide),
+ *  its detail and its chain steps, and it stays tied to the card
+ *  id (youtube-clip-card-1), never to one video. The "YouTube"
+ *  button (which only opens YouTube search) is never touched.
+ *
+ *  The label lives in the project document, not in code: the
+ *  dashboards render control.label (lib/game-tools controlLabel),
+ *  and the clip card's own panel button already says "Show Clip
+ *  Card" / "Play Clip" / "Hide Clip Card". So the rename happens
+ *  here, in the heal, on the document AND its published snapshot —
+ *  the same pattern as the PR #300 removal and the PR #301 timer
+ *  relabel — and the next load/save writes the renamed label back.
+ *
+ *  Matched by EXACT normalized label only, on a visible sequence
+ *  control: "yippee ki yay" is the clip button, "yippee ki yay
+ *  frame" was one of smoothent1's extra buttons and is never
+ *  renamed, and no other control carries the project's name as
+ *  its label. A hidden (sequenceOnly) control with that label is
+ *  an internal step target, never a dashboard button, and is left
+ *  alone. Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds the button already labeled
+ *  "Clip Card" and returns the same project reference. */
+const CLIP_CARD_BUTTON_LABEL = 'Clip Card';
+
+function renameYippeeClipCardButton(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  const isClipButton = (c: ProjectEvent): boolean =>
+    !c.sequenceOnly && c.action === 'sequence' && norm(c.label || '') === 'yippee ki yay';
+  if (!controls.some(isClipButton)) return project;
+  return { ...project, controls: controls.map(c => (isClipButton(c) ? { ...c, label: CLIP_CARD_BUTTON_LABEL } : c)) };
+}
+
+/** The Yippee Ki Yay timer buttons (Jessica, 2026-12-18 16:05–
+ *  16:10 CST): the timer button does ONLY start and pause — press
+ *  once to start, press again while running to pause, and press
+ *  again after it hits zero to restart from the chosen value. It
+ *  does NOT loop, and it can NOT be removed from the question card
+ *  — it lives on the card, glued to the dynamite, permanently.
+ *  The card's button does NOT control the timer — it just lets the
+ *  host determine the value. So:
+ *
+ *  - the separate Show/Hide Timer button comes OUT: Show/Hide is
+ *    handled by the card itself — when the question card shows,
+ *    the timer shows (it lives on the card); when the card hides,
+ *    the timer hides (components/RuntimeActionLayers ToolRun
+ *    renders a countdown only while a card is showing). A Reset
+ *    button comes out too: there is ONE timer button.
+ *  - the ONE remaining timer button is the start/pause toggle,
+ *    relabeled "Start / Pause Timer" — the old "Start/Stop Timer"
+ *    label says "stop", which it never does.
+ *  - five hidden value buttons are minted, one per choice the
+ *    host may pick (5/10/15/20/30 seconds, lib/timer-controls
+ *    TIMER_VALUE_CHOICES): `timer.set.<toolId>.<seconds>`. They
+ *    are sequenceOnly — they never render as dashboard buttons.
+ *    The dashboard renders them as ONE picker (components/
+ *    TimerValuePicker), shown only while a question card is on
+ *    the overlay. One timer, one settable value — never a
+ *    separate clock per value.
+ *  - exactly ONE visible toggle in the whole document, for THE
+ *    timer (lib/timer-controls singleTimerTool): the document
+ *    still files a second enabled countdown tool (the Trivia
+ *    Timer Jewel "removed" in Step 6a), so one toggle per tool
+ *    showed TWO "Start / Pause Timer" buttons with two different
+ *    values on the dashboard (staging test, 2026-12-18). The
+ *    second tool keeps no toggle and no value buttons — it has
+ *    no button and no picker, so it cannot show a second value.
+ *
+ *  Gated on the Yippee project only, like the other seeds, and
+ *  keyed on the timer ACTIONS, not on a guessed tool id — the
+ *  live document's buttons are what they are, and the heal fixes
+ *  the document as it stands. Only VISIBLE (non-sequenceOnly)
+ *  show/hide/reset buttons are removed: a hidden one is an
+ *  internal step target of a sequence, and removing it would
+ *  dangle the step the repair below re-points — the repair would
+ *  just recreate it, and the heal would never settle. Runs FIRST
+ *  in the heal, next to removeYippeeExtraButtons, so a cycle step
+ *  that pointed at a removed button is re-pointed by the repair
+ *  to the proper action's button. Idempotent: a second run finds
+ *  no visible show/hide/reset button, one correctly labeled
+ *  toggle, and all five value buttons already in place, and
+ *  returns the same project reference. */
+const TIMER_VALUE_CHOICES = [5, 10, 15, 20, 30];
+const TIMER_TOGGLE_LABEL = 'Start / Pause Timer';
+const TIMER_TOGGLE_DETAIL = 'Start the timer; press again to pause. Press again after it hits zero to restart from the chosen value.';
+
+function seedYippeeTimerControls(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = [...(project.controls || [])];
+  const tools = (project.gameTools || []).filter(t => t.type === 'countdown' && t.enabled);
+  let changed = false;
+  // 1. The visible show/hide/reset buttons come out. The toggle
+  // is the only timer button on the dashboard.
+  for (let i = controls.length - 1; i >= 0; i--) {
+    const action = controls[i].action || '';
+    if (controls[i].sequenceOnly) continue;
+    if (/^timer\.(show|hide|reset)\..+$/.test(action)) {
+      controls.splice(i, 1);
+      changed = true;
+    }
+  }
+  // 2. One visible start/pause toggle for THE timer (see 2b) —
+  // and none for any other countdown tool. Extra visible toggles
+  // for the same tool are duplicates of the same button and come
+  // out; a hidden (sequenceOnly) toggle is an internal step
+  // target and stays. A timer with no button at all still gets
+  // its single button — but only THE timer is ever minted one:
+  // minting for every enabled countdown tool and then taking the
+  // extras out again in 2b would never settle, and the heal
+  // would change the document on every run.
+  const toolIds = new Set<string>(tools.map(t => t.id));
+  for (const control of controls) {
+    const match = /^timer\.toggle\.(.+)$/.exec(control.action || '');
+    if (match) toolIds.add(match[1]);
+  }
+  for (const toolId of toolIds) {
+    const toggles = controls.filter(c => c.action === `timer.toggle.${toolId}`);
+    const visible = toggles.filter(c => !c.sequenceOnly);
+    if (visible.length > 1) {
+      const keep = visible[0];
+      for (const extra of visible.slice(1)) {
+        controls.splice(controls.indexOf(extra), 1);
+        changed = true;
+      }
+      if (keep.label !== TIMER_TOGGLE_LABEL || keep.detail !== TIMER_TOGGLE_DETAIL) {
+        controls[controls.indexOf(keep)] = { ...keep, label: TIMER_TOGGLE_LABEL, detail: TIMER_TOGGLE_DETAIL };
+        changed = true;
+      }
+    } else if (visible.length === 1) {
+      const keep = visible[0];
+      if (keep.label !== TIMER_TOGGLE_LABEL || keep.detail !== TIMER_TOGGLE_DETAIL) {
+        controls[controls.indexOf(keep)] = { ...keep, label: TIMER_TOGGLE_LABEL, detail: TIMER_TOGGLE_DETAIL };
+        changed = true;
+      }
+    }
+  }
+  // THE timer (lib/timer-controls singleTimerTool — the tool the
+  // host's timer buttons already point at, most toggle + value
+  // controls, tie-break first in gameTools order), chosen here
+  // from the working controls so the mint below and the 2b
+  // removal agree on the same tool.
+  const theTimer = singleTimerTool({ ...project, controls });
+  for (const toolId of toolIds) {
+    const visible = controls.filter(c => c.action === `timer.toggle.${toolId}` && !c.sequenceOnly);
+    if (visible.length) continue;
+    if (!tools.some(t => t.id === toolId)) continue;
+    if (theTimer && toolId !== theTimer.id) continue;
+    if (!theTimer && controls.some(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''))) continue;
+    const tool = tools.find(t => t.id === toolId)!;
+    const minted: ProjectEvent = {
+      ...assignControlAction(project, { id: crypto.randomUUID(), label: TIMER_TOGGLE_LABEL, action: '', detail: TIMER_TOGGLE_DETAIL, sequenceOnly: false }, `timer.toggle.${toolId}`),
+      label: TIMER_TOGGLE_LABEL,
+      detail: TIMER_TOGGLE_DETAIL,
+    };
+    controls.push(minted);
+    changed = true;
+  }
+  // 2b. Exactly ONE visible toggle in the whole document
+  // (Jessica, 2026-12-18: one timer, one button). The dedupe
+  // above leaves one toggle per countdown tool — but the Yippee
+  // document still files a second enabled countdown tool (the
+  // Trivia Timer Jewel "removed" in Step 6a), so the staging
+  // test showed TWO "Start / Pause Timer" buttons, one per tool,
+  // each with its own value. Keep only the toggle for THE timer
+  // and take the other visible toggles out; a toggle for a tool
+  // that is not an enabled countdown does nothing when pressed
+  // and comes out too when another toggle remains. Hidden
+  // (sequenceOnly) toggles are internal step targets and stay.
+  // With no enabled countdown tool at all, keep the first
+  // visible toggle so the button the host has been pressing
+  // survives.
+  if (theTimer) {
+    for (let i = controls.length - 1; i >= 0; i--) {
+      const match = /^timer\.toggle\.(.+)$/.exec(controls[i].action || '');
+      if (!match || controls[i].sequenceOnly) continue;
+      if (match[1] !== theTimer.id) { controls.splice(i, 1); changed = true; }
+    }
+  } else {
+    const visible = controls.filter(c => !c.sequenceOnly && /^timer\.toggle\..+$/.test(c.action || ''));
+    for (const extra of visible.slice(1)) { controls.splice(controls.indexOf(extra), 1); changed = true; }
+  }
+  // 3. The five value buttons, hidden, one per choice — for THE
+  // timer only. Value buttons for any other tool belong to a
+  // timer with no button and no picker: they come out, so no
+  // second value can ever show on a dashboard. Reused by action
+  // when already there, never duplicated.
+  for (const tool of tools) {
+    if (theTimer && tool.id !== theTimer.id) {
+      for (let i = controls.length - 1; i >= 0; i--) {
+        if ((controls[i].action || '').startsWith(`timer.set.${tool.id}.`)) { controls.splice(i, 1); changed = true; }
+      }
+      continue;
+    }
+    for (const seconds of TIMER_VALUE_CHOICES) {
+      const action = `timer.set.${tool.id}.${seconds}`;
+      const existing = controls.find(c => c.action === action);
+      if (existing) {
+        if (!existing.sequenceOnly || existing.label !== `Timer ${seconds} seconds` || existing.detail !== `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`) {
+          controls[controls.indexOf(existing)] = { ...existing, sequenceOnly: true, label: `Timer ${seconds} seconds`, detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.` };
+          changed = true;
+        }
+        continue;
+      }
+      const minted: ProjectEvent = {
+        ...assignControlAction(project, { id: crypto.randomUUID(), label: `Timer ${seconds} seconds`, action: '', detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`, sequenceOnly: true }, action),
+        label: `Timer ${seconds} seconds`,
+        detail: `Set the timer to ${seconds} seconds. The timer button starts and pauses it.`,
+      };
+      controls.push(minted);
+      changed = true;
+    }
+  }
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
 /** Scrub any blank-card state from a project document's saved
  *  card preview states (Jessica, 2026-12-17 19:30 CST: a blank
  *  card must NEVER be visible on the overlay). A preview state
@@ -714,7 +1147,11 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
  *  tell (by reference) whether a save-back is needed. */
 export function healProjectDocument(project: Project): Project {
   let healed = project;
+  healed = removeYippeeExtraButtons(healed);
+  healed = renameYippeeClipCardButton(healed);
+  healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
+  healed = seedYippeeClipLists(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
@@ -722,11 +1159,16 @@ export function healProjectDocument(project: Project): Project {
   healed = repairWheelStyle(healed);
   healed = scrubBlankCardStates(healed);
   healed = seedBackgroundOnly(healed);
+  healed = seedYippeeClipCard(healed);
   healed = seedYippeeSoundBoard(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
+    healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
+    healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
+    healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
+    healedSnapshot = seedYippeeClipLists(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);
@@ -734,6 +1176,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairWheelStyle(healedSnapshot);
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    healedSnapshot = seedYippeeClipCard(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     // The snapshot's assets go stale the moment a clip lands in the
     // Library after publish: copy the referenced ones in from the

@@ -1,7 +1,7 @@
 import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import type { GameTool, Project, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
 export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
@@ -29,7 +29,11 @@ export function cardDesign(tool:GameTool,answer=false){return record(tool.config
  *  config.questionCard / config.answerCard {x, y, width, height} —
  *  never from config.placement or a control's overlayResult. These
  *  defaults are FittedCard's own (bounded fallbacks there and in the
- *  card editor), so a card with no saved design sits exactly here. */
+ *  card editor), so a card with no saved design sits exactly here.
+ *  The one exception is a card drawn on the Yippee frame: its TEXT
+ *  is fitted inside the locked black-card box
+ *  (yippeeBlackCardTextBox), not the design's full-overlay frame
+ *  box — the frame still fills the overlay behind it. */
 export const CARD_DESIGN_DEFAULT_PLACEMENT={x:17.5,y:30,width:65,height:25};
 export function cardDesignPlacement(tool:GameTool){const cfg=cardDesign(tool);return {
  x:bounded(cfg.x,CARD_DESIGN_DEFAULT_PLACEMENT.x,0,100),
@@ -49,25 +53,78 @@ export function withCardDesignPlacement(tool:GameTool,placement:{x:number;y:numb
  *  frame fills the whole 1920x1080 overlay, the question text sits in
  *  its black center, and the timer sits in the dynamite box below. */
 export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
-/** The frame's black center, where a framed draw sits — the ONE
- *  placement for every drawn card on the Yippee Ki Yay frame
- *  (Jessica, 2026-12-17/18): the card is exactly 1084x720 at
- *  top-left (420, 184) on the 1920x1080 frame — in percent,
- *  x 21.875, y 17.04, width 56.46, height 66.67. Measured from
- *  the 1920x1080 frame itself (the 1084x720 pre-fitted Would You
- *  Rather files match this box exactly). The frame's title
- *  letters dip to ~y 262 and the dynamite bundle starts at
- *  ~y 835, both overlapping this box — so the frame's foreground
- *  art is layered ABOVE the card in QuestionCards (never the
- *  card on top of the title). A framed draw uses this box,
- *  never the tool's staged placement — that placement is the
- *  standing slot the picker occupies before a draw — and never
- *  a saved drag size: the element stays 1084x720 at (420, 184),
- *  no manual formatting, dragging, or resizing mid-game. The
- *  image is fitted contain (never stretched, never cropped);
- *  a 1084x720 card fills the box exactly, anything else
- *  letterboxes on black, invisible against the black center. */
-export const QUESTION_CARD_FRAME_CENTER={x:21.875,y:17.04,width:56.46,height:66.67};
+/** The frame's black center, where a framed image draw sits: measured
+ *  from the CLEAN definitive frame now used as the question-card
+ *  background (public/game-art/yippee-ki-yay-frame-with-scoreboards.jpg,
+ *  1344x756 — pure-black scan: the panel runs about x 22–78%, but the
+ *  VISIBLE black center is smaller: the "YIPPEE KI YAY" title covers
+ *  the top down to ~24% (median title bottom 23.8%) and the dynamite
+ *  bundle starts at ~79% (median dynamite top 79.2%). The old box
+ *  (x 22, y 21, w 56, h 58) started at y 21%, above the title's
+ *  bottom edge, so a drawn image overlapped the title — "slightly
+ *  too big in the frame" (Jessica, 2026-12-17). This box sits inside
+ *  the visible black center (x 23–77%, y 25–78%), clear of the title,
+ *  the dynamite, and the side rails. A framed image draw uses this
+ *  box, never the tool's staged placement — that placement is the
+ *  standing slot the picker occupies before a draw. The box is very
+ *  nearly 16:9, so a 16:9 card image fills it with almost no crop
+ *  (objectFit cover in QuestionCards).
+ *  CORRECTION (Jessica, 2026-12-18): a finer scan of the same frame
+ *  art finds the dynamite's FUSE rising above the bundle — first fuse
+ *  pixels at y 831 (77.0%), solid bundle from y 854 (79.1%) — so
+ *  this box's bottom edge (y 842) covers the fuse tips, and the box
+ *  is 12px below the black card's center. It is kept ONLY as the
+ *  fallback placement for image draws that never named the Yippee
+ *  frame (and the staging drag default); a draw ON the Yippee frame
+ *  never uses it — see YIPPEE_WYR_IMAGE_BOX below, the locked fit.
+ *  PR #298's 1084x720 box at (420, 184) for a framed draw is NOT
+ *  this constant: it lives as YIPPEE_BLACK_CARD_BOX below (the
+ *  text box, PR #302) and YIPPEE_WYR_IMAGE_BOX (the image fit,
+ *  PR #303) — a draw ON the frame takes those locked boxes, and
+ *  this constant stays the unframed fallback. */
+export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
+/** The LOCKED Would You Rather image fit (Jessica, 2026-12-18): the
+ *  one size and position every Would You Rather image takes on the
+ *  Yippee Ki Yay frame, permanently — not a per-image setting, not
+ *  adjustable by drag, the same every time for every image, because
+ *  WYR images always land on the frame and never land without it.
+ *  A Would You Rather image is an IMAGE, not a card: it renders
+ *  directly on the frame at this box, with NO black card behind it
+ *  — the black card is only for text (Trivia questions and answers,
+ *  Pick Five topics). The box below is measured against the frame
+ *  art's own black middle, which is part of the frame image itself,
+ *  not a card element.
+ *  Measured from the frame art (pure-black scan of BOTH the repo
+ *  frame and Jessica's provided clean frame — same geometry):
+ *  title lettering ends at y 265; the dynamite fuse tip starts at
+ *  y 831 and the solid bundle at y 854; the black card's clear
+ *  interior runs x 428–1492 (its dark border edges sit at 420–427
+ *  and 1493–1504). The box is 1064x559 at x=428, y=270 — inside the
+ *  1084x720 black card at x=420, y=184, centered on it to within
+ *  2px across and 5.5px down (the art itself is asymmetric: the title
+ *  dips 81px into the card, the dynamite rises 73px, so the visible
+ *  center sits 5.5px below the card's geometric center — centering on
+ *  the card center instead would push the top edge up onto the title).
+ *  Clearances: 5px below the title, 2px above the fuse tip, on the clear interior
+ *  edges — so no image ever covers the title or the dynamite, and
+ *  nothing spills off any side. The timer (173x56 at 874,937) sits
+ *  far below the box and is untouched. As overlay percent:
+ *  x 22.292, y 25.0, w 55.417, h 51.759. */
+export const YIPPEE_WYR_IMAGE_BOX={x:428/1920*100,y:270/1080*100,width:1064/1920*100,height:559/1080*100};
+/** The locked image box for a draw on the Yippee frame: the
+ *  YIPPEE_WYR_IMAGE_BOX above. Null when the design does not sit on
+ *  the Yippee frame — a design naming any other background, or no
+ *  background at all, keeps its own saved placement. A design naming
+ *  the frame whose asset is missing also returns null: the hard-line
+ *  gate (yippeeFramePresent) keeps such a draw off the overlay
+ *  entirely, so it never reaches a box. */
+export function yippeeWyrImageBox(project:Project,design:Record<string,unknown>):{x:number;y:number;width:number;height:number}|null{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
+ const asset=cardBackgroundAsset(project,design);
+ if(!asset?.url)return null;
+ return {...YIPPEE_WYR_IMAGE_BOX};
+}
 /** The drawn-image placement for a card tool (question-card or
  *  random-picker) when NO frame is set: the box a picked image
  *  sits in. The host resizes it by drag-and-pull in the staging
@@ -253,6 +310,48 @@ export function questionCardFrameKey(project:Project):string|null{
  const key=asset.storageKey||asset.name;
  return key||null;
 }
+/** The locked black card (Jessica, 2026-12-18): every card drawn on
+ *  the Yippee Ki Yay frame is 1084x720, placed at x=420, y=184 on
+ *  the 1920x1080 frame — as overlay percent: x 21.875, y 17.037,
+ *  w 56.458, h 66.667. A drawn card's TEXT is fitted inside this box
+ *  only — never the design's full-overlay frame box, which let long
+ *  questions run wide across the whole overlay, over the team boards,
+ *  the title and the dynamite. */
+export const YIPPEE_BLACK_CARD_BOX={x:420/1920*100,y:184/1080*100,width:1084/1920*100,height:720/1080*100};
+/** The asset a card design names as its background, if the project
+ *  holds it. */
+export function cardBackgroundAsset(project:Project,design:Record<string,unknown>){
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key)return undefined;
+ return (project.assets||[]).find(a=>(a.storageKey||a.name)===key);
+}
+/** The text box for a card drawn on the Yippee frame: the locked
+ *  black-card box above. Null when the design does not sit on the
+ *  Yippee frame — a design naming any other background, or no
+ *  background at all, keeps its own design geometry. A design naming
+ *  the frame whose asset is missing also returns null: the hard-line
+ *  gate below keeps such a card off the overlay entirely, so it never
+ *  reaches a text box. */
+export function yippeeBlackCardTextBox(project:Project,design:Record<string,unknown>):{x:number;y:number;width:number;height:number}|null{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
+ const asset=cardBackgroundAsset(project,design);
+ if(!asset?.url)return null;
+ return {...YIPPEE_BLACK_CARD_BOX};
+}
+/** Whether a pool card whose design names the Yippee frame may show
+ *  on the overlay (the hard line, Jessica 2026-12-18): the frame
+ *  asset must resolve — a named frame with no asset in the project
+ *  is a missing frame, and no trivia question, answer, Pick Five
+ *  topic, or Would You Rather image shows without the frame present
+ *  at 1920x1080 first. A design that names no frame, or a different
+ *  background, is unaffected: it was never a framed card. */
+export function yippeeFramePresent(project:Project,design:Record<string,unknown>):boolean{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key)return true;
+ if(!key.includes(QUESTION_CARD_FRAME_FILE))return true;
+ return !!cardBackgroundAsset(project,design)?.url;
+}
 /** Like withQuestionCardFrame, but only fills a design whose
  *  backgroundKey is missing or empty — a creator-chosen frame is
  *  never overwritten. A seeded card minted with backgroundKey ''
@@ -366,16 +465,43 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
   return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
+ if(action==='draw-private'){
+  // A dashboard-only draw (Yippee Ki Yay clip lists, Jessica,
+  // 2026-12-17/18): the wheel landing on Movie Clip, TV Theme Songs
+  // or Name That Artist allows the draw from that category's list,
+  // and the drawn title shows ONLY on the dashboard for the host —
+  // never on the overlay — so the host knows which clip to search
+  // for on YouTube. Unlike 'draw' above, this keeps the card
+  // cleared and never sets frameDrawn: the phase stays 'hidden',
+  // so the overlay render gate (QuestionCards returns null for a
+  // hidden phase) and isOverlayCardShowing never see it, and the
+  // title can never reach the audience. The no-repeat rule still
+  // applies: the drawn title is appended to used[] and stays
+  // unavailable for the rest of this game, exactly like a normal
+  // draw. A fresh draw is always allowed — nothing is showing to
+  // remove first — so the host draws again for the next round.
+  if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
+  const cards=pickerCards(project,tool);if(!cards.length)throw new Error(tool.config.source==='images'?'Choose an image pool containing saved images.':'Connect a saved card list in Build Space first.');
+  const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
+  const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
+ }
  if(action==='manual'){
   // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
   // exactly the entry the host chose, WITHOUT appending it to used[] —
   // used[] is only ever appended by draw/show above, so a manual pick
   // is exempt from the no-repeat rule by construction and stays
   // available for later random draws. Text carries the entry id.
+  // A dashboard-only picker (the Yippee clip lists) picks privately
+  // instead: the title stays on the dashboard only, so the pick
+  // keeps the card cleared and never sets frameDrawn — the same
+  // privacy as 'draw-private' above, or the title would land on
+  // the overlay as a card.
   if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
   if(!state.cleared)throw new Error('Remove the current item before showing another.');
   const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
   if(!chosen)throw new Error('Choose an entry from this picker first.');
+  if((tool.config||{}).dashboardOnly===true)return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
   return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
  }
  if(tool.type==='random-picker')throw new Error('Use Draw random card, Remove card, or Start new game.');

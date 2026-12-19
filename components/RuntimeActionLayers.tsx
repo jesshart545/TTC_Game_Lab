@@ -133,9 +133,21 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     };
     const timer=timerAction(control.action);
     if(timer){const tool=p.gameTools.find(t=>t.id===timer.toolId&&t.type==='countdown'&&t.enabled);if(!tool)return;
-      const state=outcomes?.[tool.id]?.timer||timerTransition(timerStates.current[tool.id],timer.operation,Number(tool.config.seconds)||10,Date.now());timerStates.current[tool.id]=state;
+      // A chosen value (timer.set) is the duration for this
+      // transition; every other operation uses the saved duration
+      // — the transition itself keeps a chosen value on the state,
+      // so a later start, pause/resume, or restart after zero
+      // uses it (lib/timer-controls).
+      const seconds=timer.operation==='set'&&timer.seconds!=null?timer.seconds:Number(tool.config.seconds)||10;
+      const state=outcomes?.[tool.id]?.timer||timerTransition(timerStates.current[tool.id],timer.operation,seconds,Date.now());timerStates.current[tool.id]=state;
+      // A chosen value also becomes the timer's saved value, so
+      // it survives a reload and the next publish: the dashboard
+      // callback persists it into the tool config (the builder
+      // page handles timer.set there; the overlay has no callback
+      // and the live server keeps the value in its timer row).
+      if(timer.operation==='set'&&!outcomes?.[tool.id]?.timer)dashboardCallback.current?.(control);
       if(!state.visible){setRuns(items=>items.filter(item=>item.tool?.id!==tool.id));return;}
-      const existingControl=p.controls.find(c=>c.action===`timer.show.${tool.id}`)||control;
+      const existingControl=p.controls.find(c=>c.action===`timer.show.${tool.id}`)||p.controls.find(c=>c.action===`timer.toggle.${tool.id}`)||control;
       const id=++serial.current;setRuns(items=>[...items.filter(item=>item.tool?.id!==tool.id),{id,at:state.at,control:existingControl,tool,timerState:state}]);return;
     }
     if(control.action.startsWith('coin.cycle.')){
