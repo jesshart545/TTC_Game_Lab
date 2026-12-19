@@ -7,7 +7,7 @@ import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/proje
 import { titleFromToolSave } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
-import { cardControl, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement } from "../lib/question-cards";
+import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
@@ -434,11 +434,19 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                   into the tool's card-image placement, so it persists
                   after save; the image's default is the frame's black
                   center. Only a showing image gets a frame — there is
-                  nothing to grab before a draw. */}
+                  nothing to grab before a draw. LOCKED (Jessica,
+                  2026-12-18): an image drawn on the Yippee frame has
+                  NO drag frame — its size is the locked
+                  YIPPEE_WYR_IMAGE_BOX, permanently set, the same for
+                  every image, not adjustable per image — so a host
+                  dragging here would change nothing on the overlay.
+                  The handle below stays only for a draw that never
+                  named the frame. */}
               {(project.gameTools || []).filter(t => t.enabled && t.inOverlayBuild && (t.type === 'question-card' || t.type === 'random-picker')).map(t => {
                 const st = cardStates[t.id];
                 if (!st || !st.selectedAssetKey) return null;
                 if (cardPhase(project, t, st) === 'hidden') return null;
+                if (yippeeWyrImageBox(project, cardDesign(t))) return null;
                 return (
                   <StageDragBox key={'card-image-' + t.id} label={t.name + ' image'} canvasRef={stageFrameRef}
                     placement={cardImagePlacement(t)}

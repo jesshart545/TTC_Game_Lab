@@ -68,8 +68,52 @@ export const QUESTION_CARD_FRAME_BOX={x:0,y:0,width:100,height:100};
  *  box, never the tool's staged placement — that placement is the
  *  standing slot the picker occupies before a draw. The box is very
  *  nearly 16:9, so a 16:9 card image fills it with almost no crop
- *  (objectFit cover in QuestionCards). */
+ *  (objectFit cover in QuestionCards).
+ *  CORRECTION (Jessica, 2026-12-18): a finer scan of the same frame
+ *  art finds the dynamite's FUSE rising above the bundle — first fuse
+ *  pixels at y 831 (77.0%), solid bundle from y 854 (79.1%) — so
+ *  this box's bottom edge (y 842) covers the fuse tips, and the box
+ *  is 12px below the black card's center. It is kept ONLY as the
+ *  fallback placement for image draws that never named the Yippee
+ *  frame (and the staging drag default); a draw ON the Yippee frame
+ *  never uses it — see YIPPEE_WYR_IMAGE_BOX below, the locked fit. */
 export const QUESTION_CARD_FRAME_CENTER={x:23,y:25,width:54,height:53};
+/** The LOCKED Would You Rather image fit (Jessica, 2026-12-18): the
+ *  one size and position every Would You Rather image takes on the
+ *  Yippee Ki Yay frame, permanently — not a per-image setting, not
+ *  adjustable by drag, the same every time for every image, because
+ *  WYR images always land on the frame and never land without it.
+ *  Measured from the frame art (pure-black scan of BOTH the repo
+ *  frame and Jessica's provided clean frame — same geometry):
+ *  title lettering ends at y 265; the dynamite fuse tip starts at
+ *  y 831 and the solid bundle at y 854; the black card's clear
+ *  interior runs x 428–1492 (its dark border edges sit at 420–427
+ *  and 1493–1504). The box is 1064x559 at x=428, y=270 — inside the
+ *  1084x720 black card at x=420, y=184, centered on it to within
+ *  2px across and 5.5px down (the art itself is asymmetric: the title
+ *  dips 81px into the card, the dynamite rises 73px, so the visible
+ *  center sits 5.5px below the card's geometric center — centering on
+ *  the card center instead would push the top edge up onto the title).
+ *  Clearances: 5px below the title, 2px above the fuse tip, on the clear interior
+ *  edges — so no image ever covers the title or the dynamite, and
+ *  nothing spills off any side. The timer (173x56 at 874,937) sits
+ *  far below the box and is untouched. As overlay percent:
+ *  x 22.292, y 25.0, w 55.417, h 51.759. */
+export const YIPPEE_WYR_IMAGE_BOX={x:428/1920*100,y:270/1080*100,width:1064/1920*100,height:559/1080*100};
+/** The locked image box for a draw on the Yippee frame: the
+ *  YIPPEE_WYR_IMAGE_BOX above. Null when the design does not sit on
+ *  the Yippee frame — a design naming any other background, or no
+ *  background at all, keeps its own saved placement. A design naming
+ *  the frame whose asset is missing also returns null: the hard-line
+ *  gate (yippeeFramePresent) keeps such a draw off the overlay
+ *  entirely, so it never reaches a box. */
+export function yippeeWyrImageBox(project:Project,design:Record<string,unknown>):{x:number;y:number;width:number;height:number}|null{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
+ const asset=cardBackgroundAsset(project,design);
+ if(!asset?.url)return null;
+ return {...YIPPEE_WYR_IMAGE_BOX};
+}
 /** The drawn-image placement for a card tool (question-card or
  *  random-picker): the box a picked image sits in on the frame. The
  *  host resizes it by drag-and-pull in the staging area (Jessica,

@@ -291,5 +291,103 @@ function compileQuestionCards() {
     assert(container.querySelector('img[src*="wyr.png"]'), 'an image draw that never named a frame still renders');
     await unmount();
   }
+
+  // ---------- Part C: the LOCKED Would You Rather fit (pure lib) ----------
+  // Jessica, 2026-12-18: every Would You Rather image is PERMANENTLY
+  // set to one size — the size that correctly fits within the frame —
+  // the same every time, for every image, not adjustable per image.
+  // Measured from the frame art (pure-black scan of both the repo
+  // frame and Jessica's provided clean frame — same geometry): the
+  // title lettering ends at y 265, the dynamite fuse tip starts at
+  // y 831 (solid bundle y 854), and the black card's clear interior
+  // runs x 428–1492. The locked box is 1064x559 at x=428, y=270.
+  const { YIPPEE_WYR_IMAGE_BOX, yippeeWyrImageBox } = qc;
+  const wyrPx = {
+    x: px2(YIPPEE_WYR_IMAGE_BOX.x / 100 * 1920), y: px2(YIPPEE_WYR_IMAGE_BOX.y / 100 * 1080),
+    width: px2(YIPPEE_WYR_IMAGE_BOX.width / 100 * 1920), height: px2(YIPPEE_WYR_IMAGE_BOX.height / 100 * 1080),
+  };
+  assert.deepEqual(wyrPx, { x: 428, y: 270, width: 1064, height: 559 }, 'the locked WYR fit measures exactly 1064x559 at 428,270 on a 1920x1080 overlay');
+  assert(wyrPx.x >= 420 && wyrPx.x + wyrPx.width <= 1504, 'the locked fit sits entirely inside the black card left-to-right');
+  assert(wyrPx.y >= 184 && wyrPx.y + wyrPx.height <= 904, 'the locked fit sits entirely inside the black card top-to-bottom');
+  assert(wyrPx.y > 265, 'the locked fit starts below the title lettering (ends y 265)');
+  assert(wyrPx.y + wyrPx.height < 831, 'the locked fit ends above the dynamite fuse tip (starts y 831)');
+  assert(Math.abs((wyrPx.x + wyrPx.width / 2) - 962) <= 6, 'the locked fit is centered across the black card (center x 962)');
+  assert(Math.abs((wyrPx.y + wyrPx.height / 2) - 544) <= 6, 'the locked fit is centered down the black card (center y 544)');
+  assert(wyrPx.y + wyrPx.height < 937, 'the locked fit ends far above the timer glued to the dynamite (y 937)');
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(yippeeWyrImageBox(projectWithFrame, framedDesign))),
+    JSON.parse(JSON.stringify(YIPPEE_WYR_IMAGE_BOX)),
+    'a draw on the Yippee frame takes the locked fit',
+  );
+  assert.equal(yippeeWyrImageBox(projectWithFrame, { backgroundKey: 'other-bg.png' }), null, 'a draw on any other background takes no locked fit');
+  assert.equal(yippeeWyrImageBox(projectWithFrame, {}), null, 'a draw with no background takes no locked fit');
+  assert.equal(yippeeWyrImageBox(projectWithoutFrame, framedDesign), null, 'a named frame with no asset takes no locked fit — the gate keeps it off the overlay');
+  console.log('PASS: the locked 1064x559 Would You Rather fit at 428,270, measured from the frame art (pure lib).');
+
+  // ---------- Part D: the locked fit in the render ----------
+  const wyrImgBoxOf = container => {
+    const img = container.querySelector('img[src*="wyr.png"]');
+    assert(img, 'a Would You Rather image renders');
+    return {
+      x: px2(parseFloat(img.style.left) / 100 * 1920), y: px2(parseFloat(img.style.top) / 100 * 1080),
+      width: px2(parseFloat(img.style.width) / 100 * 1920), height: px2(parseFloat(img.style.height) / 100 * 1080),
+      objectFit: img.style.objectFit,
+    };
+  };
+  const assertLockedFit = (box, label) => {
+    assert.deepEqual(
+      { x: box.x, y: box.y, width: box.width, height: box.height },
+      { x: 428, y: 270, width: 1064, height: 559 },
+      `${label}: the image sits at the locked 1064x559 fit at 428,270`,
+    );
+    assert.equal(box.objectFit, 'cover', `${label}: the image fills the locked fit (cover)`);
+  };
+  // A framed Would You Rather image renders at the locked fit, on
+  // the frame behind it — title above it, dynamite below it.
+  {
+    const project = cardProject([pickerTool()], [frameAsset, wyrAsset]);
+    const state = drawState({ selectedAssetKey: 'wyr-img' });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { 'pick-five': state } }));
+    const frame = container.querySelector('div[style*="frame.jpg"]');
+    assert(frame, 'the frame fills the overlay behind the image');
+    assertLockedFit(wyrImgBoxOf(container), 'a framed Would You Rather image');
+    await unmount();
+  }
+  // THE LOCK: a saved per-image placement — the literal 1084x720
+  // card box that would cover the title and the dynamite — never
+  // moves a framed image off the locked fit.
+  {
+    const project = cardProject([pickerTool({ cardImagePlacement: { x: 420 / 1920 * 100, y: 184 / 1080 * 100, width: 1084 / 1920 * 100, height: 720 / 1080 * 100 } })], [frameAsset, wyrAsset]);
+    const state = drawState({ selectedAssetKey: 'wyr-img' });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { 'pick-five': state } }));
+    assertLockedFit(wyrImgBoxOf(container), 'a framed image with a saved literal 1084x720 placement');
+    await unmount();
+  }
+  // THE LOCK, second witness: the old visible-black box (1037x572
+  // at 442,270), whose bottom edge covered the dynamite fuse tips,
+  // is likewise ignored on the frame.
+  {
+    const project = cardProject([pickerTool({ cardImagePlacement: { x: 23, y: 25, width: 54, height: 53 } })], [frameAsset, wyrAsset]);
+    const state = drawState({ selectedAssetKey: 'wyr-img' });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { 'pick-five': state } }));
+    assertLockedFit(wyrImgBoxOf(container), 'a framed image with the old 1037x572 placement saved');
+    await unmount();
+  }
+  // The lock touches only framed draws: an image draw that never
+  // named a frame keeps its own saved placement, exactly as before.
+  {
+    const plain = { x: 0, y: 0, width: 100, height: 100 };
+    const project = cardProject([pickerTool({ questionCard: plain, answerCard: plain, cardImagePlacement: { x: 10, y: 20, width: 30, height: 40 } })], [wyrAsset]);
+    const state = drawState({ selectedAssetKey: 'wyr-img' });
+    const { container, unmount } = await render(React.createElement(QuestionCards, { project, states: { 'pick-five': state } }));
+    const box = wyrImgBoxOf(container);
+    assert.deepEqual(
+      { x: box.x, y: box.y, width: box.width, height: box.height },
+      { x: 192, y: 216, width: 576, height: 432 },
+      'an unframed image keeps its own saved placement, not the locked fit',
+    );
+    await unmount();
+  }
+  console.log('PASS: every Would You Rather image on the Yippee frame renders at the locked 1064x559 fit at 428,270 — no saved placement moves it — and an unframed draw keeps its own placement.');
   console.log('PASS: trivia questions, answers, and Pick Five topics fit entirely inside the locked 1084x720 black card at 420,184, centered, shrinking instead of spilling — and no pool card shows without the Yippee frame present.');
 })().catch(error => { console.error(error); process.exit(1); });
