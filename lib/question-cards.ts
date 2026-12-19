@@ -29,7 +29,11 @@ export function cardDesign(tool:GameTool,answer=false){return record(tool.config
  *  config.questionCard / config.answerCard {x, y, width, height} —
  *  never from config.placement or a control's overlayResult. These
  *  defaults are FittedCard's own (bounded fallbacks there and in the
- *  card editor), so a card with no saved design sits exactly here. */
+ *  card editor), so a card with no saved design sits exactly here.
+ *  The one exception is a card drawn on the Yippee frame: its TEXT
+ *  is fitted inside the locked black-card box
+ *  (yippeeBlackCardTextBox), not the design's full-overlay frame
+ *  box — the frame still fills the overlay behind it. */
 export const CARD_DESIGN_DEFAULT_PLACEMENT={x:17.5,y:30,width:65,height:25};
 export function cardDesignPlacement(tool:GameTool){const cfg=cardDesign(tool);return {
  x:bounded(cfg.x,CARD_DESIGN_DEFAULT_PLACEMENT.x,0,100),
@@ -221,6 +225,48 @@ export function questionCardFrameKey(project:Project):string|null{
  if(!asset)return null;
  const key=asset.storageKey||asset.name;
  return key||null;
+}
+/** The locked black card (Jessica, 2026-12-18): every card drawn on
+ *  the Yippee Ki Yay frame is 1084x720, placed at x=420, y=184 on
+ *  the 1920x1080 frame — as overlay percent: x 21.875, y 17.037,
+ *  w 56.458, h 66.667. A drawn card's TEXT is fitted inside this box
+ *  only — never the design's full-overlay frame box, which let long
+ *  questions run wide across the whole overlay, over the team boards,
+ *  the title and the dynamite. */
+export const YIPPEE_BLACK_CARD_BOX={x:420/1920*100,y:184/1080*100,width:1084/1920*100,height:720/1080*100};
+/** The asset a card design names as its background, if the project
+ *  holds it. */
+export function cardBackgroundAsset(project:Project,design:Record<string,unknown>){
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key)return undefined;
+ return (project.assets||[]).find(a=>(a.storageKey||a.name)===key);
+}
+/** The text box for a card drawn on the Yippee frame: the locked
+ *  black-card box above. Null when the design does not sit on the
+ *  Yippee frame — a design naming any other background, or no
+ *  background at all, keeps its own design geometry. A design naming
+ *  the frame whose asset is missing also returns null: the hard-line
+ *  gate below keeps such a card off the overlay entirely, so it never
+ *  reaches a text box. */
+export function yippeeBlackCardTextBox(project:Project,design:Record<string,unknown>):{x:number;y:number;width:number;height:number}|null{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
+ const asset=cardBackgroundAsset(project,design);
+ if(!asset?.url)return null;
+ return {...YIPPEE_BLACK_CARD_BOX};
+}
+/** Whether a pool card whose design names the Yippee frame may show
+ *  on the overlay (the hard line, Jessica 2026-12-18): the frame
+ *  asset must resolve — a named frame with no asset in the project
+ *  is a missing frame, and no trivia question, answer, Pick Five
+ *  topic, or Would You Rather image shows without the frame present
+ *  at 1920x1080 first. A design that names no frame, or a different
+ *  background, is unaffected: it was never a framed card. */
+export function yippeeFramePresent(project:Project,design:Record<string,unknown>):boolean{
+ const key=design.backgroundKey;
+ if(typeof key!=='string'||!key)return true;
+ if(!key.includes(QUESTION_CARD_FRAME_FILE))return true;
+ return !!cardBackgroundAsset(project,design)?.url;
 }
 /** Like withQuestionCardFrame, but only fills a design whose
  *  backgroundKey is missing or empty — a creator-chosen frame is

@@ -4,20 +4,33 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import type { GameTool, Project } from '../lib/project';
 import {GameInfoOverlay, DYNAMITE_BOX} from "./GameInfoTools";
 import {infoTypes} from "../lib/game-tools";
-import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, type CardState } from '../lib/question-cards';
+import { bounded, cardDesign, cardDisplayText, cardImagePlacement, cardPhase, isQuestionCardFrameVisible, yippeeBlackCardTextBox, yippeeFramePresent, type CardState } from '../lib/question-cards';
 import './question-cards.css';
 export function useCardClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(t);},[]);return now;}
 export function FittedCard({project,tool,text,answer=false,phase='question',shownAt=Date.now()}: {project:Project;tool:GameTool;text:string;answer?:boolean;phase?:string;shownAt?:number}){
  const cfg=cardDesign(tool,answer),root=useRef<HTMLDivElement>(null),probe=useRef<HTMLDivElement>(null);
  const [box,setBox]=useState({x:5,y:20,width:90,height:30,font:28,padding:16});
  const [scale,setScale]=useState(1);
+ const asset=project.assets.find(a=>(a.storageKey||a.name)===cfg.backgroundKey);
+ // A card drawn on the Yippee frame fits its text inside the locked
+ // 1084x720 black card at x=420, y=184 — never the design's
+ // full-overlay frame box, which let long questions run wide across
+ // the whole overlay, over the team boards, the title and the
+ // dynamite (Jessica, 2026-12-18: the text must NEVER spill off the
+ // sides of the card, and it is CENTERED on the black card). Any
+ // other card keeps its design geometry.
+ const framedBox=yippeeBlackCardTextBox(project,cfg);
  useLayoutEffect(()=>{
   const host=root.current?.parentElement,p=probe.current;if(!host||!p)return;
   const fit=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
    const k=h/1080;setScale(k);
-   const left=bounded(cfg.marginLeft,5,0,40)*w/100,right=bounded(cfg.marginRight,5,0,40)*w/100,top=bounded(cfg.marginTop,6,0,40)*h/100,bottom=bounded(cfg.marginBottom,6,0,40)*h/100;
+   let left=bounded(cfg.marginLeft,5,0,40)*w/100,right=bounded(cfg.marginRight,5,0,40)*w/100,top=bounded(cfg.marginTop,6,0,40)*h/100,bottom=bounded(cfg.marginBottom,6,0,40)*h/100;
+   // On the frame the text box IS the black card: fixed at the locked
+   // box, so the fit below can only shrink the font, never widen the
+   // box past the card's edges.
+   if(framedBox){left=framedBox.x*w/100;right=w-(framedBox.x+framedBox.width)*w/100;top=framedBox.y*h/100;bottom=h-(framedBox.y+framedBox.height)*h/100;}
    const maxW=Math.max(1,w-left-right),maxH=Math.max(1,h-top-bottom),pad=Math.min(bounded(cfg.padding,28,0,100)*k,maxW/6,maxH/6);
-   let width=Math.min(maxW,bounded(cfg.width,65,1,100)*w/100),height=Math.min(maxH,bounded(cfg.height,25,1,100)*h/100),font=bounded(cfg.fontSize,48,12,160)*k;
+   let width=framedBox?maxW:Math.min(maxW,bounded(cfg.width,65,1,100)*w/100),height=framedBox?maxH:Math.min(maxH,bounded(cfg.height,25,1,100)*h/100),font=bounded(cfg.fontSize,48,12,160)*k;
    p.style.fontFamily=String(cfg.fontFamily||'Arial, sans-serif');
    const measure=(size:number,wide:number)=>{p.style.fontSize=size+'px';p.style.width=Math.max(1,wide-pad*2)+'px';return {height:p.scrollHeight+pad*2,width:p.scrollWidth+pad*2};};
    let needed=measure(font,width);
@@ -26,15 +39,29 @@ export function FittedCard({project,tool,text,answer=false,phase='question',show
    while(needed.height>maxH&&width<maxW){width=Math.min(maxW,width+Math.max(1,w*.02));needed=measure(font,width);}
    height=Math.min(maxH,Math.max(height,needed.height));
    if(needed.height>maxH||needed.width>maxW+1){let lo=.05,hi=font;for(let n=0;n<24;n++){const mid=(lo+hi)/2,m=measure(mid,width);if(m.height<=height+1&&m.width<=width+1)lo=mid;else hi=mid;}font=lo;}
-   const x=Math.max(left,Math.min(w-right-width,bounded(cfg.x,17.5,0,100)*w/100)),y=Math.max(top,Math.min(h-bottom-height,bounded(cfg.y,30,0,100)*h/100));
-   setBox({x,y,width,height,font,padding:pad});
+   const x=framedBox?left:Math.max(left,Math.min(w-right-width,bounded(cfg.x,17.5,0,100)*w/100)),y=framedBox?top:Math.max(top,Math.min(h-bottom-height,bounded(cfg.y,30,0,100)*h/100));
+   // Round to hundredths of a pixel: the locked box is percent math
+   // (420/1920, 184/1080), which round-trips to 184.00000000000003px
+   // unrounded — the box is 420/184/1084/720, not a hair off it.
+   const px=(n:number)=>Math.round(n*100)/100;
+   setBox({x:px(x),y:px(y),width:px(width),height:px(height),font:px(font),padding:px(pad)});
   };fit();const resize=new ResizeObserver(fit);resize.observe(host);let cancelled=false;void document.fonts.load(`${bounded(cfg.fontSize,48,12,160)}px ${String(cfg.fontFamily||'Arial, sans-serif')}`,text).then(()=>{if(!cancelled)fit();}).catch(()=>{if(!cancelled)fit();});return()=>{cancelled=true;resize.disconnect();};
- },[text,JSON.stringify(cfg)]);
- const asset=project.assets.find(a=>(a.storageKey||a.name)===cfg.backgroundKey);
+ },[text,JSON.stringify(cfg),asset?.url]);
  const duration=bounded(phase==='exit'?cfg.exitSeconds:cfg.entranceSeconds,.5,0,5),effect=String(phase==='exit'?cfg.exit:cfg.entrance||'fade');
  const delay=phase==='exit'?0:Math.max(0,bounded(cfg.delaySeconds,0,0,10)-(Date.now()-shownAt)/1000);
  const names:Record<string,string>={none:'',fade:'card-fade',left:'card-left',right:'card-right',top:'card-top',bottom:'card-bottom',zoom:'card-zoom',pop:'card-pop'};
- const style:CSSProperties={position:'absolute',left:box.x,top:box.y,width:box.width,height:box.height,padding:box.padding,boxSizing:'border-box',display:'flex',alignItems:cfg.vertical==='top'?'flex-start':cfg.vertical==='bottom'?'flex-end':'center',justifyContent:'center',color:String(cfg.textColor||'#ffffff'),backgroundColor:cfg.transparentBackground===true?'transparent':String(cfg.backgroundColor||'#101827'),backgroundImage:cfg.transparentBackground!==true&&asset?.url?`url(${JSON.stringify(asset.url)})`:undefined,backgroundSize:'100% 100%',border:cfg.showBorder===false?'none':`${2*scale}px solid ${String(cfg.accentColor||'#20e8ff')}`,borderRadius:cfg.shape==='rectangle'?0:cfg.shape==='circle'||cfg.shape==='oval'?'50%':bounded(cfg.borderRadius,18,0,200)*scale,zIndex:50,fontFamily:String(cfg.fontFamily||'Arial, sans-serif'),fontSize:box.font,lineHeight:1.2,textAlign:(cfg.alignment||'center') as 'center',textShadow:Number(cfg.glow)?`0 0 ${Number(cfg.glow)*scale}px ${String(cfg.textColor||'#ffffff')}`:undefined,WebkitTextStroke:Number(cfg.outline)?`${Number(cfg.outline)*scale}px ${String(cfg.outlineColor||'#000000')}`:undefined,animation:names[effect]?`${names[effect]} ${duration}s ${delay}s both ${phase==='exit'?'reverse':'normal'}`:undefined};
+ const animation=names[effect]?`${names[effect]} ${duration}s ${delay}s both ${phase==='exit'?'reverse':'normal'}`:undefined;
+ const style:CSSProperties={position:'absolute',left:box.x,top:box.y,width:box.width,height:box.height,padding:box.padding,boxSizing:'border-box',display:'flex',alignItems:framedBox?'center':cfg.vertical==='top'?'flex-start':cfg.vertical==='bottom'?'flex-end':'center',justifyContent:'center',color:String(cfg.textColor||'#ffffff'),backgroundColor:cfg.transparentBackground===true?'transparent':String(cfg.backgroundColor||'#101827'),backgroundImage:cfg.transparentBackground!==true&&asset?.url?`url(${JSON.stringify(asset.url)})`:undefined,backgroundSize:'100% 100%',border:cfg.showBorder===false?'none':`${2*scale}px solid ${String(cfg.accentColor||'#20e8ff')}`,borderRadius:cfg.shape==='rectangle'?0:cfg.shape==='circle'||cfg.shape==='oval'?'50%':bounded(cfg.borderRadius,18,0,200)*scale,zIndex:50,fontFamily:String(cfg.fontFamily||'Arial, sans-serif'),fontSize:box.font,lineHeight:1.2,textAlign:framedBox?'center':(cfg.alignment||'center') as 'center',textShadow:Number(cfg.glow)?`0 0 ${Number(cfg.glow)*scale}px ${String(cfg.textColor||'#ffffff')}`:undefined,WebkitTextStroke:Number(cfg.outline)?`${Number(cfg.outline)*scale}px ${String(cfg.outlineColor||'#000000')}`:undefined,animation};
+ if(framedBox){
+  // The frame fills the whole overlay behind the text; the text sits
+  // in the black card only, on the frame's own black center — no card
+  // background, border, or panel of its own painted over the frame
+  // art. The frame layer keeps the entrance animation; the text box
+  // is the fitted box above.
+  const frameStyle:CSSProperties={position:'absolute',inset:0,backgroundColor:String(cfg.backgroundColor||'#101827'),backgroundImage:asset?.url?`url(${JSON.stringify(asset.url)})`:undefined,backgroundSize:'100% 100%',zIndex:50,animation};
+  const textStyle:CSSProperties={...style,backgroundColor:undefined,backgroundImage:undefined,border:'none',borderRadius:0,animation:undefined};
+  return <><div ref={probe} aria-hidden="true" className="card-measure">{text}</div><div ref={root} role="region" aria-label={answer?'Answer card':tool.type==='random-picker'?'Picked card':tool.type==='blank-card'?'Blank card':'Question card'} className="fitted-card" style={frameStyle}><div className="fitted-card-text" style={textStyle}><div style={{width:'100%',whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'normal',hyphens:'none'}}>{text}</div></div></div></>;
+ }
  return <><div ref={probe} aria-hidden="true" className="card-measure">{text}</div><div ref={root} role="region" aria-label={answer?'Answer card':tool.type==='random-picker'?'Picked card':tool.type==='blank-card'?'Blank card':'Question card'} className="fitted-card" style={style}><div style={{width:'100%',whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'normal',hyphens:'none'}}>{text}</div></div></>;
 }
 export function StyledTimer({tool,remaining,total}:{tool:GameTool;remaining:number;total:number}){
@@ -83,6 +110,12 @@ export default function QuestionCards({project,states}:{project:Project;states:R
  // whose snapshot carried a sticky frameDrawn. It is gone.
  return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
  if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
+  // Hard line (Jessica, 2026-12-18): an image drawn on the Yippee
+  // frame shows only while the frame is present — a named frame whose
+  // asset is missing shows nothing at all, never a bare image with
+  // no frame behind it. A draw that never named a frame is
+  // unaffected: it renders exactly as before.
+  if(!yippeeFramePresent(project,cardDesign(tool)))return null;
   // An image draw sits on the tool's card frame when one is set (the
   // question-card frame, Jessica 2026-12-17): the frame fills the
   // overlay behind the picked image, which sits in the frame's black
@@ -104,6 +137,12 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   if(!frame?.url)return img;
   return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:40}}>{img}</div>;}
 
- return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:{...cardDesign(tool),...(state.selectedDesign||{})}}}:tool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/></div>;
+ const effectiveTool=tool.type==='random-picker'?{...tool,config:{...tool.config,questionCard:{...cardDesign(tool),...(state.selectedDesign||{})}}}:tool;
+ // Hard line (Jessica, 2026-12-18): a card drawn on the Yippee
+ // frame shows only while the frame is present — a named frame whose
+ // asset is missing shows nothing at all, never a frameless dark
+ // card. A card that never named a frame is unaffected.
+ if(!yippeeFramePresent(project,cardDesign(effectiveTool,answer)))return null;
+ return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={effectiveTool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/></div>;
  })}</>;
 }
