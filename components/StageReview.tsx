@@ -11,7 +11,6 @@ import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardP
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
-import WheelHostPanel from "./WheelHostPanel";
 import { stageFitWidth } from "../lib/build-controls";
 import { toolHasRealContent, libraryItemCount } from "../lib/tool-content";
 import { assetPlaced } from "../lib/asset-filing";
@@ -569,9 +568,6 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             )}
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
             {dashboardExtras?.()}
-            {(project.gameTools || []).filter(t => t.enabled && t.inToolbox && t.type === "wheel" && toolHasRealContent(project, t)).map(t => (
-              <WheelHostPanel key={t.id} tool={t} assets={project.assets} onSave={segments => onChange({ ...project, gameTools: (project.gameTools || []).map(x => x.id === t.id ? { ...x, config: { ...x.config, segments } } : x) })} />
-            ))}
           </div>
           </div>
         </section>

@@ -776,6 +776,264 @@ function seedPickFiveCycle(project: Project): Project {
   return { ...project, controls };
 }
 
+/** The Wheel cycle for Yippee Ki Yay (Jessica, 2026-12-20 06:52
+ *  CST): press 1 the wheel APPEARS on the overlay, press 2 it
+ *  SPINS, press 3 it HIDES. The wheel is the entry point for the
+ *  whole game — it spins and draws the task from the category's
+ *  pool behind the scenes, then the host presses that category's
+ *  button to put the drawn task on the overlay — so until the
+ *  wheel works, Trivia and Pick Five cannot be tested at all.
+ *
+ *  Before this seed, the Wheel sequence ran in sequenceMode
+ *  'all' (the exact Pick Five bug): one press ran all 3 steps —
+ *  show, re-spin, hide — in one synchronous pass, so the wheel
+ *  was added then removed before the overlay ever rendered it.
+ *  No error, and the event log still said "Wheel → action
+ *  triggered". There was no dedicated Wheel seed, and the generic
+ *  repairCycleSequenceModes only fixes the mode when the chain is
+ *  exactly 3 steps and the tool resolves — the live chain may
+ *  carry a 4th highlight step from the older press-3 spec, so
+ *  the generic repair could not be relied on.
+ *
+ *  The seed guarantees the wheel tool exists, the ONE shared
+ *  primary button tool.<wheelId> exists, the hide button
+ *  result.hide.<primaryId> exists, and the ONE "Wheel" 3-step
+ *  per-press cycle (show → spin → hide) that drives them — the
+ *  locked shape: steps 1-2 share the primary button, step 3 is
+ *  the hide. Press 1 fires the primary, and the runtime puts the
+ *  wheel run on the overlay with no auto-expiry (components/
+ *  RuntimeActionLayers.tsx playTool: a wheel run is Infinity,
+ *  removed only by an explicit hide, a Reset, or a re-spin);
+ *  press 2 fires the primary again, re-spinning to a new random
+ *  segment; press 3 fires the hide, removing the run. Any
+ *  sequence called "Wheel" is rewritten to this shape in place
+ *  (same id, so dashboard references survive); a missing one is
+ *  minted. The six wheel slots stay exactly as they are in the
+ *  tool config, and the wheel draw (lib/yippee-wheel-draw.ts) is
+ *  untouched. Play Opener is intentionally 'all' and is not a
+ *  cycle — it is not touched.
+ *
+ *  Gated on the Yippee project only, like seedPickFiveCycle.
+ *  Idempotent: a second run finds the wheel, the buttons and the
+ *  canonical cycle already in place and returns the same project
+ *  reference. */
+function seedWheelCycle(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const wheel = (project.gameTools || []).find(t => t.type === 'wheel' && t.enabled && norm(t.name) === 'game wheel')
+    || (project.gameTools || []).find(t => t.type === 'wheel' && t.enabled);
+  if (!wheel) return project;
+  const wheelId = wheel.id;
+  let controls = [...(project.controls || [])];
+  let changed = false;
+  // The one shared primary button, reused by action exactly as the
+  // editor and the repair do; minted sequenceOnly if missing.
+  const workingForButtons: Project = { ...project, controls };
+  let primary = controls.find(c => c.action === `tool.${wheelId}`);
+  if (!primary) {
+    primary = assignControlAction(workingForButtons, { id: crypto.randomUUID(), label: 'Spin wheel', action: '', detail: '', sequenceOnly: true }, `tool.${wheelId}`);
+    controls = [...controls, primary];
+    changed = true;
+  }
+  const primaryButton: ProjectEvent = primary;
+  // The hide button hangs off the primary, exactly as the repair
+  // mints it (result.hide.<primaryId>).
+  let hide = controls.find(c => c.action === `result.hide.${primaryButton.id}`);
+  if (!hide) {
+    hide = {
+      ...assignControlAction({ ...workingForButtons, controls }, { id: crypto.randomUUID(), label: 'Hide Game Wheel', action: '', detail: '', sequenceOnly: true }, `result.hide.${primaryButton.id}`),
+      detail: 'Stop this item and remove its result from the overlay.',
+    };
+    controls = [...controls, hide];
+    changed = true;
+  }
+  const hideButton: ProjectEvent = hide;
+  // The ONE "Wheel" cycle: 3 steps, show → spin → hide, one press
+  // per step, steps 1-2 sharing the primary button, step 3 the
+  // hide. Any sequence called "Wheel" is rewritten to this shape
+  // in place (same id, so dashboard references survive); a missing
+  // one is minted. Other sequences are untouched.
+  const chainOk = (seq: ProjectEvent): boolean => {
+    const chain = seq.chain || [];
+    return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
+      && (seq.toolIds || []).length === 1 && seq.toolIds![0] === wheelId
+      && chain.length === 3
+      && chain[0]?.kind === 'control' && chain[0]?.refId === primaryButton.id
+      && chain[1]?.kind === 'control' && chain[1]?.refId === primaryButton.id
+      && chain[2]?.kind === 'control' && chain[2]?.refId === hideButton.id;
+  };
+  const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
+    { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: primaryButton.id, label: 'Wheel · Show wheel', timing: { mode: 'immediate' } },
+    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: primaryButton.id, label: 'Wheel · Spin wheel', timing: { mode: 'immediate' } },
+    { id: oldChain[2]?.id || crypto.randomUUID(), kind: 'control', refId: hideButton.id, label: 'Wheel · Hide wheel', timing: { mode: 'immediate' } },
+  ]);
+  const wheelSequences = controls.filter(c => c.action === 'sequence' && norm(c.label || '') === 'wheel');
+  if (!wheelSequences.length) {
+    controls = [...controls, {
+      id: crypto.randomUUID(),
+      label: 'Wheel',
+      action: 'sequence',
+      detail: 'Each press runs the next action; repeats after the last.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      toolIds: [wheelId],
+      chain: canonicalChain([]),
+    }];
+    changed = true;
+  } else {
+    controls = controls.map((c): ProjectEvent => {
+      if (!(c.action === 'sequence' && norm(c.label || '') === 'wheel')) return c;
+      if (chainOk(c)) return c;
+      changed = true;
+      return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [wheelId], chain: canonicalChain(c.chain || []) };
+    });
+  }
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
+/** The Would You Rather cycle for Yippee Ki Yay (Jessica,
+ *  2026-12-20 07:11 CST): until the wheel works, Would You Rather
+ *  is the ONLY task that can be tested at all, because the host
+ *  can pick a specific picture with the chooser (PR #326), which
+ *  stages it in place of the random draw — so the WYR button must
+ *  work on its own. Press 1 shows the drawn or chosen picture on
+ *  the overlay; press 2 hides it.
+ *
+ *  Before this seed, the WYR sequence had no dedicated seed, and
+ *  the generic repairCycleSequenceModes could NOT resolve it by
+ *  name at all: the picker is named "W U Rather Draw" but the
+ *  sequence/tile is labeled "Would You Rather" — norm("would
+ *  you rather") vs norm("w u rather draw") share no containment,
+ *  so findNamedTool returns null. If the live WYR sequence were
+ *  in mode 'all', it would stay 'all' through every heal — one
+ *  press draws+hide, nothing appears — and never be repaired.
+ *
+ *  The seed guarantees the image-source picker exists, the ONE
+ *  shared toggle button cards.toggle.<pickerId> exists, and the
+ *  ONE "Would You Rather" 2-step per-press cycle (draw → hide)
+ *  that drives it — the locked shape for a random picker. The
+ *  toggle shows a chooser-staged choice on press 1 instead of a
+ *  fresh random draw (lib/question-cards.ts), so the chooser
+ *  flow and the random flow both run through the same button.
+ *  Any sequence called "Would You Rather" (or "W U Rather Draw",
+ *  or already pointed at this picker) is rewritten to this shape
+ *  in place (same id); a missing one is minted. The pool, the
+ *  picker's listId and the draw path are untouched.
+ *
+ *  Gated on the Yippee project only, like seedPickFiveCycle.
+ *  Idempotent: a second run finds the picker, the toggle and the
+ *  canonical cycle already in place and returns the same project
+ *  reference. */
+function seedWyrCycle(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const picker = (project.gameTools || []).find(t => t.type === 'random-picker' && t.enabled && (t.config || {}).source === 'images')
+    || (project.gameTools || []).find(t => t.type === 'random-picker' && t.enabled && norm(t.name) === 'w u rather draw');
+  if (!picker) return project;
+  const pickerId = picker.id;
+  let controls = [...(project.controls || [])];
+  let changed = false;
+  // The one shared toggle button, reused by action exactly as the
+  // editor and the repair do; minted sequenceOnly if missing.
+  const workingForButtons: Project = { ...project, controls };
+  let toggle = controls.find(c => c.action === `cards.toggle.${pickerId}`);
+  if (!toggle) {
+    toggle = assignControlAction(workingForButtons, { id: crypto.randomUUID(), label: 'W U Rather Draw · Draw / hide', action: '', detail: '', sequenceOnly: true }, `cards.toggle.${pickerId}`);
+    controls = [...controls, toggle];
+    changed = true;
+  }
+  const toggleButton: ProjectEvent = toggle;
+  // The ONE "Would You Rather" cycle: 2 steps, draw → hide, one
+  // press per step, both pointing at the shared toggle. Any
+  // sequence for this picker is rewritten to this shape in place
+  // (same id, so dashboard references survive); a missing one is
+  // minted. Other sequences are untouched.
+  const isWyrSequence = (c: ProjectEvent): boolean => c.action === 'sequence'
+    && (norm(c.label || '') === 'would you rather' || norm(c.label || '') === 'w u rather draw' || (c.toolIds || []).includes(pickerId));
+  const chainOk = (seq: ProjectEvent): boolean => {
+    const chain = seq.chain || [];
+    return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
+      && (seq.toolIds || []).length === 1 && seq.toolIds![0] === pickerId
+      && chain.length === 2
+      && chain[0]?.kind === 'control' && chain[0]?.refId === toggleButton.id
+      && chain[1]?.kind === 'control' && chain[1]?.refId === toggleButton.id;
+  };
+  const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
+    { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Would You Rather · Draw image', timing: { mode: 'immediate' } },
+    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Would You Rather · Hide image', timing: { mode: 'immediate' } },
+  ]);
+  const wyrSequences = controls.filter(isWyrSequence);
+  if (!wyrSequences.length) {
+    controls = [...controls, {
+      id: crypto.randomUUID(),
+      label: 'Would You Rather',
+      action: 'sequence',
+      detail: 'Each press runs the next action; repeats after the last.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      toolIds: [pickerId],
+      chain: canonicalChain([]),
+    }];
+    changed = true;
+  } else {
+    controls = controls.map((c): ProjectEvent => {
+      if (!isWyrSequence(c)) return c;
+      if (chainOk(c)) return c;
+      changed = true;
+      return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [pickerId], chain: canonicalChain(c.chain || []) };
+    });
+  }
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
+/** The Clip Card cycle for Yippee Ki Yay (Jessica, 2026-12-20):
+ *  the Clip Card button is a 3-press sequence — show paused →
+ *  play → hide — and NO code enforced its mode: seedYippeeClipCard
+ *  only seeds the clip-card config data, not the button sequence,
+ *  and the generic repairCycleSequenceModes only covers
+ *  question-card 3-step, random-picker 2-step and wheel 3-step —
+ *  YouTube tools are NOT covered. If the sequence were in mode
+ *  'all', one press would show+play+hide and nothing would
+ *  appear, and its live press behavior has never been tested (no
+ *  test run has reached Step 4 Clip Card yet). This seed forces
+ *  the mode to per-press so the test does not stop again at
+ *  Step 4; if it was already per-press, the seed is a no-op.
+ *
+ *  The seed forces ONLY the mode, and deliberately preserves
+ *  both the sequence's toolIds and its chain steps exactly:
+ *  the clip display is driven by the YouTube panel/callback
+ *  path, not by a control action — there is no control action
+ *  that displays the clip card — so the steps' existing targets
+ *  are the live wiring and must not be re-pointed. And the
+ *  sequence must NOT be anchored to the youtube tool: both
+ *  dashboards intercept a control whose toolIds include an
+ *  enabled youtube tool (the draft trigger() opens the private
+ *  YouTube search instead of firing it; the published perform()
+ *  no-ops it), so setting toolIds to [youtubeId] would break
+ *  the button outright. A missing Clip Card sequence is NOT
+ *  minted, for the same reason — invented steps could point at
+ *  nothing that displays the clip.
+ *
+ *  Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds the sequence already per-press
+ *  and returns the same project reference. */
+function seedClipCardCycle(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const youtube = (project.gameTools || []).find(t => t.type === 'youtube' && t.enabled);
+  if (!youtube) return project;
+  let changed = false;
+  const isClipCardSequence = (c: ProjectEvent): boolean => c.action === 'sequence' && !c.sequenceOnly && norm(c.label || '') === 'clip card';
+  if (!(project.controls || []).some(isClipCardSequence)) return project;
+  const controls = (project.controls || []).map((c): ProjectEvent => {
+    if (!isClipCardSequence(c)) return c;
+    if (c.buttonMode === 'chain' && c.sequenceMode === 'per-press') return c;
+    changed = true;
+    return { ...c, buttonMode: 'chain', sequenceMode: 'per-press' };
+  });
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
 /** The three clip-category lists for Yippee Ki Yay, as pools with
  *  dashboard draw controls (Jessica, 2026-12-17/18): Movies (100
  *  titles), TV Theme Songs (100 shows), and Name That Artist (100
@@ -1400,6 +1658,9 @@ export function healProjectDocument(project: Project): Project {
   healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
   healed = seedPickFiveCycle(healed);
+  healed = seedWheelCycle(healed);
+  healed = seedWyrCycle(healed);
+  healed = seedClipCardCycle(healed);
   healed = seedYippeeClipLists(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
@@ -1423,6 +1684,9 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
     healedSnapshot = seedPickFiveCycle(healedSnapshot);
+    healedSnapshot = seedWheelCycle(healedSnapshot);
+    healedSnapshot = seedWyrCycle(healedSnapshot);
+    healedSnapshot = seedClipCardCycle(healedSnapshot);
     healedSnapshot = seedYippeeClipLists(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;

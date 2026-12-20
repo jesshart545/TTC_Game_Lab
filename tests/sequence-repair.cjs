@@ -315,6 +315,148 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
+// Wheel cycle seed (Jessica, 2026-12-20 06:52 CST): press 1 the wheel
+// APPEARS on the overlay, press 2 it SPINS, press 3 it HIDES. The
+// live test stopped at the Wheel button — one press ran all 3 steps
+// in mode "all", so the wheel was added then removed before the
+// overlay ever rendered it. The wheel is the entry point for the
+// whole game: it spins and draws the task from the category's pool
+// behind the scenes, then the host presses that category's button
+// to put the drawn task on the overlay — so until the wheel works,
+// Trivia and Pick Five cannot be tested at all. The seed forces the
+// canonical 3-step per-press shape, mirroring the Pick Five seed.
+// ---------------------------------------------------------------------------
+{
+  const broken = yippeeProject();
+  const wheel = broken.controls.find(c => c.id === 'seq-wheel');
+  wheel.sequenceMode = 'all';
+  delete wheel.toolIds;
+  // A 4th highlight step from the older press-3 spec: the seed
+  // rewrites to the locked 3-step shape, it does not keep the extra.
+  wheel.chain.push({ id: 's-w4', kind: 'control', refId: 'gone-10', label: 'highlight: Highlight chosen task', timing: { mode: 'immediate' } });
+  const healed = healProjectDocument(broken);
+  const seq = healed.controls.find(c => c.id === 'seq-wheel');
+  assert.equal(seq.sequenceMode, 'per-press', 'a Wheel cycle left at mode "all" is healed to per-press');
+  assert.deepEqual([...seq.toolIds], ['wheel-1'], 'the healed Wheel cycle points at the wheel tool');
+  assert.equal(seq.chain.length, 3, 'the healed Wheel cycle is the locked 3-step shape — the 4th highlight step is gone');
+  const steps = sequenceControls(healed, seq);
+  assert.equal(steps[0].control.action, 'tool.wheel-1', 'Wheel press 1 fires the primary button');
+  assert.equal(steps[1].control.action, 'tool.wheel-1', 'Wheel press 2 fires the same primary button');
+  assert.equal(steps[0].control.id, steps[1].control.id, 'the show and spin steps share the one primary button');
+  assert.equal(steps[2].control.action, 'result.hide.' + steps[0].control.id, 'Wheel press 3 hides the wheel off the primary button');
+  assert.equal(controlConnectionError(healed, seq), null, 'the healed Wheel cycle passes the publishing check');
+  // A missing Wheel sequence is minted, and a second heal changes nothing.
+  const noSeq = yippeeProject();
+  noSeq.controls = noSeq.controls.filter(c => c.id !== 'seq-wheel');
+  const minted = healProjectDocument(noSeq);
+  const fresh = minted.controls.find(c => c.action === 'sequence' && c.label === 'Wheel');
+  assert.ok(fresh, 'a missing Wheel sequence is minted');
+  assert.equal(fresh.sequenceMode, 'per-press', 'the minted Wheel sequence is per-press');
+  assert.deepEqual([...sequenceControls(minted, fresh).map(s => s.control.action)], ['tool.wheel-1', 'tool.wheel-1', 'result.hide.' + sequenceControls(minted, fresh)[0].control.id], 'the minted Wheel sequence is show, spin, hide on the one primary button');
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed Wheel cycle returns the same reference');
+  console.log('PASS: the Wheel cycle seed forces per-press 3-step (show, spin, hide) on the one shared primary button, drops a 4th highlight step, mints a missing cycle, and is idempotent.');
+}
+
+// ---------------------------------------------------------------------------
+// Would You Rather cycle seed (Jessica, 2026-12-20 07:11 CST): until
+// the wheel works, Would You Rather is the ONLY task that can be
+// tested at all, because the host can pick a specific picture with
+// the chooser, which stages it in place of the random draw — so the
+// WYR button must work on its own. Press 1 shows the drawn or
+// chosen picture on the overlay; press 2 hides it. The generic
+// repair could never resolve the WYR sequence by name (the picker
+// is "W U Rather Draw", the tile is "Would You Rather"), so the
+// seed forces the canonical 2-step per-press shape on the shared
+// toggle, mirroring the Pick Five seed.
+// ---------------------------------------------------------------------------
+{
+  const wyrProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'wyr-1', type: 'random-picker', name: 'W U Rather Draw', enabled: true, inToolbox: true, inOverlayBuild: true, config: { source: 'images' } },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'seq-wyr', label: 'Would You Rather', action: 'sequence', detail: 'Each press runs the next action; repeats after the last.', buttonMode: 'chain', sequenceMode: 'all', chain: [
+        { id: 's-y1', kind: 'control', refId: 'gone-11', label: 'Would You Rather · Draw image', timing: { mode: 'immediate' } },
+        { id: 's-y2', kind: 'control', refId: 'gone-12', label: 'Would You Rather · Hide image', timing: { mode: 'immediate' } },
+      ]},
+    ],
+  });
+  const broken = wyrProject();
+  const healed = healProjectDocument(broken);
+  const seq = healed.controls.find(c => c.id === 'seq-wyr');
+  assert.equal(seq.sequenceMode, 'per-press', 'a Would You Rather cycle left at mode "all" is healed to per-press');
+  assert.deepEqual([...seq.toolIds], ['wyr-1'], 'the healed Would You Rather cycle points at the image picker');
+  const steps = sequenceControls(healed, seq);
+  assert.deepEqual([...steps.map(s => s.control.action)], ['cards.toggle.wyr-1', 'cards.toggle.wyr-1'], 'both Would You Rather steps share the one toggle');
+  assert.equal(steps[0].control.id, steps[1].control.id, 'the draw and hide steps point at the same toggle button');
+  assert.equal(controlConnectionError(healed, seq), null, 'the healed Would You Rather cycle passes the publishing check');
+  // A missing Would You Rather sequence is minted, and a second heal changes nothing.
+  const noSeq = wyrProject();
+  noSeq.controls = noSeq.controls.filter(c => c.id !== 'seq-wyr');
+  const minted = healProjectDocument(noSeq);
+  const fresh = minted.controls.find(c => c.action === 'sequence' && c.label === 'Would You Rather');
+  assert.ok(fresh, 'a missing Would You Rather sequence is minted');
+  assert.equal(fresh.sequenceMode, 'per-press', 'the minted Would You Rather sequence is per-press');
+  assert.deepEqual([...sequenceControls(minted, fresh).map(s => s.control.action)], ['cards.toggle.wyr-1', 'cards.toggle.wyr-1'], 'the minted Would You Rather sequence shares the one toggle');
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed Would You Rather cycle returns the same reference');
+  console.log('PASS: the Would You Rather cycle seed forces per-press with both steps on the one shared toggle, mints a missing cycle, and is idempotent.');
+}
+
+// ---------------------------------------------------------------------------
+// Clip Card cycle seed (Jessica, 2026-12-20): the Clip Card button
+// is a 3-press sequence — show paused → play → hide — and NO code
+// enforced its mode, so a mode of "all" would show+play+hide in
+// one press and nothing would appear. Its live press behavior has
+// never been tested (no test run has reached Step 4 Clip Card
+// yet). The seed forces per-press. It deliberately preserves the
+// chain steps and the toolIds exactly: the clip display is driven
+// by the YouTube panel/callback path, not by a control action, so
+// the steps' targets are the live wiring — and anchoring the
+// sequence to the youtube tool would break the button, because
+// both dashboards intercept a control whose toolIds include an
+// enabled youtube tool. A missing Clip Card sequence is NOT
+// minted, for the same reason.
+// ---------------------------------------------------------------------------
+{
+  const clipProject = () => ({
+    ...yippeeProject(),
+    gameTools: [
+      ...yippeeProject().gameTools,
+      { id: 'youtube-1', type: 'youtube', name: 'YouTube', enabled: true, inToolbox: true, inOverlayBuild: true, config: {} },
+    ],
+    controls: [
+      ...yippeeProject().controls,
+      { id: 'btn-show-clip', label: 'Clip Card · Show paused', action: 'cards.show.youtube-1', detail: '', sequenceOnly: true },
+      { id: 'btn-play-clip', label: 'Clip Card · Play clip', action: 'cards.reveal.youtube-1', detail: '', sequenceOnly: true },
+      { id: 'btn-hide-clip', label: 'Clip Card · Hide clip', action: 'cards.clear.youtube-1', detail: '', sequenceOnly: true },
+      { id: 'btn-clip', label: 'Clip Card', action: 'sequence', detail: 'Press 1 shows the clip paused; press 2 plays it; press 3 hides it.', buttonMode: 'chain', sequenceMode: 'all', toolIds: [], chain: [
+        { id: 's-c1', kind: 'control', refId: 'btn-show-clip', label: 'Clip Card · Show paused', timing: { mode: 'immediate' } },
+        { id: 's-c2', kind: 'control', refId: 'btn-play-clip', label: 'Clip Card · Play clip', timing: { mode: 'immediate' } },
+        { id: 's-c3', kind: 'control', refId: 'btn-hide-clip', label: 'Clip Card · Hide clip', timing: { mode: 'immediate' } },
+      ]},
+    ],
+  });
+  const broken = clipProject();
+  const beforeChain = JSON.parse(JSON.stringify(broken.controls.find(c => c.id === 'btn-clip').chain));
+  const healed = healProjectDocument(broken);
+  const seq = healed.controls.find(c => c.id === 'btn-clip');
+  assert.equal(seq.sequenceMode, 'per-press', 'a Clip Card cycle left at mode "all" is healed to per-press');
+  assert.equal(JSON.stringify(seq.chain), JSON.stringify(beforeChain), 'the healed Clip Card cycle keeps its chain steps exactly — the live wiring is never re-pointed');
+  assert.deepEqual([...(seq.toolIds || [])], [], 'the healed Clip Card cycle is NOT anchored to the youtube tool — its toolIds stay untouched');
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed Clip Card cycle returns the same reference');
+  // A missing Clip Card sequence is NOT minted — invented steps
+  // could point at nothing that displays the clip.
+  const noSeq = clipProject();
+  noSeq.controls = noSeq.controls.filter(c => c.id !== 'btn-clip');
+  const unminted = healProjectDocument(noSeq);
+  assert.ok(!unminted.controls.some(c => c.action === 'sequence' && c.label === 'Clip Card'), 'no Clip Card sequence is minted when none exists');
+  console.log('PASS: the Clip Card cycle seed forces per-press while keeping the chain steps and toolIds exactly as they were, mints nothing, and is idempotent.');
+}
+
+// ---------------------------------------------------------------------------
 // Remove smoothent1's three extra buttons (Jessica, 2026-12-18): he
 // went into his Yippee Ki Yay page while the fixes were landing and
 // added "Yippee Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png"

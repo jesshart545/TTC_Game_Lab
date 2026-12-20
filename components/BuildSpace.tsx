@@ -12,7 +12,6 @@ import type {CardState} from "../lib/question-cards";
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
-import WheelHostPanel from "./WheelHostPanel";
 import AssetThumbnail from "./AssetThumbnail";
 import BackgroundBrowser from "./BackgroundBrowser";
 import QuestionCardEditor from "./QuestionCardEditor";
@@ -268,7 +267,6 @@ export default function BuildSpace({onAskAi,entryRequest,onEntryHandled,focusCon
     {!project.controls.length&&!dashboardExtras&&<p className="canvas-empty">Place your host controls here.</p>}
     <div className="dashboard-preview-buttons">{project.controls.filter(c=>!c.sequenceOnly).map(c=><button type="button" key={c.id} style={controlButtonStyle(c)} aria-pressed={!testing&&control?.id===c.id} onClick={()=>{const opensYoutube=project.gameTools.some(t=>t.enabled&&t.type==='youtube'&&(c.toolIds?.includes(t.id)||c.action===`tool.${t.id}`));if(testing){onTrigger(c);if(!opensYoutube)setStageSide("overlay");return;}setStep(2);setSelection({kind:"control",id:c.id});if(opensYoutube)onOpenYoutube();}}>{testing?controlLabel(project,c,cardStates):c.label}</button>)}</div>
     {(testing||tool?.type==='scoreboard')&&dashboardExtras?.(testing?(activeCreation?.kind==="tool"?activeCreation.id:activeCreation?"media-only":undefined):tool?.id)}
-    {testing&&project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="wheel"&&(!activeCreation||activeCreation.id===t.id)).map(t=><WheelHostPanel key={t.id} tool={t} assets={project.assets} onSave={segments=>onChange({...project,gameTools:project.gameTools.map(x=>x.id===t.id?{...x,config:{...x.config,segments}}:x)})}/>)}
     {youtubeOpen&&youtube&&<div className="youtube-draft-testing"><button type="button" className="outline-btn" onClick={onCloseYoutube}>Close YouTube search</button><p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p><YouTubeHostPanel canShow={true} hideDirectOverlayControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} onCommand={async(command:Record<string,unknown>)=>{const result=await onYoutubeCommand(command);if(["play","stage","display","resume","hide"].includes(command.action as string))setStageSide("overlay");return result;}} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} card={youtube.config.clipCard as YouTubeClipCard | undefined} onCardChange={card=>saveTool({...youtube,config:{...youtube.config,clipCard:card}})}/></div>}
    </div>{!testing&&<p>Choose a button to edit it in the panel beside these previews.</p>}</section>
    </div>
