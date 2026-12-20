@@ -103,7 +103,17 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const error=controlConnectionError(p,control);if(error)throw new Error(error);
       if(sequence.current&&!sequence.current.signal.aborted)return;
       const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);setSequenceError('');
-      void runSequence(p,control,async target=>{fire(target);},controller.signal,sequenceProgress).catch(e=>setSequenceError(e instanceof Error?e.message:'Sequence stopped.')).finally(()=>{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return;
+      // The press reports its own outcome (Jessica, 2026-12-20): the
+      // caller learns whether the sequence ran or failed, instead of
+      // the dashboard claiming "action triggered" the moment fire()
+      // returns. The promise never rejects — a failure resolves to
+      // its message, so callers that ignore the return (the practice
+      // page) see nothing change.
+      const settled = runSequence(p,control,async target=>{fire(target);},controller.signal,sequenceProgress).then(
+        () => ({ ok: true as const }),
+        (e) => { const message = e instanceof Error ? e.message : 'Sequence stopped.'; setSequenceError(message); return { ok: false as const, message }; },
+      );
+      void settled.finally(()=>{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return settled;
     }
     if(p.gameTools.some(t=>t.type==='youtube'&&t.enabled&&control.action===`tool.${t.id}`)){dashboardCallback.current?.(control);return;}
     // Next Puzzle (Jessica, 2026-12-13): the board advances to the

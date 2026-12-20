@@ -2530,6 +2530,22 @@ export default function ProjectWorkspace() {
     // model tracks (Set the Stage's "Rehearse your show" step).
     recordWorkflowFact({ rehearsed: true });
     if (control.toolIds?.some(id=>project.gameTools.some(t=>t.id===id && t.type==="youtube" && t.enabled)) || project.gameTools.some(t=>t.type==="youtube" && t.enabled && control.action===`tool.${t.id}`)) {setYoutubeToolOpen(true);setSideBySideTesting(true);setPreviewMode("dashboard");setEventLog(v=>[control.label+" → opened private YouTube search",...v].slice(0,4));return;}
+    // A sequence press reports its own outcome (Jessica, 2026-12-20):
+    // the "action triggered" line is written only once the async
+    // runSequence settles, and a failure surfaces its message in the
+    // event log — a dead press no longer looks successful.
+    if (control.action === 'sequence') {
+      try {
+        const settled = runtime.fire(control) as unknown as Promise<{ ok: boolean; message?: string }> | undefined;
+        setPreviewMode("overlay");
+        if (settled && typeof settled.then === 'function') {
+          settled.then(res => setEventLog(v => [(res.ok ? control.label + " → action triggered" : (res.message || "Action failed")), ...v].slice(0,4)));
+        } else {
+          setEventLog(v => [control.label + " → action triggered", ...v].slice(0,4));
+        }
+      } catch(e) { setEventLog(v=>[e instanceof Error?e.message:"Action failed",...v].slice(0,4)); }
+      return;
+    }
     try{runtime.fire(control);}catch(e){setEventLog(v=>[e instanceof Error?e.message:"Action failed",...v].slice(0,4));return;} setPreviewMode("overlay");
     if (control.action === "wheel.spin") spinWheel();
     // A wheel spin writes its own line (Jessica, 2026-12-20): the

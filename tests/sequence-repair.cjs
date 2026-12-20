@@ -279,6 +279,42 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
+// Pick Five cycle seed (Jessica, 2026-12-20): the live test stopped at
+// Pick Five press 1 — one press drew AND hid in the same instant, so
+// nothing ever showed on the overlay. The sequence ran in
+// sequenceMode "all" instead of "per-press", and the generic repair
+// could not resolve the picker (a card-list and a picker can both be
+// named "Pick Five"). The seed forces the canonical shape on every
+// heal, mirroring the Trivia seed.
+// ---------------------------------------------------------------------------
+{
+  const broken = yippeeProject();
+  const pick5 = broken.controls.find(c => c.id === 'seq-pick5');
+  pick5.sequenceMode = 'all';
+  delete pick5.toolIds;
+  const healed = healProjectDocument(broken);
+  const seq = healed.controls.find(c => c.id === 'seq-pick5');
+  assert.equal(seq.sequenceMode, 'per-press', 'a Pick Five cycle left at mode "all" is healed to per-press');
+  assert.deepEqual([...seq.toolIds], ['pick5'], 'the healed Pick Five cycle points at the picker');
+  assert.deepEqual([...sequenceControls(healed, seq).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'both Pick Five steps share the one toggle');
+  const toggle = healed.controls.find(c => c.action === 'cards.toggle.pick5');
+  assert.ok(toggle, 'the shared Pick Five toggle exists');
+  assert.equal(sequenceControls(healed, seq)[0].control.id, toggle.id, 'the first Pick Five step points at the shared toggle');
+  assert.equal(sequenceControls(healed, seq)[1].control.id, toggle.id, 'the second Pick Five step points at the shared toggle');
+  assert.equal(controlConnectionError(healed, seq), null, 'the healed Pick Five cycle passes the publishing check');
+  // A missing Pick Five sequence is minted, and a second heal changes nothing.
+  const noSeq = yippeeProject();
+  noSeq.controls = noSeq.controls.filter(c => c.id !== 'seq-pick5');
+  const minted = healProjectDocument(noSeq);
+  const fresh = minted.controls.find(c => c.action === 'sequence' && c.label === 'Pick Five');
+  assert.ok(fresh, 'a missing Pick Five sequence is minted');
+  assert.equal(fresh.sequenceMode, 'per-press', 'the minted Pick Five sequence is per-press');
+  assert.deepEqual([...sequenceControls(minted, fresh).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'the minted Pick Five sequence shares the one toggle');
+  assert.equal(healProjectDocument(healed), healed, 'healing a healed Pick Five cycle returns the same reference');
+  console.log('PASS: the Pick Five cycle seed forces per-press with both steps on the one shared toggle, mints a missing cycle, and is idempotent.');
+}
+
+// ---------------------------------------------------------------------------
 // Remove smoothent1's three extra buttons (Jessica, 2026-12-18): he
 // went into his Yippee Ki Yay page while the fixes were landing and
 // added "Yippee Ki Yay Frame", "Hide yippee-ki-yay-youtube-frame.png"
