@@ -549,28 +549,30 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
-// ONE timer button, ONE retiming button, "Play Opener" (Jessica,
-// 2026-12-19 17:10–17:26 CST): the timer button does ONLY start
-// and pause. One extra button stays as the retiming button —
-// pressing it cycles the timer value through 5/10/15/20/30, the
-// same values the picker offers, and the picker follows the new
-// value. The live document's "Start/Stop Timer" sequence is
-// repurposed as that button ("Change Timer Value", five steps,
-// one per value). The "Show/Hide Timer" sequence comes out — the
-// timer can't be hidden, it lives on the question board
-// constantly. The "Game Start" button is NOT deleted: its chain
-// IS the opening sequence (PR #278) — the countdown clip plays
-// full-screen once, then the music clip plays, then the countdown
-// hides — so the button must exist, under its true name. "Game
-// Start" is misleading (it makes the host believe the button runs
-// the game, and it doesn't), so it is renamed "Play Opener" —
-// same id, same chain, same one-press mode. "Background only"
-// stays — fallback only, in case the background doesn't come
-// back up as it should. And the three buttons in scope show
-// their title only: no description text under them on any
-// dashboard (the detail stays on the control — the builder's
-// edit panel still reads it — the dashboards just don't print
-// it).
+// ONE timer button, NO retiming button, "Play Opener" (Jessica,
+// 2026-12-19 17:10–17:26 CST, corrected 19:07 CST): the timer
+// button does ONLY start and pause. PR #309 added one extra
+// button as the retiming button ("Change Timer Value", cycling
+// 5/10/15/20/30) — but the "Timer value" picker already sets
+// the value directly, and the host does not need both, so the
+// retiming button is OUT (Jessica, 2026-12-19 19:07 CST: keep
+// the picker, remove the button). The live document's
+// "Start/Stop Timer" sequence — the one PR #309 repurposed as
+// the retiming button — comes out with it. The "Show/Hide
+// Timer" sequence comes out — the timer can't be hidden, it
+// lives on the question board constantly. The "Game Start"
+// button is NOT deleted: its chain IS the opening sequence (PR
+// #278) — the countdown clip plays full-screen once, then the
+// music clip plays, then the countdown hides — so the button
+// must exist, under its true name. "Game Start" is misleading
+// (it makes the host believe the button runs the game, and it
+// doesn't), so it is renamed "Play Opener" — same id, same
+// chain, same one-press mode. "Background only" stays —
+// fallback only, in case the background doesn't come back up
+// as it should. And the two buttons in scope show their title
+// only: no description text under them on any dashboard (the
+// detail stays on the control — the builder's edit panel still
+// reads it — the dashboards just don't print it).
 // ---------------------------------------------------------------------------
 {
   const retimingProject = () => ({
@@ -615,26 +617,22 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   withSnapshot.publishedSnapshot.controls.find(c => c.id === 'seq-pick5').chain[1].refId = 'seq-show-timer';
   const healed = healProjectDocument(withSnapshot);
   const visibleLabels = healed.controls.filter(c => !c.sequenceOnly).map(c => c.label);
-  // Exactly one start/pause timer button, and exactly one
-  // retiming button — no Show/Hide Timer, no Game Start label.
+  // Exactly one start/pause timer button, and NO retiming
+  // button — no Show/Hide Timer, no Game Start label, no
+  // Change Timer Value. The picker sets the value now.
   assert.ok(!visibleLabels.includes('Show/Hide Timer'), 'no visible dashboard button is still labeled "Show/Hide Timer" — the timer cannot be hidden');
-  assert.ok(!visibleLabels.includes('Start/Stop Timer'), 'no visible dashboard button is still labeled "Start/Stop Timer" — it is repurposed, not kept');
+  assert.ok(!visibleLabels.includes('Start/Stop Timer'), 'no visible dashboard button is still labeled "Start/Stop Timer" — the sequence comes out with the retiming button');
+  assert.ok(!visibleLabels.includes('Change Timer Value'), 'no visible dashboard button is still labeled "Change Timer Value" — the picker sets the value now');
   assert.ok(!visibleLabels.includes('Game Start'), 'no visible dashboard button is still labeled "Game Start" — the name misleads the host into thinking the button runs the game');
   assert.ok(!healed.controls.some(c => c.id === 'seq-show-timer'), 'the "Show/Hide Timer" sequence is removed from the document');
+  assert.ok(!healed.controls.some(c => c.id === 'seq-start-timer'), 'the "Start/Stop Timer" sequence is removed from the document — it was the retiming button');
   const timerButtons = healed.controls.filter(c => !c.sequenceOnly && ((c.action || '').startsWith('timer.') || (c.action === 'sequence' && /timer/i.test(c.label || ''))));
-  assert.equal(timerButtons.length, 2, 'exactly two visible timer buttons remain: the start/pause toggle and the retiming button');
+  assert.equal(timerButtons.length, 1, 'exactly one visible timer button remains: the start/pause toggle — the retiming button is gone');
   const toggle = timerButtons.find(c => (c.action || '').startsWith('timer.toggle.'));
   assert.ok(toggle, 'the start/pause toggle survives');
   assert.equal(toggle.label, 'Start / Pause Timer', 'the toggle is labeled for what it does — start and pause, never stop');
   assert.equal(toggle.titleOnly, true, 'the start/pause toggle shows its title only — no description text under it');
   assert.ok(typeof toggle.detail === 'string' && toggle.detail.length > 0, 'the toggle keeps its detail on the control — the dashboards hide it, they do not delete it');
-  const retiming = timerButtons.find(c => c.action === 'sequence');
-  assert.ok(retiming, 'the retiming button survives as a sequence');
-  assert.equal(retiming.label, 'Change Timer Value', 'the retiming button is labeled for what it does');
-  assert.equal(retiming.sequenceMode, 'per-press', 'the retiming button runs one step per press');
-  assert.equal(retiming.titleOnly, true, 'the retiming button shows its title only');
-  assert.deepEqual([...sequenceControls(healed, retiming).map(s => s.control.action)], ['timer.set.timer-1.5', 'timer.set.timer-1.10', 'timer.set.timer-1.15', 'timer.set.timer-1.20', 'timer.set.timer-1.30'], 'the retiming button cycles the timer value through 5/10/15/20/30 in order');
-  assert.equal(controlConnectionError(healed, retiming), null, 'the retiming button passes the publishing check');
   // "Play Opener": the Game Start control renamed, never deleted.
   // Same id, same chain, same one-press mode — only the label
   // changes, plus titleOnly.
@@ -658,7 +656,8 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   const snapshotVisible = healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label);
   assert.ok(!snapshotVisible.includes('Show/Hide Timer'), 'no visible "Show/Hide Timer" button remains in the snapshot either');
   assert.ok(!snapshotVisible.includes('Game Start'), 'no visible "Game Start" button remains in the snapshot either');
-  assert.ok(snapshotVisible.includes('Change Timer Value'), 'the retiming button is in the snapshot too');
+  assert.ok(!snapshotVisible.includes('Change Timer Value'), 'no visible "Change Timer Value" button remains in the snapshot either — the retiming button is gone there too');
+  assert.ok(!snapshotVisible.includes('Start/Stop Timer'), 'no visible "Start/Stop Timer" button remains in the snapshot either');
   assert.ok(snapshotVisible.includes('Background only'), '"Background only" is in the snapshot too');
   assert.ok(snapshotVisible.includes('Start / Pause Timer'), 'the start/pause toggle is in the snapshot too');
   assert.ok(snapshotVisible.includes('Play Opener'), 'the opener is in the snapshot too, renamed');
@@ -676,13 +675,12 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   }
   // Idempotent: healing the healed project changes nothing.
   assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
-  // A timer with no Start/Stop sequence at all still gets its
-  // retiming button minted — a healed document always has one.
+  // A timer with no Start/Stop sequence at all still gets NO
+  // retiming button minted — a healed document has none.
   const noSeq = { ...retimingProject(), controls: retimingProject().controls.filter(c => c.id !== 'seq-start-timer') };
   const healedNoSeq = healProjectDocument(noSeq);
-  const mintedRetiming = healedNoSeq.controls.find(c => !c.sequenceOnly && c.action === 'sequence' && c.label === 'Change Timer Value');
-  assert.ok(mintedRetiming, 'a document with no Start/Stop sequence still gets its retiming button minted');
-  assert.equal(mintedRetiming.titleOnly, true, 'a minted retiming button shows its title only too');
+  assert.ok(!healedNoSeq.controls.some(c => !c.sequenceOnly && c.action === 'sequence' && c.label === 'Change Timer Value'), 'a document with no Start/Stop sequence gains no retiming button');
+  assert.ok(healedNoSeq.controls.some(c => !c.sequenceOnly && c.action === 'timer.toggle.timer-1' && c.label === 'Start / Pause Timer'), 'a document with no Start/Stop sequence still keeps its one start/pause toggle');
   // HOLD: a Game Start control whose opening step dangles is
   // renamed, never deleted — the button must exist even while
   // its chain needs repair, so Jessica can see the findings and
@@ -700,8 +698,8 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
     { id: 'seq-start', label: 'Game Start', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'all', chain: [] },
   ] };
   assert.equal(healProjectDocument(other), other, 'a non-Yippee project with the same buttons is returned unchanged');
-  // The picker follows the timer's saved value, so the retiming
-  // button's press shows in the picker — the picker clears its
+  // The picker follows the timer's saved value, so a value
+  // choice shows in the picker — the picker clears its
   // own picked value whenever the saved seconds change.
   const pickerSrc = fs.readFileSync('components/TimerValuePicker.tsx', 'utf8');
   assert.ok(pickerSrc.includes('useEffect'), 'the picker syncs its selection when the saved value changes');
@@ -720,5 +718,5 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   const stageReviewSrc = fs.readFileSync('components/StageReview.tsx', 'utf8');
   assert.ok(stageReviewSrc.includes('!c.titleOnly'), 'the staging review hides the description under a title-only button');
   assert.ok(publishedSrc.includes('!control.titleOnly'), 'the published host dashboard hides the description under a title-only button');
-  console.log('PASS: one start/pause timer button and one retiming button ("Change Timer Value", cycling 5/10/15/20/30) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, the three buttons in scope show title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
+  console.log('PASS: one start/pause timer button and NO retiming button ("Change Timer Value" is gone, "Start/Stop Timer" sequence comes out with it) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, the two buttons in scope show title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
 }

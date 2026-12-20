@@ -937,9 +937,13 @@ function renameYippeeClipCardButton(project: Project): Project {
  *    control Jewel minted, not a direct timer.show control —
  *    the action match above never sees it, so it comes out by
  *    EXACT normalized label instead (visible controls only).
- *    The Start/Stop Timer sequence is repurposed below (Step 4)
- *    as the retiming button — it changes the timer's value, it
- *    does not start or stop it.
+ *    The Start/Stop Timer sequence comes out too (Step 4): PR
+ *    #309 repurposed it as a retiming button ("Change Timer
+ *    Value", cycling 5/10/15/20/30) — but the picker already
+ *    sets the value directly, so the host does not need both
+ *    (Jessica, 2026-12-19 19:07 CST: keep the picker, remove
+ *    the button). The retiming button is gone; the picker is
+ *    the only way to set the value.
  *  - the ONE remaining timer button is the start/pause toggle,
  *    relabeled "Start / Pause Timer" — the old "Start/Stop Timer"
  *    label says "stop", which it never does.
@@ -978,8 +982,14 @@ const TIMER_VALUE_CHOICES = [5, 10, 15, 20, 30];
 const TIMER_TOGGLE_LABEL = 'Start / Pause Timer';
 const TIMER_TOGGLE_DETAIL = 'Start the timer; press again to pause. Press again after it hits zero to restart from the chosen value.';
 const SEQUENCE_SHOW_HIDE_TIMER_LABELS = new Set(['show hide timer']);
-const RETIMING_BUTTON_LABEL = 'Change Timer Value';
-const RETIMING_BUTTON_DETAIL = 'Press to change the timer value: 5, 10, 15, 20, then 30 seconds, then back to 5. The picker follows the new value.';
+// A retiming button is a visible sequence control labeled
+// "Change Timer Value" — or the old "Start/Stop Timer" sequence
+// PR #309 repurposed as that button. Both labels mean the same
+// button; both come out (Jessica, 2026-12-19 19:07 CST: the
+// picker sets the value, the button goes). The start/pause
+// toggle is action timer.toggle.<toolId>, never a sequence, so
+// it is never matched here.
+const SEQUENCE_RETIMING_LABELS = new Set(['change timer value', 'start stop timer']);
 
 function seedYippeeTimerControls(project: Project): Project {
   if (project.id !== YIPPEE_PROJECT_ID) return project;
@@ -1006,7 +1016,7 @@ function seedYippeeTimerControls(project: Project): Project {
   // show/hide function is the card's own — when the question card
   // shows, the timer shows; when the card hides, the timer hides
   // — so the button comes out. (The Start/Stop Timer sequence is
-  // NOT removed here: Step 4 repurposes it as the retiming
+  // NOT removed here: Step 4 takes it out with the retiming
   // button.) A cycle step that pointed at this button is
   // re-pointed by repairSequenceTargets below (a step whose
   // target is a sequence control already counts as missing), so
@@ -1144,62 +1154,28 @@ function seedYippeeTimerControls(project: Project): Project {
       changed = true;
     }
   }
-  // 4. The retiming button (Jessica, 2026-12-19 17:12 CST): ONE
-  // extra button stays, and it changes the timer's value —
-  // pressing it cycles the value through 5/10/15/20/30, the same
-  // values the picker offers, and the picker follows the new
-  // value. The old "Start/Stop Timer" sequence is repurposed as
-  // that button: its chain becomes the five hidden timer.set
-  // controls in order, one press per step, wrapping after 30.
-  // Relabeled "Change Timer Value" so the host can tell it from
-  // the start/pause button. If no such sequence exists, one is
-  // minted — a healed document always has exactly one retiming
-  // button. The chain is rebuilt from the value buttons Step 3
-  // minted, so the step targets always match the buttons that
-  // exist. The runSequence progress signature is the resolved
-  // step actions, so repurposing the chain resets the cycle to
-  // its first step (5 seconds) on the next press — a clean
-  // start, never a half-advanced cycle. A second retiming
-  // button (a duplicate sequence) comes out — one, never two.
-  if (theTimer) {
-    const setButtons = TIMER_VALUE_CHOICES.map(seconds => controls.find(c => c.action === `timer.set.${theTimer.id}.${seconds}`));
-    if (setButtons.every(Boolean)) {
-      const expected = TIMER_VALUE_CHOICES.map((seconds, i) => ({ refId: (setButtons[i] as ProjectEvent).id, label: `Change Timer Value · Set the timer to ${seconds} seconds` }));
-      const isRetiming = (c: ProjectEvent): boolean => !c.sequenceOnly && c.action === 'sequence' && (norm(c.label || '') === 'start stop timer' || norm(c.label || '') === 'change timer value');
-      const matches = controls.filter(isRetiming);
-      for (const extra of matches.slice(1)) { controls.splice(controls.indexOf(extra), 1); changed = true; }
-      const existing = matches[0];
-      const chainMatches = (c: ProjectEvent): boolean => {
-        const chain = c.chain || [];
-        return chain.length === expected.length && expected.every((step, i) => chain[i]?.refId === step.refId && chain[i]?.label === step.label);
-      };
-      if (existing) {
-        if (existing.label !== RETIMING_BUTTON_LABEL || existing.detail !== RETIMING_BUTTON_DETAIL || existing.buttonMode !== 'chain' || existing.sequenceMode !== 'per-press' || !existing.titleOnly || !chainMatches(existing)) {
-          controls[controls.indexOf(existing)] = {
-            ...existing,
-            label: RETIMING_BUTTON_LABEL,
-            detail: RETIMING_BUTTON_DETAIL,
-            buttonMode: 'chain',
-            sequenceMode: 'per-press',
-            titleOnly: true,
-            chain: expected.map((step, i) => ({ id: (existing.chain || [])[i]?.id || crypto.randomUUID(), kind: 'control' as const, refId: step.refId, label: step.label, timing: { mode: 'immediate' as const } })),
-          };
-          changed = true;
-        }
-      } else {
-        const minted: ProjectEvent = {
-          id: crypto.randomUUID(),
-          label: RETIMING_BUTTON_LABEL,
-          action: 'sequence',
-          detail: RETIMING_BUTTON_DETAIL,
-          buttonMode: 'chain',
-          sequenceMode: 'per-press',
-          titleOnly: true,
-          chain: expected.map(step => ({ id: crypto.randomUUID(), kind: 'control' as const, refId: step.refId, label: step.label, timing: { mode: 'immediate' as const } })),
-        };
-        controls.push(minted);
-        changed = true;
-      }
+  // 4. The retiming button is OUT (Jessica, 2026-12-19 19:07
+  // CST): the "Change Timer Value" button and the "Timer value"
+  // picker both change the timer's value, and the host does not
+  // need both — keep the picker, remove the button. The old
+  // "Start/Stop Timer" sequence PR #309 repurposed as that
+  // button comes out with it (it IS the retiming button, under
+  // its old label). Matched by EXACT normalized label only, on
+  // visible sequence controls: a hidden (sequenceOnly) one is
+  // an internal step target and stays. A cycle step that
+  // pointed at this button is re-pointed by repairSequenceTargets
+  // below (a step whose target is a sequence control already
+  // counts as missing), so the removal cannot dangle a step.
+  // The five hidden timer.set controls Step 3 minted stay —
+  // the picker renders them, and it is now the only way to set
+  // the value. Nothing is minted here: a healed document has no
+  // retiming button at all.
+  for (let i = controls.length - 1; i >= 0; i--) {
+    if (controls[i].sequenceOnly) continue;
+    if (controls[i].action !== 'sequence') continue;
+    if (SEQUENCE_RETIMING_LABELS.has(norm(controls[i].label || ''))) {
+      controls.splice(i, 1);
+      changed = true;
     }
   }
   if (!changed) return project;
