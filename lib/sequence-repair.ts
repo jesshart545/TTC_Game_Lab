@@ -686,6 +686,96 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
   return { ...project, gameTools, controls };
 }
 
+/** The working "Pick Five" random-picker cycle for Yippee Ki Yay, as
+ *  project data (Jessica, 2026-12-20 05:27 CST: fix it if it is
+ *  broken — the live test stopped at Pick Five press 1, which showed
+ *  nothing on the overlay).
+ *
+ *  Root cause, verified from the code at main 28ef6dc: the Pick Five
+ *  sequence runs in sequenceMode "all" instead of "per-press", so one
+ *  press runs draw AND hide in the same instant — the topic is drawn
+ *  and immediately removed before the overlay ever renders it, while
+ *  the dashboard still reports "action triggered". Trivia never hit
+ *  this because seedTriviaQuestionCardCycle above rewrites the
+ *  "Trivia" sequence to per-press on every heal; Pick Five had no
+ *  equivalent seed and relied on the generic repairCycleSequenceModes,
+ *  which only fixes the mode when resolveStepTool resolves the picker
+ *  — fragile here, because a card-list and a picker can both be named
+ *  "Pick Five" and an exact-name match on the list is not a cycle
+ *  tool, so the mode stayed "all" through every heal.
+ *
+ *  The seed guarantees the picker exists, the ONE shared toggle
+ *  button cards.toggle.<pickerId> exists, and the ONE "Pick Five"
+ *  2-step per-press cycle (draw → hide) that drives it — the locked
+ *  shape (Jessica, 2026-12-17): a random picker is 2 steps sharing
+ *  one toggle. Any sequence called "Pick Five" is rewritten to this
+ *  shape in place (same id, so dashboard references survive); a
+ *  missing one is minted. The pool, the picker's listId and the draw
+ *  path are untouched — the evidence ruled those out as the cause.
+ *
+ *  Gated on the Yippee project only, like seedTriviaQuestionCardCycle.
+ *  Idempotent: a second run finds the picker, the toggle and the
+ *  canonical cycle already in place and returns the same project
+ *  reference. */
+function seedPickFiveCycle(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const picker = (project.gameTools || []).find(t => t.type === 'random-picker' && t.enabled && norm(t.name) === 'pick five');
+  if (!picker) return project;
+  const pickerId = picker.id;
+  let controls = [...(project.controls || [])];
+  let changed = false;
+  // The one shared toggle button, reused by action exactly as the
+  // editor and the repair do; minted sequenceOnly if missing.
+  const workingForButtons: Project = { ...project, controls };
+  let toggle = controls.find(c => c.action === `cards.toggle.${pickerId}`);
+  if (!toggle) {
+    toggle = assignControlAction(workingForButtons, { id: crypto.randomUUID(), label: 'Pick Five · Draw / hide', action: '', detail: '', sequenceOnly: true }, `cards.toggle.${pickerId}`);
+    controls = [...controls, toggle];
+    changed = true;
+  }
+  const toggleButton: ProjectEvent = toggle;
+  // The ONE "Pick Five" cycle: 2 steps, draw → hide, one press per
+  // step, both pointing at the shared toggle. Any sequence called
+  // "Pick Five" is rewritten to this shape in place (same id, so
+  // dashboard references survive); a missing one is minted. Other
+  // sequences are untouched.
+  const chainOk = (seq: ProjectEvent): boolean => {
+    const chain = seq.chain || [];
+    return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
+      && (seq.toolIds || []).length === 1 && seq.toolIds![0] === pickerId
+      && chain.length === 2
+      && chain[0]?.kind === 'control' && chain[0]?.refId === toggleButton.id
+      && chain[1]?.kind === 'control' && chain[1]?.refId === toggleButton.id;
+  };
+  const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
+    { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Pick Five · Draw topic', timing: { mode: 'immediate' } },
+    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Pick Five · Hide topic', timing: { mode: 'immediate' } },
+  ]);
+  const pickFiveSequences = controls.filter(c => c.action === 'sequence' && norm(c.label || '') === 'pick five');
+  if (!pickFiveSequences.length) {
+    controls = [...controls, {
+      id: crypto.randomUUID(),
+      label: 'Pick Five',
+      action: 'sequence',
+      detail: 'Each press runs the next action; repeats after the last.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      toolIds: [pickerId],
+      chain: canonicalChain([]),
+    }];
+    changed = true;
+  } else {
+    controls = controls.map((c): ProjectEvent => {
+      if (!(c.action === 'sequence' && norm(c.label || '') === 'pick five')) return c;
+      if (chainOk(c)) return c;
+      changed = true;
+      return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [pickerId], chain: canonicalChain(c.chain || []) };
+    });
+  }
+  if (!changed) return project;
+  return { ...project, controls };
+}
+
 /** The three clip-category lists for Yippee Ki Yay, as pools with
  *  dashboard draw controls (Jessica, 2026-12-17/18): Movies (100
  *  titles), TV Theme Songs (100 shows), and Name That Artist (100
@@ -1309,6 +1399,7 @@ export function healProjectDocument(project: Project): Project {
   healed = renameYippeeClipCardButton(healed);
   healed = seedYippeeTimerControls(healed);
   healed = seedTriviaQuestionCardCycle(healed);
+  healed = seedPickFiveCycle(healed);
   healed = seedYippeeClipLists(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
@@ -1331,6 +1422,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
     healedSnapshot = seedTriviaQuestionCardCycle(healedSnapshot);
+    healedSnapshot = seedPickFiveCycle(healedSnapshot);
     healedSnapshot = seedYippeeClipLists(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
