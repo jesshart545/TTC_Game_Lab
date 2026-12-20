@@ -92,11 +92,11 @@ export type YippeeDropTarget =
 /** The drop clip in this project, if it is here: the plain video
  *  asset first (the direct wiring — the Dec 17 working button
  *  played the video clip itself), else a composition wrapping it.
- *  An asset only counts when it has a url to play; a composition
+ *  An asset only counts when it has a storageKey or url to play; a composition
  *  only counts when it is in the project (the runtime and the
  *  connection check both require it). */
 export function findYippeeDropClip(project: Project): YippeeDropTarget | null {
-  const asset = (project.assets || []).find(a => a.url && isDropClipAsset(a));
+  const asset = (project.assets || []).find(a => (a.url || a.storageKey) && isDropClipAsset(a));
   if (asset) return { kind: 'asset', key: asset.storageKey || asset.name };
   const comp = (project.compositions || []).find(c => c.inProject && isDropClipComposition(c));
   if (comp) return { kind: 'composition', id: comp.id };
