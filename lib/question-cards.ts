@@ -1,6 +1,7 @@
 import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
-import type { GameTool, Project, ProjectEvent } from './project';
+import {displayAssetUrl} from './asset-store';
+import type { GameTool, Project, ProjectAsset, ProjectEvent } from './project';
 export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
 export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
@@ -122,7 +123,12 @@ export function yippeeWyrImageBox(project:Project,design:Record<string,unknown>)
  const key=design.backgroundKey;
  if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
  const asset=cardBackgroundAsset(project,design);
- if(!asset?.url)return null;
+ // Presence is a renderable address — a stored URL, or a
+ // server-stored asset that resolves through the same-origin asset
+ // route. A bare key with no URL and no route (a browser-stored
+ // asset whose bytes are gone) is no frame: the locked box must not
+ // apply to a frame that cannot render.
+ if(!asset || !displayAssetUrl(asset))return null;
  return {...YIPPEE_WYR_IMAGE_BOX};
 }
 /** The drawn-image placement for a card tool (question-card or
@@ -184,7 +190,11 @@ export function isQuestionCardFrameVisible(project:Project,states:Record<string,
   const key=design.backgroundKey;
   if(typeof key!=='string'||!key)return false;
   const asset=project.assets.find(a=>(a.storageKey||a.name)===key);
-  if(!asset?.url)return false;
+  // Presence is a renderable address — a stored URL, or a
+  // server-stored asset that resolves through the same-origin asset
+  // route. A bare key with no URL and no route is no frame, so the
+  // timer and scoreboard stay hidden with it.
+  if(!asset || !displayAssetUrl(asset))return false;
   return true;
  });
 }
@@ -296,7 +306,14 @@ export function isLegacyQuestionCardFrame(asset:{name?:unknown;storageKey?:unkno
 export function questionCardFrameUrl(frame:{name?:unknown;storageKey?:unknown;url?:unknown}|undefined):string|undefined{
  if(!frame)return undefined;
  if(isLegacyQuestionCardFrame(frame))return QUESTION_CARD_FRAME_IMAGE_URL;
- return typeof frame.url==='string'&&frame.url?frame.url:undefined;
+ // A frame whose stored URL was stripped on save (the site stores
+ // the storage key and fetches a fresh URL on load) still resolves:
+ // the stored URL stays first — a CSS background has no error
+ // fallback, and the asset route needs a signed-in creator — and a
+ // server-stored asset renders through the same-origin asset route
+ // when the stored URL is gone, so a missing stored address never
+ // blanks the frame.
+ return (typeof frame.url==='string'&&frame.url)?frame.url:displayAssetUrl(frame as ProjectAsset);
 }
 /** The asset key of the frame image in a project, if the project
  *  holds a Library copy of it — matched by url, storage key or
@@ -336,7 +353,11 @@ export function yippeeBlackCardTextBox(project:Project,design:Record<string,unkn
  const key=design.backgroundKey;
  if(typeof key!=='string'||!key.includes(QUESTION_CARD_FRAME_FILE))return null;
  const asset=cardBackgroundAsset(project,design);
- if(!asset?.url)return null;
+ // Presence is a renderable address — a stored URL, or a
+ // server-stored asset that resolves through the same-origin asset
+ // route. A bare key with no URL and no route is no frame: the
+ // locked text box must not apply to a frame that cannot render.
+ if(!asset || !displayAssetUrl(asset))return null;
  return {...YIPPEE_BLACK_CARD_BOX};
 }
 /** Whether a pool card whose design names the Yippee frame may show
@@ -350,7 +371,12 @@ export function yippeeFramePresent(project:Project,design:Record<string,unknown>
  const key=design.backgroundKey;
  if(typeof key!=='string'||!key)return true;
  if(!key.includes(QUESTION_CARD_FRAME_FILE))return true;
- return !!cardBackgroundAsset(project,design)?.url;
+ // Presence is a renderable address — a stored URL, or a
+ // server-stored asset that resolves through the same-origin asset
+ // route (the same fix as the Drop-button seed, PR #320). A bare
+ // key with no URL and no route is a missing frame.
+ const asset=cardBackgroundAsset(project,design);
+ return !!asset && !!displayAssetUrl(asset);
 }
 /** Like withQuestionCardFrame, but only fills a design whose
  *  backgroundKey is missing or empty — a creator-chosen frame is

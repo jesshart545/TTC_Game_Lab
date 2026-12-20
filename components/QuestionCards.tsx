@@ -13,6 +13,13 @@ export function FittedCard({project,tool,text,answer=false,phase='question',show
  const [box,setBox]=useState({x:5,y:20,width:90,height:30,font:28,padding:16});
  const [scale,setScale]=useState(1);
  const asset=project.assets.find(a=>(a.storageKey||a.name)===cfg.backgroundKey);
+ // The frame behind the text resolves the same stored-URL-first way
+ // as every other frame layer: the stored URL stays first (a CSS
+ // background has no error fallback, and the asset route needs a
+ // signed-in creator), the route only fills in when the stored URL
+ // was stripped on save — otherwise a storage-key-only frame leaves
+ // the text card floating with no frame behind it.
+ const frameUrl=asset?(asset.url||displayAssetUrl(asset)):undefined;
  // A card drawn on the Yippee frame fits its text inside the locked
  // 1084x720 black card at x=420, y=184 — never the design's
  // full-overlay frame box, which let long questions run wide across
@@ -47,19 +54,19 @@ export function FittedCard({project,tool,text,answer=false,phase='question',show
    const px=(n:number)=>Math.round(n*100)/100;
    setBox({x:px(x),y:px(y),width:px(width),height:px(height),font:px(font),padding:px(pad)});
   };fit();const resize=new ResizeObserver(fit);resize.observe(host);let cancelled=false;void document.fonts.load(`${bounded(cfg.fontSize,48,12,160)}px ${String(cfg.fontFamily||'Arial, sans-serif')}`,text).then(()=>{if(!cancelled)fit();}).catch(()=>{if(!cancelled)fit();});return()=>{cancelled=true;resize.disconnect();};
- },[text,JSON.stringify(cfg),asset?.url]);
+ },[text,JSON.stringify(cfg),frameUrl]);
  const duration=bounded(phase==='exit'?cfg.exitSeconds:cfg.entranceSeconds,.5,0,5),effect=String(phase==='exit'?cfg.exit:cfg.entrance||'fade');
  const delay=phase==='exit'?0:Math.max(0,bounded(cfg.delaySeconds,0,0,10)-(Date.now()-shownAt)/1000);
  const names:Record<string,string>={none:'',fade:'card-fade',left:'card-left',right:'card-right',top:'card-top',bottom:'card-bottom',zoom:'card-zoom',pop:'card-pop'};
  const animation=names[effect]?`${names[effect]} ${duration}s ${delay}s both ${phase==='exit'?'reverse':'normal'}`:undefined;
- const style:CSSProperties={position:'absolute',left:box.x,top:box.y,width:box.width,height:box.height,padding:box.padding,boxSizing:'border-box',display:'flex',alignItems:framedBox?'center':cfg.vertical==='top'?'flex-start':cfg.vertical==='bottom'?'flex-end':'center',justifyContent:'center',color:String(cfg.textColor||'#ffffff'),backgroundColor:cfg.transparentBackground===true?'transparent':String(cfg.backgroundColor||'#101827'),backgroundImage:cfg.transparentBackground!==true&&asset?.url?`url(${JSON.stringify(asset.url)})`:undefined,backgroundSize:'100% 100%',border:cfg.showBorder===false?'none':`${2*scale}px solid ${String(cfg.accentColor||'#20e8ff')}`,borderRadius:cfg.shape==='rectangle'?0:cfg.shape==='circle'||cfg.shape==='oval'?'50%':bounded(cfg.borderRadius,18,0,200)*scale,zIndex:50,fontFamily:String(cfg.fontFamily||'Arial, sans-serif'),fontSize:box.font,lineHeight:1.2,textAlign:framedBox?'center':(cfg.alignment||'center') as 'center',textShadow:Number(cfg.glow)?`0 0 ${Number(cfg.glow)*scale}px ${String(cfg.textColor||'#ffffff')}`:undefined,WebkitTextStroke:Number(cfg.outline)?`${Number(cfg.outline)*scale}px ${String(cfg.outlineColor||'#000000')}`:undefined,animation};
+ const style:CSSProperties={position:'absolute',left:box.x,top:box.y,width:box.width,height:box.height,padding:box.padding,boxSizing:'border-box',display:'flex',alignItems:framedBox?'center':cfg.vertical==='top'?'flex-start':cfg.vertical==='bottom'?'flex-end':'center',justifyContent:'center',color:String(cfg.textColor||'#ffffff'),backgroundColor:cfg.transparentBackground===true?'transparent':String(cfg.backgroundColor||'#101827'),backgroundImage:cfg.transparentBackground!==true&&frameUrl?`url(${JSON.stringify(frameUrl)})`:undefined,backgroundSize:'100% 100%',border:cfg.showBorder===false?'none':`${2*scale}px solid ${String(cfg.accentColor||'#20e8ff')}`,borderRadius:cfg.shape==='rectangle'?0:cfg.shape==='circle'||cfg.shape==='oval'?'50%':bounded(cfg.borderRadius,18,0,200)*scale,zIndex:50,fontFamily:String(cfg.fontFamily||'Arial, sans-serif'),fontSize:box.font,lineHeight:1.2,textAlign:framedBox?'center':(cfg.alignment||'center') as 'center',textShadow:Number(cfg.glow)?`0 0 ${Number(cfg.glow)*scale}px ${String(cfg.textColor||'#ffffff')}`:undefined,WebkitTextStroke:Number(cfg.outline)?`${Number(cfg.outline)*scale}px ${String(cfg.outlineColor||'#000000')}`:undefined,animation};
  if(framedBox){
   // The frame fills the whole overlay behind the text; the text sits
   // in the black card only, on the frame's own black center — no card
   // background, border, or panel of its own painted over the frame
   // art. The frame layer keeps the entrance animation; the text box
   // is the fitted box above.
-  const frameStyle:CSSProperties={position:'absolute',inset:0,backgroundColor:String(cfg.backgroundColor||'#101827'),backgroundImage:asset?.url?`url(${JSON.stringify(asset.url)})`:undefined,backgroundSize:'100% 100%',zIndex:50,animation};
+  const frameStyle:CSSProperties={position:'absolute',inset:0,backgroundColor:String(cfg.backgroundColor||'#101827'),backgroundImage:frameUrl?`url(${JSON.stringify(frameUrl)})`:undefined,backgroundSize:'100% 100%',zIndex:50,animation};
   const textStyle:CSSProperties={...style,backgroundColor:undefined,backgroundImage:undefined,border:'none',borderRadius:0,animation:undefined};
   return <><div ref={probe} aria-hidden="true" className="card-measure">{text}</div><div ref={root} role="region" aria-label={answer?'Answer card':tool.type==='random-picker'?'Picked card':tool.type==='blank-card'?'Blank card':'Question card'} className="fitted-card" style={frameStyle}><div className="fitted-card-text" style={textStyle}><div style={{width:'100%',whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'normal',hyphens:'none'}}>{text}</div></div></div></>;
  }
@@ -161,7 +168,7 @@ export default function QuestionCards({project,states}:{project:Project;states:R
  // every clear and every Reset, and on every fresh audience load
  // whose snapshot carried a sticky frameDrawn. It is gone.
  return <>{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==='question-card'||t.type==='blank-card'||t.type==='random-picker'||infoTypes.includes(t.type))).map(tool=>{const state=states[tool.id];if(!state)return null;const phase=cardPhase(project,tool,state,now);if(phase==='hidden')return null;const answer=phase==='answer';if(infoTypes.includes(tool.type))return <GameInfoOverlay key={tool.id} tool={tool} project={project} state={state} frameVisible={frameVisible}/>;
- if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset?.url)return null;
+ if(state.selectedAssetKey){const asset=project.assets.find(a=>(a.storageKey||a.name)===state.selectedAssetKey);if(!asset||!displayAssetUrl(asset))return null;
   // Hard line (Jessica, 2026-12-18): an image drawn on the Yippee
   // frame shows only while the frame is present — a named frame whose
   // asset is missing shows nothing at all, never a bare image with
@@ -193,8 +200,15 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // below only ever applies to a draw that never named the frame.
   const frameKey=cardDesign(tool).backgroundKey,frame=typeof frameKey==='string'&&frameKey?project.assets.find(a=>(a.storageKey||a.name)===frameKey):undefined;
   const imageBox=yippeeWyrImageBox(project,cardDesign(tool))??cardImagePlacement(tool);
-  const img=<DrawnImage key={tool.id} asset={asset} tool={tool} box={imageBox} framed={!!frame?.url}/>;
-  if(!frame?.url)return img;
+  // The frame renders from its storage key when the stored URL was
+  // stripped on save. The stored URL stays first: a CSS background
+  // has no error fallback, and the same-origin asset route needs a
+  // signed-in creator — an anonymous audience on the published
+  // overlay cannot use it, so the route is only the fallback when
+  // the stored URL is gone.
+  const frameUrl=frame?(frame.url||displayAssetUrl(frame)):undefined;
+  const img=<DrawnImage key={tool.id} asset={asset} tool={tool} box={imageBox} framed={!!frameUrl}/>;
+  if(!frameUrl)return img;
   // The drawn image is the CURRENT card on the frame: it sits
   // above a text card still showing underneath (the host may draw
   // a new card before hiding the old one — at the old zIndex 40
@@ -207,7 +221,7 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // of the card's edges — as siblings of the z-60 frame wrapper,
   // never inside it: inside that stacking context they would sit
   // above the live timer (z-55). At z-52 they stay below it.
-  return <Fragment key={tool.id}><div style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frame.url)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div><FrameBands frameUrl={frame.url}/></Fragment>;}
+  return <Fragment key={tool.id}><div style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameUrl)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div><FrameBands frameUrl={frameUrl}/></Fragment>;}
 
  // A picked card's own design never displaces the frame (PR #298):
  // the drawn item is the black card on the frame, whatever the
@@ -230,7 +244,7 @@ export default function QuestionCards({project,states}:{project:Project;states:R
  const textDesign=cardDesign(effectiveTool,answer);
  const textFrameKey=typeof textDesign.backgroundKey==='string'?textDesign.backgroundKey:'';
  const textFrame=textFrameKey&&textFrameKey.includes(QUESTION_CARD_FRAME_FILE)?project.assets.find(a=>(a.storageKey||a.name)===textFrameKey):undefined;
- const textFrameUrl=textFrame?.url;
+ const textFrameUrl=textFrame?(textFrame.url||displayAssetUrl(textFrame)):undefined;
  return <div key={tool.id} style={{position:'absolute',inset:0,pointerEvents:'none'}}><FittedCard key={state.shownAt+'-'+phase} project={project} tool={effectiveTool} text={state.blankText||cardDisplayText(state.question,phase)} answer={answer} phase={phase} shownAt={state.shownAt}/>{textFrameUrl?<FrameBands frameUrl={textFrameUrl}/>:null}</div>;
  })}</>;
 }
