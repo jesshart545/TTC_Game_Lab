@@ -135,8 +135,6 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
   }
 
   const cycleLabel = nextAction === "display" ? "Show Clip Card" : nextAction === "play" ? "Play Clip" : nextAction === "hide" ? "Hide Clip Card" : "Show Clip Card";
-  const nudge = (dx: number, dy: number) => { if (clip) updateClip({ offsetX: clip.offsetX + dx, offsetY: clip.offsetY + dy }); };
-  const bowNudge = (dx: number, dy: number) => updateSticker({ x: sticker.x + dx, y: sticker.y + dy, width: sticker.width, height: sticker.height });
 
   return <section className="youtube-clip-card-panel" aria-label="YouTube Clip Card">
     <h4>YouTube Clip Card</h4>
@@ -146,27 +144,18 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
       video={clip
         ? <img src={selected?.thumbnail || `https://i.ytimg.com/vi/${clip.videoId}/hqdefault.jpg`} alt={clip.title} style={{ width: "100%", height: "100%", objectFit: "fill", display: "block" }} />
         : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: "100%", color: "white", background: "#101827" }}>Choose a video above to stage the card.</span>}
-      videoBoxEditor={<YouTubePlacementEditor placement={clipCardBoxToPlacement(frame)} onChange={p => updateVideoFrame(clipCardPlacementToBox(p, card.permanentCard.videoFrame))} onPreviewChange={p => setFrameDrag(p ? clipCardPlacementToBox(p, card.permanentCard.videoFrame) : null)} normalize={p => clipCardBoxToPlacement(clipCardPlacementToBox(p, card.permanentCard.videoFrame))} label="Video frame" showSizeOptions={false} />}
-      stickerEditor={<YouTubePlacementEditor placement={clipCardBoxToPlacement(sticker)} onChange={p => updateSticker(clipCardPlacementToBox(p, card.permanentCard.sticker))} onPreviewChange={p => setStickerDrag(p ? { ...card.permanentCard.sticker, ...clipCardPlacementToBox(p, card.permanentCard.sticker) } : null)} normalize={p => clipCardBoxToPlacement(clipCardPlacementToBox(p, card.permanentCard.sticker))} label="Bow sticker" showSizeOptions={false} />}
+      videoBoxEditor={<YouTubePlacementEditor placement={clipCardBoxToPlacement(frame)} onChange={p => updateVideoFrame(clipCardPlacementToBox(p, card.permanentCard.videoFrame))} onPreviewChange={p => setFrameDrag(p ? clipCardPlacementToBox(p, card.permanentCard.videoFrame) : null)} normalize={p => clipCardBoxToPlacement(clipCardPlacementToBox(p, card.permanentCard.videoFrame))} label="Video frame" defaultSelected />}
+      stickerEditor={<YouTubePlacementEditor placement={clipCardBoxToPlacement(sticker)} onChange={p => updateSticker(clipCardPlacementToBox(p, card.permanentCard.sticker))} onPreviewChange={p => setStickerDrag(p ? { ...card.permanentCard.sticker, ...clipCardPlacementToBox(p, card.permanentCard.sticker) } : null)} normalize={p => clipCardBoxToPlacement(clipCardPlacementToBox(p, card.permanentCard.sticker))} label="Bow sticker" defaultSelected={false} />}
     />
-    <p><small>Drag the video frame to move it, drag its ↘ corner to resize it. Drag the bow sticker to cover the video title, drag its ↘ corner to resize it. The bow always stays on top of the video.</small></p>
+    <p><small>Click the video frame or the bow to select it, then drag it to move it or drag a handle on its edge to resize it. The bow always stays on top of the video.</small></p>
     <div className="youtube-clip-settings">
       <label>Fit<select value={clip?.fit ?? "cover"} disabled={!clip} onChange={e => updateClip({ fit: e.target.value === "contain" ? "contain" : "cover" })}><option value="cover">Cover — fill the frame, crop the rest</option><option value="contain">Contain — fit the whole video inside</option></select></label>
-      <label>Zoom<input type="range" min={0.5} max={3} step={0.05} value={clip?.scale ?? 1} disabled={!clip} onChange={e => updateClip({ scale: Number(e.target.value) })} />{Math.round((clip?.scale ?? 1) * 100)}%</label>
-      <span>Move video<button type="button" disabled={!clip} onClick={() => nudge(-10, 0)}>←</button><button type="button" disabled={!clip} onClick={() => nudge(10, 0)}>→</button><button type="button" disabled={!clip} onClick={() => nudge(0, -10)}>↑</button><button type="button" disabled={!clip} onClick={() => nudge(0, 10)}>↓</button></span>
-      <label>Horizontal offset<input type="number" value={clip?.offsetX ?? 0} disabled={!clip} onChange={e => updateClip({ offsetX: Number(e.target.value) || 0 })} /></label>
-      <label>Vertical offset<input type="number" value={clip?.offsetY ?? 0} disabled={!clip} onChange={e => updateClip({ offsetY: Number(e.target.value) || 0 })} /></label>
     </div>
     <div className="youtube-clip-settings">
       <label>Start (seconds)<input type="number" min={0} value={clip?.startSeconds ?? 0} disabled={!clip} onChange={e => updateClip({ startSeconds: Math.max(0, Number(e.target.value) || 0) })} /></label>
       <label>Duration (seconds)<input type="number" min={1} value={clip?.durationSeconds ?? 30} disabled={!clip} onChange={e => updateClip({ durationSeconds: Math.max(1, Number(e.target.value) || 30) })} /></label>
       <label>Volume<input type="range" min={0} max={100} value={clip?.volume ?? 50} disabled={!clip} onChange={e => updateClip({ volume: Number(e.target.value) })} />{clip?.volume ?? 50}%</label>
       <label><input type="checkbox" checked={clip?.muted ?? true} disabled={!clip} onChange={e => updateClip({ muted: e.target.checked })} /> Muted</label>
-    </div>
-    <div className="youtube-clip-settings">
-      <span>Move bow<button type="button" onClick={() => bowNudge(-10, 0)}>←</button><button type="button" onClick={() => bowNudge(10, 0)}>→</button><button type="button" onClick={() => bowNudge(0, -10)}>↑</button><button type="button" onClick={() => bowNudge(0, 10)}>↓</button></span>
-      <label>Bow width (px)<input type="number" min={5} value={sticker.width} onChange={e => updateSticker({ x: sticker.x, y: sticker.y, width: Math.max(5, Number(e.target.value) || sticker.width), height: sticker.height })} /></label>
-      <label>Bow height (px)<input type="number" min={5} value={sticker.height} onChange={e => updateSticker({ x: sticker.x, y: sticker.y, width: sticker.width, height: Math.max(5, Number(e.target.value) || sticker.height) })} /></label>
     </div>
     <div className="youtube-player-controls" aria-label="Clip Card controls">
       <button type="button" disabled={busy || !connected || !clip} onClick={() => void stage()}>Stage Clip Card</button>

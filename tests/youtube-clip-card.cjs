@@ -217,4 +217,20 @@ const plain = v => JSON.parse(JSON.stringify(v));
   assert.ok(panel.includes('id={card.permanentCard.buttonId}'), 'the button is the card\'s permanent button');
   console.log('PASS: frame < video < bow in the card, and the dashboard shows every status and button step in the spec.');
 }
+
+// 9. Sizing and positioning are only drag and drop (Jessica, 2026-12-19):
+// the clip frame and the bow are sized by the perimeter handles and
+// moved by dragging — there are no separate sizing or positioning
+// controls in the panel. The clip's fit and playback settings stay.
+{
+  const panel = fs.readFileSync('components/YouTubeClipCardPanel.tsx', 'utf8');
+  for (const gone of ['Bow width', 'Bow height', 'Move bow', 'Move video', 'Horizontal offset', 'Vertical offset', 'Zoom', 'bowNudge', 'const nudge']) {
+    assert.ok(!panel.includes(gone), `the panel has no separate "${gone}" sizing/positioning control`);
+  }
+  assert.ok(panel.includes('Click the video frame or the bow to select it'), 'the panel tells the host to click, drag and resize by handle');
+  assert.ok(panel.includes('Fit'), 'the clip fit choice stays');
+  assert.ok(panel.includes('Start (seconds)') && panel.includes('Duration (seconds)'), 'the clip start/duration stay');
+  assert.ok(panel.includes('Stage Clip Card'), 'staging the card stays');
+  console.log('PASS: the clip and bow are sized by perimeter handles and moved by dragging — no separate sizing or positioning controls in the panel.');
+}
 console.log('PASS: youtube-clip-card');

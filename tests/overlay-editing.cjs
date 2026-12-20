@@ -4,14 +4,24 @@ function harness(){const slots=[],effects=[];let cursor=0;const react={useState:
  return {module,render:fn=>{cursor=0;const result=fn();effects.splice(0).forEach(fn=>fn());return result;}};
 }
 function nodes(n){if(Array.isArray(n))return n.flatMap(nodes);return n&&typeof n==='object'?[n,...[].concat(n.props?.children||[]).flatMap(nodes)]:[];}
-const {movePlacement,resizePlacement,toolShapePlacement}=load('lib/overlay-placement.ts');
+const {movePlacement,resizePlacement,resizePlacementFromHandle,toolShapePlacement}=load('lib/overlay-placement.ts');
 const p={x:20,y:20,width:30,height:25};const moved=movePlacement(p,100,100);assert.equal(moved.x,70);assert.equal(moved.y,75);assert.equal(moved.width,30);assert.equal(moved.height,25);assert.equal(resizePlacement(p,100,100).width,80);
+// Perimeter handles move only the edge(s) they sit on; the opposite edge stays put.
+const plain=v=>JSON.parse(JSON.stringify(v));
+assert.deepEqual(plain(resizePlacementFromHandle(p,'e',10,0)),{x:20,y:20,width:40,height:25});
+assert.deepEqual(plain(resizePlacementFromHandle(p,'w',-10,0)),{x:10,y:20,width:40,height:25});
+assert.deepEqual(plain(resizePlacementFromHandle(p,'s',0,10)),{x:20,y:20,width:30,height:35});
+assert.deepEqual(plain(resizePlacementFromHandle(p,'n',0,-10)),{x:20,y:10,width:30,height:35});
+assert.deepEqual(plain(resizePlacementFromHandle(p,'se',10,10)),{x:20,y:20,width:40,height:35});
+assert.deepEqual(plain(resizePlacementFromHandle(p,'nw',-10,-10)),{x:10,y:10,width:40,height:35});
+assert.deepEqual(plain(resizePlacementFromHandle({x:90,y:90,width:10,height:10},'e',50,50)),{x:90,y:90,width:10,height:10});
+assert.deepEqual(plain(resizePlacementFromHandle({x:20,y:20,width:30,height:25},'w',100,0)),{x:49,y:20,width:1,height:25});
 const circle=toolShapePlacement(p,'circle');assert.equal(circle.width*1920,circle.height*1080);
 const drag=harness(),Editor=drag.module('components/YouTubePlacementEditor.tsx',{'../lib/overlay-placement':load('lib/overlay-placement.ts'),'../lib/youtube':load('lib/youtube.ts')}).default;let saved,placement=p;
-const render=()=>drag.render(()=>Editor({placement,label:'Timer',onChange:value=>{saved=value;placement=value;}}));let tree=render();assert(!nodes(tree).some(n=>n.props.className==='overlay-size-panel'));
+const render=()=>drag.render(()=>Editor({placement,label:'Timer',onChange:value=>{saved=value;placement=value;}}));let tree=render();assert(!nodes(tree).some(n=>n.props.className==='overlay-size-panel'));assert(!nodes(tree).some(n=>typeof n.props.children==='string'&&n.props.children.includes('Size options')),'no separate size-options control: sizing is only the perimeter handles');
 let button=nodes(tree).find(n=>n.props['aria-label']==='Move Timer');const target={setPointerCapture(){},parentElement:{parentElement:{getBoundingClientRect:()=>({width:640,height:360})}}};const event=(x,y)=>({currentTarget:target,clientX:x,clientY:y,pointerId:1,preventDefault(){}});
 button.props.onPointerDown(event(100,100));button.props.onPointerMove(event(228,172));button.props.onPointerUp();assert.equal(saved.x,40);assert.equal(saved.y,40);assert.equal(saved.width,30);assert.equal(saved.height,25); // no render between move and release
-tree=render();button=nodes(tree).find(n=>n.props['aria-label']==='Move Timer');button.props.onPointerDown(event(100,100));button.props.onPointerMove(event(36,64));button.props.onPointerUp();assert.equal(saved.x,30);assert.equal(saved.y,30);tree=render();assert(nodes(tree).some(n=>n.props['aria-label']==='Move Timer'));assert(nodes(tree).some(n=>n.props['aria-label']==='Resize Timer')); // repeated movement remains available
+tree=render();button=nodes(tree).find(n=>n.props['aria-label']==='Move Timer');button.props.onPointerDown(event(100,100));button.props.onPointerMove(event(36,64));button.props.onPointerUp();assert.equal(saved.x,30);assert.equal(saved.y,30);tree=render();assert(nodes(tree).some(n=>n.props['aria-label']==='Move Timer'));assert(nodes(tree).some(n=>n.props['aria-label']==='Resize Timer (bottom-right)'));assert(nodes(tree).filter(n=>typeof n.props['aria-label']==='string'&&n.props['aria-label'].startsWith('Resize Timer (')).length===8,'eight perimeter handles render around the selected item'); // repeated movement remains available
 saved=undefined;tree=render();button=nodes(tree).find(n=>n.props['aria-label']==='Move Timer');button.props.onPointerDown(event(100,100));button.props.onPointerMove(event(400,300));button.props.onPointerCancel();assert.equal(saved,undefined);
 const editing=harness(),hook=editing.module('components/useEditableTool.ts'),ToolEditor=editing.module('components/GameToolEditor.tsx',{'./useEditableTool':hook,'../lib/overlay-placement':load('lib/overlay-placement.ts'),'../lib/fonts':load('lib/fonts.ts'),'../lib/tool-style':load('lib/tool-style.ts'),'../lib/game-tools':load('lib/game-tools.ts')}).default;
 let tool={id:'timer',name:'Timer',type:'countdown',enabled:true,config:{seconds:135,appearance:{backgroundColor:'#101827'},placement:{x:20,y:20,width:30,height:25}}};const onSave=next=>tool=JSON.parse(JSON.stringify(next));const toolRender=()=>editing.render(()=>ToolEditor({tool,assets:[],project:{controls:[],assets:[],gameTools:[tool]},onSave}));tree=toolRender();let colors=nodes(tree).filter(n=>n.type==='input'&&n.props.type==='color');colors[0].props.onChange({target:{value:'#ff0066'}});colors[1].props.onChange({target:{value:'#00ff88'}});assert.equal(tool.config.appearance.backgroundColor,'#ff0066');assert.equal(tool.config.appearance.textColor,'#00ff88');
