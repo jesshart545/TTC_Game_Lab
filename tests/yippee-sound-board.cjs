@@ -26,10 +26,12 @@ const yippee = () => ({ id: YIPPEE, name: 'Yippee Ki Yay', assets: roundTrip(ass
 const boardOf = project => project.gameTools.find(t => t.type === 'sound-board');
 const toggleOf = project => project.controls.find(c => c.action === `audio.toggle.${YIPPEE_SOUND_BOARD_TOOL_ID}`);
 
-// No board: the heal seeds the 17-pad board and wires the one
-// dashboard toggle (the Bank's model). The pads bind to the
-// Library clips by name, so every pad resolves to an asset the
-// overlay engine can play — the same lookup SoundBoardEngine uses.
+// No board: the heal seeds the 17-pad board and mints no
+// dashboard toggle (Jessica, 2026-12-19: there is no "Show Sound
+// Board" button — the sound is a small area of pad buttons on the
+// dashboard). The pads bind to the Library clips by name, so every
+// pad resolves to an asset the overlay engine can play — the same
+// lookup SoundBoardEngine uses.
 const seeded = healProjectDocument(yippee());
 const board = boardOf(seeded);
 assert(board, 'heal seeds the sound board');
@@ -46,26 +48,29 @@ for (const pad of cleanSoundPads(board.config.pads)) {
   assert(asset?.url, `pad ${pad.label} resolves to a playable asset`);
 }
 const toggle = toggleOf(seeded);
-assert(toggle, 'heal wires the one dashboard toggle');
-assert.equal(toggle.label, 'Show Sound Board');
-assert.deepEqual(roundTrip(toggle.toolIds), [YIPPEE_SOUND_BOARD_TOOL_ID]);
-assert.equal(seeded.controls.filter(c => c.action === toggle.action).length, 1);
+assert(!toggle, 'heal mints no Show Sound Board button');
+assert.equal(seeded.controls.filter(c => (c.action || '').startsWith('audio.toggle.')).length, 0, 'no audio toggle controls');
 
-// The seeded wiring matches the established "Create sound board"
-// path exactly: the same control addCreationControl mints for the
-// same tool, and the same flags — so the seed is the button's
-// result, not a second mechanism.
+// The generic "Create sound board" path still mints its toggle —
+// but the Yippee heal strips it: wiring the seeded board through
+// addCreationControl, then healing, leaves no toggle behind.
 const fresh = yippee();
 fresh.gameTools = [roundTrip(board)];
 fresh.controls = [];
 const wired = addCreationControl(fresh, 'tool', YIPPEE_SOUND_BOARD_TOOL_ID).project;
-const minted = wired.controls.find(c => c.action === toggle.action);
-assert.equal(minted.label, toggle.label);
-assert.equal(minted.detail, toggle.detail);
-assert.deepEqual(roundTrip(minted.toolIds), roundTrip(toggle.toolIds));
-assert.equal(wired.gameTools[0].inToolbox, true);
-assert.equal(wired.gameTools[0].inOverlayBuild, true);
-assert.equal(wired.gameTools[0].config.triggerOnly, true);
+assert(toggleOf(wired), 'the generic path still mints its toggle');
+assert(!toggleOf(healProjectDocument(wired)), 'the Yippee heal strips it');
+
+// A leftover "Show Sound Board" button on a finished board comes
+// out: the heal removes the toggle even when the board itself
+// stands untouched.
+const withToggle = yippee();
+withToggle.gameTools = [roundTrip(board)];
+withToggle.controls = [{ id: 'c-toggle', label: 'Show Sound Board', action: `audio.toggle.${YIPPEE_SOUND_BOARD_TOOL_ID}`, detail: 'Press once to show; press the same button again to remove.', toolIds: [YIPPEE_SOUND_BOARD_TOOL_ID] }];
+const stripped = healProjectDocument(withToggle);
+assert(!toggleOf(stripped), 'heal removes the Show Sound Board button');
+assert.deepEqual(roundTrip(boardOf(stripped)), roundTrip(board), 'the board itself stands');
+assert.equal(healProjectDocument(stripped), stripped, 'a second heal changes nothing');
 
 // The seed is idempotent: healing a finished board changes nothing,
 // so no save-back is triggered on every load.
@@ -88,7 +93,7 @@ withEmpty.gameTools = [emptyBoard];
 const filled = healProjectDocument(withEmpty);
 assert.equal(filled.gameTools.filter(t => t.type === 'sound-board').length, 1);
 assert.equal(cleanSoundPads(boardOf(filled).config.pads).length, 17);
-assert(toggleOf(filled) || filled.controls.some(c => c.action === 'audio.toggle.board-empty'), 'adopted board gets its toggle');
+assert(!filled.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'adopted board gets no toggle');
 
 // A finished board whose pads are the locked 17 is never
 // duplicated, and its pads are never touched — the creator's board
@@ -121,9 +126,7 @@ const replaced = boardOf(wrongHealed);
 assert.equal(replaced.id, YIPPEE_SOUND_BOARD_TOOL_ID);
 assert.deepEqual(roundTrip(cleanSoundPads(replaced.config.pads).map(p => p.label)), labels);
 assert.deepEqual(roundTrip(cleanSoundPads(replaced.config.pads).map(p => p.assetKey)), files);
-assert(!wrongHealed.controls.some(c => c.action === 'audio.toggle.board-wrong'), 'wrong board toggle removed');
-assert(toggleOf(wrongHealed), 'canonical toggle minted');
-assert.equal(wrongHealed.controls.filter(c => c.action.startsWith('audio.toggle.')).length, 1);
+assert(!wrongHealed.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'no toggle remains after the wrong board is replaced');
 
 // Any other project is left untouched — no auto-wiring.
 const otherProject = yippee();
@@ -139,7 +142,7 @@ withSnapshot.publishedSnapshot = yippee();
 const snapHealed = healProjectDocument(withSnapshot);
 assert(boardOf(snapHealed.publishedSnapshot), 'snapshot gets the board');
 assert.equal(cleanSoundPads(boardOf(snapHealed.publishedSnapshot).config.pads).length, 17);
-assert(toggleOf(snapHealed.publishedSnapshot), 'snapshot gets the toggle');
+assert(!snapHealed.publishedSnapshot.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'snapshot gets no toggle');
 
 // The seeded board counts as finished, so the temporary "Create
 // sound board" button (PR #276) leaves the add list once the board
@@ -154,10 +157,10 @@ keyed.assets = files.map((file, i) => ({ name: file, storageKey: `snd-${String(i
 const keyedHealed = healProjectDocument(keyed);
 assert.deepEqual(roundTrip(cleanSoundPads(boardOf(keyedHealed).config.pads).map(p => p.assetKey)), keyed.assets.map(a => a.storageKey));
 
-// No overlay text about the board: the board's face only shows when
-// the host toggles it (visible starts false), and the seeded tool
-// carries no surprise wording anywhere in its name, title, labels
-// or control detail.
-const haystack = JSON.stringify([board.name, board.config.title, toggle.label, toggle.detail, ...cleanSoundPads(board.config.pads).map(p => p.label)]).toLowerCase();
+// No overlay text about the board: there is no toggle to show
+// the board's face (visible starts false and nothing flips it),
+// and the seeded tool carries no surprise wording anywhere in its
+// name, title or labels.
+const haystack = JSON.stringify([board.name, board.config.title, ...cleanSoundPads(board.config.pads).map(p => p.label)]).toLowerCase();
 assert(!haystack.includes('surprise') && !haystack.includes('smoothent'), 'no surprise wording');
-console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; one dashboard toggle; idempotent; snapshot healed; Create sound board leaves the add list once in place; wrong finished board replaced by the canonical board.');
+console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; no Show Sound Board button — the heal mints none and strips any leftover; idempotent; snapshot healed; Create sound board leaves the add list once in place; wrong finished board replaced by the canonical board.');

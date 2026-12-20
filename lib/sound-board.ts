@@ -28,10 +28,23 @@ export type SoundBoardState = {
    *  sounds play from the overlay page either way — only the pad
    *  labels' visibility rides on this flag. */
   visible: boolean;
+  /** The host's volume for this board's sounds, 0–100 (default
+   *  100, full volume). Lives in the shared state so the dashboard
+   *  slider and the overlay engine read one volume. */
+  volume: number;
   version: number;
 };
 
-export type SoundBoardAction = "play-pad" | "stop-pad" | "toggle";
+export type SoundBoardAction = "play-pad" | "stop-pad" | "toggle" | "set-volume";
+
+/** The board's volume, 0–100. A stored state from before the
+ *  volume control (or a malformed value) reads as 100 — a board
+ *  never goes silent because its state predates the control. */
+export function soundVolume(state?: SoundBoardState | null): number {
+  const v = state?.volume;
+  if (typeof v !== "number" || !Number.isFinite(v)) return 100;
+  return Math.min(100, Math.max(0, Math.round(v)));
+}
 
 export const MAX_SOUND_PADS = 24;
 
@@ -66,18 +79,30 @@ export function soundPadsOf(config?: Record<string, unknown> | null): SoundPad[]
 }
 
 export function freshSoundBoardState(): SoundBoardState {
-  return { pads: {}, visible: false, version: 0 };
+  return { pads: {}, visible: false, volume: 100, version: 0 };
 }
 
 export function soundBoardTransition(
   previous: SoundBoardState,
   action: SoundBoardAction,
   at: number,
-  padId?: string,
+  arg?: string,
 ): SoundBoardState {
   if (action === "toggle") {
     return { ...previous, visible: !previous.visible, version: previous.version + 1 };
   }
+  if (action === "set-volume") {
+    // `arg` carries the new volume as a string (0–100). An invalid
+    // value changes nothing; an unchanged value is a no-op, so a
+    // repeated send never bumps the version.
+    const parsed = Number(arg);
+    if (!Number.isFinite(parsed)) return previous;
+    const volume = Math.min(100, Math.max(0, Math.round(parsed)));
+    if (volume === soundVolume(previous)) return previous;
+    return { ...previous, volume, version: previous.version + 1 };
+  }
+  // play-pad / stop-pad: `arg` is the pad id.
+  const padId = arg;
   if (!padId) return previous;
   const pad = previous.pads[padId] || { playing: false, startedAt: 0, nonce: 0 };
   if (action === "play-pad") {
@@ -100,7 +125,9 @@ export function soundBoardTransition(
 }
 
 /** The public copy both views read (the board holds no secrets, so
- *  the whole state is safe to show the overlay). */
+ *  the whole state is safe to show the overlay). A stored state
+ *  from before the volume control gains the default volume here,
+ *  so every reader sees a number. */
 export function publicSoundBoardState(state: SoundBoardState): SoundBoardState {
-  return { ...state, pads: { ...state.pads } };
+  return { ...state, pads: { ...state.pads }, volume: soundVolume(state) };
 }

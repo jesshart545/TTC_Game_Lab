@@ -20,6 +20,11 @@
 .sound-pads button .pad-sound { font-size: 11px; opacity: .75; overflow-wrap: anywhere; }
 .sound-pads button.playing { outline: 2px solid #f5c542; outline-offset: -2px; }
 
+.sound-volume { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.sound-volume label { font-weight: 700; font-size: 14px; }
+.sound-volume input[type="range"] { flex: 1; min-width: 0; }
+.sound-volume span { font-size: 14px; min-width: 2ch; text-align: right; }
+
 .dj-transport { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .dj-transport button { flex: 1 1 auto; padding: 10px 8px; font-weight: 700; }
 .dj-now { display: flex; flex-wrap: wrap; gap: 12px; font-size: 14px; margin-top: 4px; }

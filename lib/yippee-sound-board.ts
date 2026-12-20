@@ -11,25 +11,25 @@
 //
 // The board is a SURPRISE for smoothent1: it is seeded, never
 // announced — no bulletin, no message, no "surprise" wording
-// anywhere, and no overlay face (the board's visual only shows
-// when the host toggles it; the sounds play from the overlay page
-// either way). Its dashboard label is the plain functional name,
-// "Sound Board", the same label the "Create sound board" button
-// (PR #276) mints.
+// anywhere, and no overlay face (there is no toggle to show it;
+// the sounds play from the overlay page either way). Its dashboard
+// label is the plain functional name, "Sound Board", the same label
+// the "Create sound board" button (PR #276) mints.
 //
 // Seeding follows the Background-only pattern (lib/sequence-repair):
 // the heal adds the board when Yippee has none, converges it to
-// the 17 pads when it is missing any, and wires the one dashboard
-// toggle button (the Bank's model, via the same shape
-// lib/build-controls addCreationControl mints for a sound board).
-// A finished board whose pads are the locked 17 is the creator's
-// board and stands — it is never duplicated. A finished board
-// whose pads are NOT the locked 17 is a wrong board: the heal
-// removes it (and its toggle) and seeds the canonical board in
-// its place, so the draft can never stay stuck on wrong pads
-// (2026-12-19: the draft's board carried generic sound-effect
-// pads — Cuckoo, Meow, Horse Gallop — and the old "finished board
-// stands" return let it stand forever).
+// the 17 pads when it is missing any, and removes any "Show Sound
+// Board" toggle button. The sound is a small area of pad buttons
+// on the dashboard, always accessible — the host presses a pad and
+// its sound plays on the overlay; there is no button to show the
+// board's face (Jessica, 2026-12-19). A finished board whose pads
+// are the locked 17 is the creator's board and stands — it is never
+// duplicated. A finished board whose pads are NOT the locked 17 is
+// a wrong board: the heal removes it (and its toggle) and seeds the
+// canonical board in its place, so the draft can never stay stuck
+// on wrong pads (2026-12-19: the draft's board carried generic
+// sound-effect pads — Cuckoo, Meow, Horse Gallop — and the old
+// "finished board stands" return let it stand forever).
 // Gated on the Yippee project only — any other project is left
 // untouched, because nothing appears on a dashboard or overlay
 // until the user puts it there from the Library. Idempotent: a
@@ -38,7 +38,7 @@
 import { cleanSoundPads, type SoundPad } from './sound-board';
 import { originalFileName } from './published-assets';
 import { YIPPEE_KI_YAY_PROJECT_ID } from './project';
-import type { GameTool, Project, ProjectEvent } from './project';
+import type { GameTool, Project } from './project';
 
 /** The seeded board's stable id, so the heal never duplicates it
  *  and the live-audio state keys (lib/audio-live-server) never
@@ -145,23 +145,39 @@ export function seedYippeeSoundBoard(project: Project): Project {
   if (!project || project.id !== YIPPEE_KI_YAY_PROJECT_ID) return project;
   const tools = [...(project.gameTools || [])];
   const controls = [...(project.controls || [])];
-  let board = tools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID && t.type === 'sound-board' && t.enabled);
   let changed = false;
+  // No "Show Sound Board" button (Jessica, 2026-12-19): the sound
+  // is a small area of pad buttons on the dashboard, always
+  // accessible — the host presses a pad and its sound plays on the
+  // overlay. There is no toggle to show the board's face, so any
+  // such control left in the document comes out here, on every
+  // heal. A DJ deck's own toggle is not a sound-board button and
+  // stays; a sequence step's hidden target is not a button either.
+  const deckIds = new Set(tools.filter(t => t.type === 'dj-deck').map(t => t.id));
+  for (let i = controls.length - 1; i >= 0; i--) {
+    const action = controls[i].action || '';
+    if (!action.startsWith('audio.toggle.') || controls[i].sequenceOnly) continue;
+    if (deckIds.has(action.slice('audio.toggle.'.length))) continue;
+    controls.splice(i, 1);
+    changed = true;
+  }
+  let board = tools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID && t.type === 'sound-board' && t.enabled);
   if (!board) {
     // Adopt an empty board (e.g. made via the "Create sound board"
     // button) instead of making a second one. A finished board
     // whose pads are the locked 17 is the creator's board and
     // stands — it is never duplicated. A finished board whose pads
-    // are NOT the locked 17 is a wrong board: remove it and its
-    // dashboard toggle, then seed the canonical board in its
-    // place below.
+    // are NOT the locked 17 is a wrong board: remove it and seed
+    // the canonical board in its place below.
     const empty = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length === 0);
     const finished = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length > 0);
     if (finished) {
-      if (padsMatchLocked17((finished.config as Record<string, unknown> | undefined)?.pads)) return project;
+      if (padsMatchLocked17((finished.config as Record<string, unknown> | undefined)?.pads)) {
+        // The finished board stands — but a toggle stripped above
+        // still comes out, so the early return must carry it.
+        return changed ? { ...project, gameTools: tools, controls } : project;
+      }
       tools.splice(tools.indexOf(finished), 1);
-      const oldToggle = controls.findIndex(c => c.action === `audio.toggle.${finished.id}`);
-      if (oldToggle >= 0) controls.splice(oldToggle, 1);
       changed = true;
     }
     if (empty) {
@@ -193,22 +209,6 @@ export function seedYippeeSoundBoard(project: Project): Project {
     };
     tools[index] = nextBoard;
     board = nextBoard;
-    changed = true;
-  }
-  // The one dashboard toggle button (the Bank's model): "Show Sound
-  // Board" shows the board's face on the overlay; the sounds play
-  // from the overlay page either way. Reused by action, never
-  // duplicated — the same shape addCreationControl mints.
-  const toggleAction = `audio.toggle.${board.id}`;
-  if (!controls.some(c => c.action === toggleAction)) {
-    const control: ProjectEvent = {
-      id: crypto.randomUUID(),
-      label: `Show ${board.name}`,
-      action: toggleAction,
-      detail: 'Press once to show; press the same button again to remove.',
-      toolIds: [board.id],
-    };
-    controls.push(control);
     changed = true;
   }
   if (!changed) return project;

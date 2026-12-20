@@ -167,8 +167,8 @@ function yippeeProject() {
   // No sequence controls are minted for the lists: the draw control
   // is each picker's own dashboard panel, so nothing is added to
   // the host's remote. (The heal does mint the pre-existing
-  // Background-only and Show Sound Board controls — those belong
-  // to other seeds, not to these lists.)
+  // Background-only control — that belongs to another seed, not to
+  // these lists; there is no Show Sound Board control anymore.)
   const listControl = healed.controls.find((c) => ['movie clip', 'tv theme songs', 'name that artist'].includes((c.label || '').toLowerCase()) || (c.toolIds || []).some((id) => pickers.some((p) => p.id === id)));
   assert.equal(listControl, undefined, 'the seed mints no dashboard buttons for the lists');
   // Idempotent: a second heal changes nothing.

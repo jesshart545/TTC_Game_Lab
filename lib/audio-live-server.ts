@@ -1,7 +1,7 @@
 import { getDb } from './db';
 import type { Project } from './project';
 import { freshDjState, publicDjState, djTransition, deckTrackKeys, type DjAction, type DjState } from './dj-deck';
-import { freshSoundBoardState, publicSoundBoardState, soundBoardTransition, type SoundBoardAction, type SoundBoardState } from './sound-board';
+import { freshSoundBoardState, publicSoundBoardState, soundBoardTransition, soundVolume, type SoundBoardAction, type SoundBoardState } from './sound-board';
 
 // The live audio tools' server store — the DJ Deck and the Sound
 // Board (lib/bank-server.ts is the pattern). One table holds either
@@ -50,14 +50,14 @@ export async function resetAudioStates(db: NonNullable<ReturnType<typeof getDb>>
     }
     if (tool.type === 'sound-board') {
       const previous = states.sounds[tool.id];
-      const next: SoundBoardState = { ...freshSoundBoardState(), visible: previous?.visible ?? false, version: (previous?.version ?? 0) + 1 };
+      const next: SoundBoardState = { ...freshSoundBoardState(), visible: previous?.visible ?? false, volume: soundVolume(previous), version: (previous?.version ?? 0) + 1 };
       await db`UPDATE live_audio_states SET data=${next},version=${next.version} WHERE project_id=${project.id} AND tool_id=${tool.id}`;
     }
   }
 }
 
 const DJ_ACTIONS: DjAction[] = ['play', 'pause', 'stop', 'next', 'previous', 'merge', 'play-track', 'toggle'];
-const SOUND_ACTIONS: SoundBoardAction[] = ['play-pad', 'stop-pad', 'toggle'];
+const SOUND_ACTIONS: SoundBoardAction[] = ['play-pad', 'stop-pad', 'toggle', 'set-volume'];
 
 export async function changeAudio(db: NonNullable<ReturnType<typeof getDb>>, project: Project, toolId: string, action: string, expectedVersion?: number, arg?: string) {
   const tool = project.gameTools.find(t => t.id === toolId && t.enabled && (t.type === 'dj-deck' || t.type === 'sound-board'));

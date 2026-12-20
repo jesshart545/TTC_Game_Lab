@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), load = require('./load.cjs');
-const { cleanSoundPads, soundPadsOf, freshSoundBoardState, soundBoardTransition } = load('lib/sound-board.ts');
+const { cleanSoundPads, soundPadsOf, freshSoundBoardState, soundBoardTransition, soundVolume } = load('lib/sound-board.ts');
 const { clampDjCrossfadeSeconds, cleanDeckKeyList, deckTracks, deckTrackKeys, freshDjState, djTransition, walkDjPlayback } = load('lib/dj-deck.ts');
 const { toolDefaults } = load('lib/game-tools.ts');
 const { SHELF_LIBRARY, shelfRoute } = load('lib/workshop-libraries.ts');
@@ -117,7 +117,21 @@ const T0 = 1_000_000;
   assert.equal(s.pads.p2.playing, true, 'pads sound independently');
   s = soundBoardTransition(s, 'toggle', T0 + 400);
   assert.equal(s.visible, true, 'toggle shows the board face');
-  console.log('PASS: sound board pads play and stop independently; the face toggles.');
+  // Volume (Jessica, 2026-12-19): one host volume per board,
+  // 0–100, default 100 — a state saved before the control reads
+  // as full volume, never silent.
+  assert.equal(soundVolume(freshSoundBoardState()), 100, 'a fresh board plays at full volume');
+  assert.equal(soundVolume(null), 100, 'a state from before the volume control reads as full volume');
+  assert.equal(soundVolume({}), 100, 'a volume that is not a number reads as full volume');
+  s = soundBoardTransition(s, 'set-volume', T0 + 500, '75');
+  assert.equal(soundVolume(s), 75, 'set-volume moves the volume');
+  assert.equal(soundVolume(soundBoardTransition(s, 'set-volume', T0 + 600, '150')), 100, 'volume clamps at 100');
+  assert.equal(soundVolume(soundBoardTransition(s, 'set-volume', T0 + 700, '-10')), 0, 'volume clamps at 0');
+  assert.equal(soundBoardTransition(s, 'set-volume', T0 + 800, '75'), s, 'setting the same volume changes nothing');
+  assert.equal(soundBoardTransition(s, 'set-volume', T0 + 900, 'abc'), s, 'an invalid volume changes nothing');
+  s = soundBoardTransition(s, 'play-pad', T0 + 1000, 'p1');
+  assert.equal(s.pads.p1.playing, true, 'pads still play after a volume change');
+  console.log('PASS: sound board pads play and stop independently; the face toggles; the host volume defaults to full and clamps 0–100.');
 }
 
 // ---------- the DJ deck state layer: DJ controls + song blending ----------
@@ -201,6 +215,15 @@ const T0 = 1_000_000;
   }
   assert(deckPanel.includes('Merge ⤵'), 'the deck panel\'s Merge button names the blend');
   assert(boardPanel.includes('"play-pad"') && boardPanel.includes('"stop-pad"'), 'the sound board panel fires and stops pads');
+  // Volume (Jessica, 2026-12-19): the small sound board carries a
+  // volume control alongside the pads, sending set-volume to the
+  // shared state — and the engine never loops a pad (one press =
+  // one play) and reads the shared volume for every sound.
+  assert(boardPanel.includes('"set-volume"') && boardPanel.includes('type="range"') && boardPanel.includes('Volume'), 'the sound board panel carries a volume slider');
+  const engine = read('components/SoundBoardPlayer.tsx');
+  assert(engine.includes('loop={false}') && !engine.includes('edits?.loop'), 'the engine never loops a pad, whatever the clip settings say');
+  assert(engine.includes('soundVolume'), 'the engine plays at the shared volume');
+  assert(read('app/api/live/[slug]/audio/route.ts').includes("'set-volume'"), 'the live audio route accepts set-volume');
   const publishedDash = read('app/published/[slug]/page.tsx');
   assert(publishedDash.includes('DjDeckHostPanel') && publishedDash.includes('SoundBoardHostPanel'), 'the published host dashboard renders both music panels');
   assert(publishedDash.includes('useLiveAudio'), 'the published dashboard reads the shared audio state');
