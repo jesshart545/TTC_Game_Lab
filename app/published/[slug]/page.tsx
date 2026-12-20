@@ -23,7 +23,7 @@ import TimerValuePicker from "../../../components/TimerValuePicker";
 import { singleTimerTool, timerAction } from "../../../lib/timer-controls";
 import YouTubeHostPanel from "../../../components/YouTubeHostPanel";
 import type { YouTubeClipCard } from "../../../lib/youtube";
-import { safeYoutubePlacement } from "../../../lib/youtube";
+import { safeYoutubePlacement, clipCardCycleCommand, clipCardStepCommand } from "../../../lib/youtube";
 import { useParams } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import { loadPublishedProjectFromServer, Project, ProjectEvent, YIPPEE_KI_YAY_PROJECT_ID } from "../../../lib/project";
@@ -84,9 +84,32 @@ export default function PublishedDashboard() {
       throw new Error((await response.json()).error || "Trigger failed.");
     }
   }
+  // The Clip Card button's next step, from the LIVE YouTube state
+  // (Jessica, 2026-12-20): the host stages a clip on the Clip Card,
+  // then the button displays it paused, plays it, and hides it — the
+  // next step is whatever the live card state says, so it survives
+  // reloads and new tabs. Nothing staged means no next step.
+  async function clipCardNextCommand(): Promise<Record<string, unknown> | null> {
+    if (!hostKey) throw new Error("Open the private dashboard link from your builder to enable controls.");
+    const response = await fetch(`/api/live/${encodeURIComponent(slug)}/youtube?mode=status`, { headers: { "x-host-key": hostKey }, cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not check the Clip Card.");
+    return clipCardCycleCommand(data.state ?? null, "US");
+  }
   async function perform(control:ProjectEvent){
     if(!project)return;
     const card=cardControl(control.action);if(card){await cards.command(card.toolId,card.action);return;}
+    // The Clip Card's step actions (Jessica, 2026-12-20): a step is a
+    // YouTube command for the staged card, not a control event — the
+    // dashboard posts the YouTube action and the overlay renders the
+    // resulting youtube event. The step's own action is the command,
+    // so it never needs the live state to run.
+    if (control.action.startsWith('youtube.clip.')) {
+      const body = clipCardStepCommand(control.action);
+      if (!body) return;
+      await post({ youtube: body });
+      return;
+    }
     // The YouTube button does nothing to fire: the video card is
     // already on the dashboard all the time (Jessica, 2026-12-17),
     // to be pushed to the overlay every time a video is added.
@@ -107,6 +130,20 @@ export default function PublishedDashboard() {
   async function trigger(control:ProjectEvent){
     if(!project)return;
     try{
+      // The Clip Card button (Jessica, 2026-12-20 15:56–16:03 CST): it
+      // calls the staged clip card to the published overlay — display
+      // paused, play, hide — driven by the LIVE card state, never by
+      // a fixed chain position. The old chain played the Yippee drop
+      // video instead of the card. The card appears full screen over
+      // the background and stays up until the hide press; it never
+      // hides on its own.
+      if (project.id === YIPPEE_KI_YAY_PROJECT_ID && control.action === 'sequence' && !control.sequenceOnly && (control.label || '').trim().toLowerCase() === 'clip card') {
+        const command = await clipCardNextCommand();
+        if (!command) { setStatus("Stage a clip on the Clip Card first."); return; }
+        await post({ youtube: command });
+        setStatus(command.action === "display" ? "Clip Card displayed on the overlay." : command.action === "resume" ? "Clip Card playing on the overlay." : "Clip Card hidden from the overlay.");
+        return;
+      }
       if(control.action==='sequence'){
         if(sequence.current&&!sequence.current.signal.aborted)return;const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);
         setStatus('Running '+control.label+'. Keep this dashboard open.');

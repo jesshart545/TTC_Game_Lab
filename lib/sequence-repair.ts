@@ -9,7 +9,7 @@ import { seedYippeeDropButton } from './yippee-drop-button';
 import { seedYippeeBackground } from './yippee-background';
 import { YIPPEE_MOVIE_TITLES, YIPPEE_TV_THEME_SONGS, YIPPEE_NAME_THAT_ARTIST_SONGS } from './yippee-clip-lists';
 import { assetIsReferenced } from './published-assets';
-import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, type YouTubeClipCard, type YouTubePlacement } from './youtube';
+import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_PLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION, type YouTubeClipCard, type YouTubePlacement } from './youtube';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -1038,48 +1038,96 @@ function seedWyrCycle(project: Project): Project {
 }
 
 /** The Clip Card cycle for Yippee Ki Yay (Jessica, 2026-12-20):
- *  the Clip Card button is a 3-press sequence — show paused →
- *  play → hide — and NO code enforced its mode: seedYippeeClipCard
- *  only seeds the clip-card config data, not the button sequence,
- *  and the generic repairCycleSequenceModes only covers
- *  question-card 3-step, random-picker 2-step and wheel 3-step —
- *  YouTube tools are NOT covered. If the sequence were in mode
- *  'all', one press would show+play+hide and nothing would
+ *  the Clip Card button is a 3-press sequence — display the staged
+ *  card paused → play it → hide it — and NO code enforced its shape:
+ *  seedYippeeClipCard only seeds the clip-card config data, not the
+ *  button sequence, and the generic repairCycleSequenceModes only
+ *  covers question-card 3-step, random-picker 2-step and wheel
+ *  3-step — YouTube tools are NOT covered. If the sequence were in
+ *  mode 'all', one press would show+play+hide and nothing would
  *  appear, and its live press behavior has never been tested (no
- *  test run has reached Step 4 Clip Card yet). This seed forces
- *  the mode to per-press so the test does not stop again at
- *  Step 4; if it was already per-press, the seed is a no-op.
+ *  test run has reached Step 4 Clip Card yet).
  *
- *  The seed forces ONLY the mode, and deliberately preserves
- *  both the sequence's toolIds and its chain steps exactly:
- *  the clip display is driven by the YouTube panel/callback
- *  path, not by a control action — there is no control action
- *  that displays the clip card — so the steps' existing targets
- *  are the live wiring and must not be re-pointed. And the
- *  sequence must NOT be anchored to the youtube tool: both
- *  dashboards intercept a control whose toolIds include an
+ *  On 2026-12-20 15:56–15:57 CST Jessica reported the staged clip
+ *  card never reached the overlay — pressing the button replayed
+ *  the Yippee Ki Yay drop video instead. The live chain pointed at
+ *  the drop video's play/stop controls: the button was renamed
+ *  "Clip Card" on 2026-12-18 without ever being rewired, and the
+ *  old seed deliberately preserved the chain on the assumption that
+ *  "the steps' existing targets are the live wiring" — they were
+ *  not. This seed now rewrites the chain to the canonical shape:
+ *  three hidden step controls carrying the clip-card actions
+ *  (youtube.clip.display / play / hide, lib/youtube.ts), which the
+ *  dashboards translate into the YouTube display/resume/hide
+ *  command for the live card state. The drop-video steps are gone
+ *  — the button can never play the drop video again — and the
+ *  separate "Play Yippee-Ki-Yay Drop" button is untouched.
+ *
+ *  The card appears full screen over the background and stays up
+ *  until the hide press (Jessica, 2026-12-20 16:03 CST); it never
+ *  hides on its own — unlike the Yippee clip and the opening
+ *  sequence clip, which play on one press and hide as soon as they
+ *  finish. The sequence must NOT be anchored to the youtube tool:
+ *  both dashboards intercept a control whose toolIds include an
  *  enabled youtube tool (the draft trigger() opens the private
  *  YouTube search instead of firing it; the published perform()
- *  no-ops it), so setting toolIds to [youtubeId] would break
- *  the button outright. A missing Clip Card sequence is NOT
- *  minted, for the same reason — invented steps could point at
- *  nothing that displays the clip.
+ *  no-ops it), so setting toolIds to [youtubeId] would break the
+ *  button outright. A missing Clip Card sequence is NOT minted —
+ *  invented steps would point at nothing the host staged.
  *
  *  Gated on the Yippee project only, like the other seeds.
- *  Idempotent: a second run finds the sequence already per-press
- *  and returns the same project reference. */
+ *  Idempotent: a second run finds the canonical cycle already in
+ *  place and returns the same project reference. */
 function seedClipCardCycle(project: Project): Project {
   if (project.id !== YIPPEE_PROJECT_ID) return project;
   const youtube = (project.gameTools || []).find(t => t.type === 'youtube' && t.enabled);
   if (!youtube) return project;
-  let changed = false;
   const isClipCardSequence = (c: ProjectEvent): boolean => c.action === 'sequence' && !c.sequenceOnly && norm(c.label || '') === 'clip card';
   if (!(project.controls || []).some(isClipCardSequence)) return project;
-  const controls = (project.controls || []).map((c): ProjectEvent => {
+  let controls = [...(project.controls || [])];
+  let changed = false;
+  // The three hidden step controls, reused by action exactly as the
+  // editor and the repair do; minted sequenceOnly if missing.
+  const workingForButtons: Project = { ...project, controls };
+  const stepDefs = [
+    { action: YOUTUBE_CLIP_CARD_DISPLAY_ACTION, label: 'Show Clip Card', detail: 'Display the staged Clip Card on the overlay, paused.' },
+    { action: YOUTUBE_CLIP_CARD_PLAY_ACTION, label: 'Play Clip Card', detail: 'Play the displayed Clip Card.' },
+    { action: YOUTUBE_CLIP_CARD_HIDE_ACTION, label: 'Hide Clip Card', detail: 'Hide the Clip Card from the overlay and restore the background.' },
+  ] as const;
+  const stepButtons: ProjectEvent[] = stepDefs.map(def => {
+    let button = controls.find(c => c.action === def.action);
+    if (!button) {
+      button = {
+        ...assignControlAction(workingForButtons, { id: crypto.randomUUID(), label: def.label, action: '', detail: '', sequenceOnly: true }, def.action),
+        detail: def.detail,
+      };
+      controls = [...controls, button];
+      changed = true;
+    }
+    return button;
+  });
+  // The ONE "Clip Card" cycle: 3 steps, display → play → hide, one
+  // press per step. Any sequence called "Clip Card" is rewritten to
+  // this shape in place (same id, so dashboard references survive).
+  // Other sequences are untouched — the Drop button is a single
+  // asset.show control, and Play Opener is its own sequence.
+  const chainOk = (seq: ProjectEvent): boolean => {
+    const chain = seq.chain || [];
+    return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
+      && (seq.toolIds || []).length === 0
+      && chain.length === 3
+      && chain.every((step, i) => step?.kind === 'control' && step?.refId === stepButtons[i].id);
+  };
+  const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
+    { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[0].id, label: 'Clip Card · Display staged card', timing: { mode: 'immediate' } },
+    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[1].id, label: 'Clip Card · Play card', timing: { mode: 'immediate' } },
+    { id: oldChain[2]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[2].id, label: 'Clip Card · Hide card', timing: { mode: 'immediate' } },
+  ]);
+  controls = controls.map((c): ProjectEvent => {
     if (!isClipCardSequence(c)) return c;
-    if (c.buttonMode === 'chain' && c.sequenceMode === 'per-press') return c;
+    if (chainOk(c)) return c;
     changed = true;
-    return { ...c, buttonMode: 'chain', sequenceMode: 'per-press' };
+    return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [], chain: canonicalChain(c.chain || []) };
   });
   if (!changed) return project;
   return { ...project, controls };

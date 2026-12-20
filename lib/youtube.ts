@@ -338,3 +338,46 @@ export function clipCardNextAction(runtime: YouTubeClipCardRuntime): "display" |
   if (runtime === "playing" || runtime === "held") return "hide";
   return null;
 }
+
+/** The three dashboard step actions for the Clip Card button (Jessica,
+ *  2026-12-20 15:56–16:03 CST): the button's live chain used to point
+ *  at the Yippee drop video's play/stop controls, so pressing it
+ *  replayed the drop video instead of showing the staged clip card.
+ *  These are the canonical steps — display the staged card, play the
+ *  displayed card, hide the card — and the heal rewrites the button's
+ *  chain to hidden controls carrying exactly these actions, so the
+ *  saved wiring can never play the drop video again. They are
+ *  dashboard commands, not runtime runs: the dashboards translate
+ *  them into the YouTube display/resume/hide command for the live
+ *  card state. */
+export const YOUTUBE_CLIP_CARD_DISPLAY_ACTION = "youtube.clip.display";
+export const YOUTUBE_CLIP_CARD_PLAY_ACTION = "youtube.clip.play";
+export const YOUTUBE_CLIP_CARD_HIDE_ACTION = "youtube.clip.hide";
+export const YOUTUBE_CLIP_CARD_STEP_ACTIONS = [YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_PLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION] as const;
+export type YoutubeClipCardStepAction = typeof YOUTUBE_CLIP_CARD_STEP_ACTIONS[number];
+
+/** The YouTube command a single Clip Card step action sends — the
+ *  step's own action, so a fired step never needs the live state:
+ *  display and hide act on the prepared card the server holds (the
+ *  client sends only the card id), and play resumes it. */
+export function clipCardStepCommand(action: string): Record<string, unknown> | null {
+  if (action === YOUTUBE_CLIP_CARD_DISPLAY_ACTION) return { action: "display", cardId: YOUTUBE_CLIP_CARD_ID, region: "US" };
+  if (action === YOUTUBE_CLIP_CARD_PLAY_ACTION) return { action: "resume" };
+  if (action === YOUTUBE_CLIP_CARD_HIDE_ACTION) return { action: "hide", cardId: YOUTUBE_CLIP_CARD_ID, region: "US" };
+  return null;
+}
+
+/** The YouTube command for the Clip Card button's next press, derived
+ *  from the LIVE card state (the panel's removed cycle() did exactly
+ *  this): display the staged card paused, play the displayed card,
+ *  hide the playing or held card. Empty (nothing staged) has no
+ *  command — the host stages a clip first. The card appears full
+ *  screen over the background and stays up until the hide press
+ *  (Jessica, 2026-12-20 16:03 CST); it never hides on its own. */
+export function clipCardCycleCommand(state: YouTubeState | null, region = "US"): Record<string, unknown> | null {
+  const next = clipCardNextAction(clipCardRuntime(state));
+  if (next === "display") return { action: "display", cardId: YOUTUBE_CLIP_CARD_ID, region };
+  if (next === "play") return { action: "resume" };
+  if (next === "hide") return { action: "hide", cardId: YOUTUBE_CLIP_CARD_ID, region };
+  return null;
+}

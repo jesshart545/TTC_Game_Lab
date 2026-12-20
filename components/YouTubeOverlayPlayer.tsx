@@ -216,8 +216,15 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   // content underneath is untouched until the host displays it. The
   // card has no "Video length" label: the live composition is exactly
   // frame + video + bow.
+  // Full screen over the background (Jessica, 2026-12-20 16:03 CST):
+  // the displayed card covers the original background completely —
+  // the section is opaque black behind the 16:9 card, so no looping
+  // background shows through on any viewport — and it stays up until
+  // the host hides it with the button. It never hides on its own:
+  // unlike a plain clip, a card that reaches its end pauses and
+  // holds, and the overlay only clears it on hide.
   if (state.card && !monitor) {
-    return <section aria-label="YouTube Clip Card" style={{ position: "absolute", inset: 0, zIndex: 80, display: hidden ? "none" : "block", visibility: state.backstage ? "hidden" : "visible" }}>
+    return <section aria-label="YouTube Clip Card" style={{ position: "absolute", inset: 0, zIndex: 80, background: "#000", display: hidden ? "none" : "block", visibility: state.backstage ? "hidden" : "visible" }}>
       <YouTubeClipCardView card={state.card} timerVideo={timerVideo} video={<><div ref={root} style={{ width: "100%", height: "100%" }} />{error && <p role="alert" style={{ position: "absolute", inset: 0, padding: 24, background: "#101827", color: "white" }}>{error}</p>}</>} />
     </section>;
   }
