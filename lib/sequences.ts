@@ -73,7 +73,20 @@ export async function runSequence(project:Project,control:ProjectEvent,execute:(
    signal.addEventListener('abort',cancel,{once:true});
   });
   if(signal.aborted)return;
-  await execute(step.control);
-  if(control.sequenceMode==='per-press'&&!signal.aborted)progress[control.id]={signature,next:(index+1)%steps.length};
+  // A failed step must not deadlock the button on that step
+  // (Yippee staging, 2026-12-19): the Dec 18 Would You Rather draw
+  // was still showing, so the draw step threw "Remove the current
+  // item before drawing another" — and the progress line below only
+  // ran after a successful execute, so the button stayed on step 1
+  // (draw) forever and could never reach step 2 (hide) to clear the
+  // stale image. The progress advances even when the step throws,
+  // so the next press reaches the hide/clear step. The error still
+  // propagates (the caller catches it into the feedback line as
+  // today); nothing is shown on the dashboard about it.
+  try {
+   await execute(step.control);
+  } finally {
+   if(control.sequenceMode==='per-press'&&!signal.aborted)progress[control.id]={signature,next:(index+1)%steps.length};
+  }
  }
 }

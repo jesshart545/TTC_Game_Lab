@@ -139,12 +139,16 @@ test('a deck sign/backdrop moment is staged only when its backdrop is placed', (
 // --- Source contracts: writers and renderers honor the split ------------------
 test('source contracts: overlay renderers read placement; placement writers never un-file', () => {
   const page = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
-  assert.equal(page.split('project.assets.filter(a => assetPlaced(a) && a.url)').length - 1, 1, 'the draft-overlay copy renders placed assets only — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
+  // The draft-overlay copy still renders placed assets only — and
+  // since the 2026-12-19 overlay-send fix it also accepts a storage
+  // key: the site strips the stored URL off saved files, so a placed
+  // asset whose URL was stripped must still render (from its key).
+  assert.equal(page.split('project.assets.filter(a => assetPlaced(a) && (a.url || a.storageKey))').length - 1, 1, 'the draft-overlay copy renders placed assets only — the duplicated preview-panel copy is gone with the Create-step preview (Jessica, 2026-12-12/13)');
   assert(!/inProject:\s*false/.test(page), 'the project page contains no inProject:false write anymore');
   assert(!page.includes('inOverlayBuild: true, role: "background" as const'), 'the Talk tap-to-place backdrop door is gone — backdrops ask Jewel instead (Jessica, 2026-12-12)');
   assert(page.includes('inOverlayBuild: true, role }'), 'backdrop placement still moves through the placement field');
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-  assert(published.includes('assetPlaced(asset) && asset.url'), 'the published overlay renders placed assets only');
+  assert(published.includes('assetPlaced(asset) && (asset.url || asset.storageKey)'), 'the published overlay renders placed assets only');
   const stageReview = fs.readFileSync('components/StageReview.tsx', 'utf8');
   assert(stageReview.includes('assetPlaced(a) && a.url'), 'the stage review renders placed assets only');
   const buildSpace = fs.readFileSync('components/BuildSpace.tsx', 'utf8');

@@ -111,7 +111,7 @@ export default function PublishedProject() {
     return () => { cancelled = true; if (timer) window.clearTimeout(timer); };
   }, [slug]);
   if (!project) return <div className="runtime-page overlay-clean" role="status">{loading ? "Loading published experience…" : loadError || "Project not published."}</div>;
-  const placedAssets = (project.assets || []).filter(asset => assetPlaced(asset) && asset.url);
+  const placedAssets = (project.assets || []).filter(asset => assetPlaced(asset) && (asset.url || asset.storageKey));
   const backgroundAsset = runtime.backgroundKey ? project.assets.find(asset => (asset.storageKey || asset.name) === runtime.backgroundKey) || placedAssets.find(asset => asset.role === "background") : placedAssets.find(asset => asset.role === "background");
   const layerAssets = placedAssets.filter(asset => asset.role !== "background" && !isYoutubePackageArt(asset.url));
   // Defect 1 (Jessica, 2026-12-17 21:20 CST): when a pull is triggered the main background is hidden and replaced by the question card — the card must not sit as a panel over the still-visible backdrop. The live card states win over the runtime's local ones (the card commands travel through the server, so the runtime's states are never updated live — the same merge RuntimeActionLayers reads). When the card is hidden (press 3) or a clip ends, the states clear and the looping background comes back.
