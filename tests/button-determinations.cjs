@@ -55,8 +55,10 @@ const flip = coinResult.project.controls.find(c => c.id === coinResult.controlId
 factsEq(buttonFacts(flip, coinResult.project), { does: 'Flips the coin', clicks: 'Every click flips again', effect: true });
 const youtube = { id: 'yt', name: 'YouTube search', type: 'youtube', enabled: true, config: {} };
 const ytResult = addCreationControl({ ...base(), gameTools: [youtube] }, 'tool', 'yt');
-const ytControl = ytResult.project.controls.find(c => c.id === ytResult.controlId);
-factsEq(buttonFacts(ytControl, ytResult.project), { does: 'Opens YouTube search', clicks: 'Search stays on the dashboard', effect: false });
+assert.equal(ytResult.project.controls.length, 0, 'wiring YouTube search mints no dashboard button — the host scrolls down to the search panel');
+assert.equal(ytResult.controlId, 'yt');
+const ytControl = { id: 'yt-open', label: 'Open YouTube search', action: 'tool.yt', detail: 'Open YouTube search in the host dashboard.', toolIds: ['yt'] };
+factsEq(buttonFacts(ytControl, { ...base(), gameTools: [youtube] }), { does: 'Opens YouTube search', clicks: 'Search stays on the dashboard', effect: false });
 const seqProject = base();
 factsEq(buttonFacts({ id: 's1', label: 'Big moment', action: 'sequence', sequenceMode: 'per-press', chain: [] }, seqProject), { does: 'Runs its steps', clicks: 'One step per click', effect: false });
 factsEq(buttonFacts({ id: 's2', label: 'Big moment', action: 'sequence', chain: [] }, seqProject), { does: 'Runs its steps', clicks: 'One click runs all its steps', effect: false });

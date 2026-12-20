@@ -116,9 +116,19 @@ function addVisibleCreationControl(project:Project,kind:'asset'|'tool'|'composit
  const composition=kind==='composition'?project.compositions?.find(c=>c.id===id):undefined;
  if(!asset&&!tool&&!composition)throw new Error('This creation is unavailable.');
  if(tool?.type==='youtube'){
-  const existing=project.controls.find(c=>c.action===`tool.${id}`);
-  const control:ProjectEvent=existing?{...existing,toolIds:[id]}:{id:crypto.randomUUID(),label:'Open YouTube search',action:`tool.${id}`,toolIds:[id],detail:'Open private YouTube search on the host dashboard. Videos appear on the overlay only after Play on overlay.'};
-  return {project:{...project,controls:existing?project.controls.map(c=>c.id===existing.id?control:c):[...project.controls,control],gameTools:project.gameTools.map(t=>t.id===id?{...t,inToolbox:true,inOverlayBuild:false,config:{...t.config,triggerOnly:true}}:t)},controlId:control.id};
+  // YouTube search has no dashboard button (Jessica, 2026-12-19
+  // 19:07–19:09 CST): "we dont need a button to pull up the
+  // youtube search if we can just scroll down to the youtube
+  // search." The search panel is already on the dashboard further
+  // down (the "Private YouTube tool" section, rendered from the
+  // enabled youtube tool, not from a button), so wiring the tool
+  // only places it in the toolbox — triggerOnly, never on the
+  // overlay build — and mints no control. A stale `tool.<id>`
+  // control for it comes out with the wiring, so re-wiring never
+  // brings the button back. controlId is the tool id: there is no
+  // button to select, and callers that map controls by id simply
+  // find no match.
+  return {project:{...project,controls:project.controls.filter(c=>c.action!==`tool.${id}`),gameTools:project.gameTools.map(t=>t.id===id?{...t,inToolbox:true,inOverlayBuild:false,config:{...t.config,triggerOnly:true}}:t)},controlId:id};
  }
  if(tool?.type==='countdown'){
   const controls=[...project.controls];

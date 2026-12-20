@@ -1022,7 +1022,7 @@ export default function ProjectWorkspace() {
     // project) until the designer explicitly saves it, so backing out creates nothing.
     if (type !== "blank-board" && type !== "trivia-board") persist(next);
 
-    if(type === "youtube") { setPreviewMode("dashboard");setSideBySideTesting(true); setAssetStatus("YouTube tool is in your dashboard toolbox. Choose where it belongs and what dashboard control should open it, then test in the paired previews."); return; }
+    if(type === "youtube") { setPreviewMode("dashboard");setSideBySideTesting(true); setAssetStatus("YouTube tool is in your dashboard toolbox. Scroll down to it on the dashboard to search, then test in the paired previews."); return; }
 
     // Selecting a template starts a workspace creation. It is not in the dashboard toolbox yet.
     if (type !== "trivia-board" && type !== "blank-board") {
@@ -1084,7 +1084,11 @@ export default function ProjectWorkspace() {
   function assignToolToButton(controlId:string, tool:GameTool) {
     if (!project) return; const control=project.controls.find(c=>c.id===controlId); if(!control)return;
     const current=control.toolIds||[]; if(current.includes(tool.id))return;
-    if ((tool.type==="youtube" && current.length>0) || current.some(id=>project.gameTools.find(t=>t.id===id)?.type==="youtube")) {setAssetStatus("YouTube search uses its own private dashboard button. Assign it to an empty button.");return;}
+    // YouTube search has no dashboard button (Jessica, 2026-12-19):
+    // it cannot be assigned to one — assigning it would mint the
+    // `tool.<id>` button that was removed. A button that already
+    // carries a youtube tool (legacy) takes no second tool either.
+    if (tool.type==="youtube" || current.some(id=>project.gameTools.find(t=>t.id===id)?.type==="youtube")) {setAssetStatus("YouTube search has no dashboard button — scroll down to it on the dashboard to search.");return;}
     if(current.length>=2){setAssetStatus("A dashboard button can hold a maximum of 2 tools.");return;}
     updateControl(controlId,{toolIds:[...current,tool.id],detail:[...current,tool.id].map(id=>project.gameTools?.find(t=>t.id===id)?.name).filter(Boolean).join(" + "),action:current.length===0?`tool.${tool.id}`:control.action});
   }
