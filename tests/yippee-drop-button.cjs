@@ -28,6 +28,14 @@ const renamed = { ...dropAsset, name: 'three-strikes-fall.mp4' };
 assert.deepEqual(roundTrip(findYippeeDropClip(yippee([renamed]))), { kind: 'asset', key: 'three-strikes-fall.mp4' });
 assert.equal(findYippeeDropClip(yippee([])), null);
 assert.equal(findYippeeDropClip(yippee([{ name: 'yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp3', type: 'audio/mpeg', url: 'https://example.test/yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp3' }])), null);
+// A saved Library video carries its storageKey, not a url (the
+// site strips the expiring presigned address on save) — it still
+// counts, because the runtime resolves the playable address from
+// the key at play time. An asset with neither a url nor a
+// storageKey still counts as nothing — there is no playable
+// address to resolve.
+const keyOnly = { ...dropAsset, url: '', storageKey: DROP_FILE };
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([keyOnly]))), { kind: 'asset', key: DROP_FILE });
 assert.equal(findYippeeDropClip(yippee([{ ...dropAsset, url: '' }])), null);
 const comp = { id: 'comp-drop', name: 'New Action Package', duration: 13, inProject: true, createdAt: '2026-12-17', clips: [{ id: 'c1', track: 'video', assetName: DROP_FILE, start: 0, duration: 13, volume: 80, fadeIn: 0, fadeOut: 0, playbackRate: 1 }] };
 assert.deepEqual(roundTrip(findYippeeDropClip(yippee([], [], [comp]))), { kind: 'composition', id: 'comp-drop' });
@@ -61,6 +69,14 @@ assert.equal(seeded.controls.filter(c => c.action === button.action).length, 1);
 const healedAgain = healProjectDocument(seeded);
 assert.equal(healedAgain, seeded);
 assert.equal(healedAgain.controls.filter(c => c.action === button.action).length, 1);
+
+// A clip saved with a storageKey and no url still gets its
+// button from the heal — that is the shape a saved Library video
+// is in (the presigned url is stripped on save).
+const keyOnlySeeded = healProjectDocument(yippee([keyOnly]));
+const keyOnlyButton = dropOf(keyOnlySeeded);
+assert(keyOnlyButton, 'heal mints the Drop button for a storageKey-only clip');
+assert.equal(keyOnlyButton.action, `asset.show.${DROP_FILE}`);
 
 // A control already wired to the clip stands — whatever its label
 // — and is never duplicated.
