@@ -14,8 +14,12 @@ import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
  * the normal dashboard trigger, so the same press works in
  * staging and on the live dashboard. The picker renders nothing
  * when the tool has no value buttons — it never invents a
- * control, and it never shows when no question card is up (the
- * parent gates it on a showing card).
+ * control. It is always on the dashboard whenever the timer
+ * tool exists (Jessica, 2026-12-20) — it used to appear only
+ * while a question card was showing, so it vanished the moment
+ * the last card cleared, and it is the only way to set the
+ * value, so the host could not set it before calling a card
+ * or between cards.
  */
 export default function TimerValuePicker({ project, tool, onTrigger }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void> }) {
   const [picked, setPicked] = useState<number | null>(null);
