@@ -28,7 +28,7 @@ import CompositionPlayer, { defaultOverlayResult } from "./CompositionPlayer";
 import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
 
-type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
+type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; wheelPaused?:boolean; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
 
 /** The timer video the runtime hands to the frame and the clip
  *  card (Jessica, 2026-12-20): the video for the host's chosen
@@ -203,18 +203,31 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const choices = (Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : ["Winner"]).map(String);
       let result = "";
       let spinNumber: number | undefined;
-      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; spinCounts.current[tool.id]=(spinCounts.current[tool.id]||0)+1; spinNumber=spinCounts.current[tool.id];
+      let wheelPaused: boolean | undefined;
+      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length];
+        // The Wheel cycle (Jessica, 2026-12-20 06:52 CST): press 1
+        // SHOWS the wheel paused on the overlay, press 2 SPINS it,
+        // press 3 hides it. A spin is a press while the wheel is
+        // already on the overlay, so the gate is the wheel run
+        // already showing — the same gate as the draw below. A show
+        // is not a spin: the spin count stays where it is (the
+        // paused run carries the current count, 0 before any spin),
+        // and only a real spin increments it, so "Total spins" stays
+        // honest. Other projects keep the old behavior — a fire
+        // spins at once.
+        const wheelAlreadyShowing = p.id === YIPPEE_KI_YAY_PROJECT_ID && runsRef.current.some(r => r.tool?.id === tool.id);
+        if (p.id === YIPPEE_KI_YAY_PROJECT_ID && !wheelAlreadyShowing) { spinNumber = spinCounts.current[tool.id] || 0; wheelPaused = true; }
+        else { spinCounts.current[tool.id] = (spinCounts.current[tool.id] || 0) + 1; spinNumber = spinCounts.current[tool.id]; wheelPaused = p.id === YIPPEE_KI_YAY_PROJECT_ID ? false : undefined; }
         // Wheel draw (Yippee Ki Yay, Jessica 2026-12-20): the draw
         // happens on the SPIN — press 2 — not on the show. Press 1
         // shows the wheel with a random segment; drawing then would
         // consume a pool item for a category the wheel never landed
-        // on. A spin is a press while the wheel is already on the
-        // overlay, so the gate is the wheel run already showing.
+        // on. The gate is the shared wheelAlreadyShowing above.
         // The draw lands on the card back there; the dashboard
         // status box tells the host what was drawn (the category,
         // and for a clip category the drawn title) through the
         // onWheelDrawn callback.
-        if (p.id === YIPPEE_KI_YAY_PROJECT_ID && runsRef.current.some(r => r.tool?.id === tool.id)) {
+        if (wheelAlreadyShowing) {
           const target = yippeeWheelDrawTarget(p, result);
           if (target) {
             try {
@@ -248,7 +261,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       // flash-then-black the staging test caught. So a wheel run has
       // no timer; only an explicit hide, a Reset, or a re-spin
       // (which replaces it) removes it.
-      add({ tool, result, spinNumber }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : tool.type === "wheel" ? Infinity : 12);
+      add({ tool, result, spinNumber, wheelPaused }, tool.config.triggerOnly ? Infinity : tool.type === "countdown" ? Math.max(1, Number(config.seconds) || 10) + 3 : tool.type === "poll" ? 3600 : tool.type === "city-crime-scene" ? Infinity : tool.type === "wheel" ? Infinity : 12);
     };
     if (control.action.startsWith("background.show.")) { setBackgroundKey(control.action.slice("background.show.".length)); return; }
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
@@ -431,7 +444,7 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   if(tool.type==='blank-board')return null;
   return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
     {!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
-    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)} faceSrc={wheelFaceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
+    {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} paused={run.wheelPaused ?? false} artSrc={chanceArtUrl(tool,assets)} faceSrc={wheelFaceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
     {tool.type === "random-picker" && <><div>{(Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : []).map(String).join(" · ")}</div><strong role="status">{revealResult ? run.result : "Choosing…"}</strong></>}
     {tool.type === "coin-toss" && <CoinDisplay result={run.result} elapsed={now-run.at} preview={run.id===0} ready={run.coinPhase==='show'} faceColor={String(config.faceColor||"#ffd166")} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#382608")}/>}
     {tool.type === "dice" && <DiceDisplay faceColor={String(config.faceColor||"#f5faff")} pipColor={String(config.pipColor||"#102132")} result={Number(run.result)||1} sides={Math.min(100,Math.max(2,Math.floor(Number(config.sides)||6)))} elapsed={now-run.at} preview={run.id===0} artSrc={chanceArtUrl(tool,assets)}/>}
