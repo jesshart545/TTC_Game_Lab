@@ -71,6 +71,20 @@ deck.gameTools[0].id='list-1';deck.gameTools[0].enabled=true;
 html=face(tool('random-picker',{source:'cards',listId:'list-1'}),deck);
 assert(html.includes('One · Two · Three'),'random picker stands with the items of the card list it draws from');
 
+// A dashboard-only picker never stands (Jessica, 2026-12-20): the
+// three clip lists (Movies, TV Theme Songs, Name That Artist) are
+// host-only — the whole pool must never be visible to the audience,
+// ever. The draw privacy keeps a drawn title off the overlay, but
+// the standing layer rendered the picker's whole pool on the
+// overlay from page load. A normal picker still stands with its
+// whole pool listed, as above.
+assert(!standsOnOverlay(tool('random-picker',{source:'cards',listId:'list-1',dashboardOnly:true})),'a dashboard-only random-picker does NOT stand on the overlay');
+assert(standsOnOverlay(tool('random-picker',{source:'cards',items:['Alpha','Beta','Gamma']})),'a normal random-picker still stands');
+const dashboardOnlyProject=project([tool('card-list',{cards:[{id:'c1',text:'One'},{id:'c2',text:'Two'},{id:'c3',text:'Three'}]}),tool('random-picker',{source:'cards',listId:'list-1',dashboardOnly:true})]);
+dashboardOnlyProject.gameTools[0].id='list-1';dashboardOnlyProject.gameTools[1].id='picker-1';
+const dashboardOnlyLayer=renderToStaticMarkup(React.createElement(StandingTools,{project:dashboardOnlyProject,states:{}}));
+assert(!dashboardOnlyLayer.includes('One')&&!dashboardOnlyLayer.includes('Two')&&!dashboardOnlyLayer.includes('Three')&&!dashboardOnlyLayer.includes('runtime-tool-random-picker'),'a dashboard-only picker contributes no markup to the standing layer — its whole pool stays off the overlay');
+
 // The standing display reads the same config the editors write: change
 // the config and the standing face changes with it.
 const before=face(tool('plinko',{slots:['Red','Blue'],rows:9}));

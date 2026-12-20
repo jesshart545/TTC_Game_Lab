@@ -191,6 +191,28 @@ function yippeeProject() {
   assert.equal(healProjectDocument(other), other, 'a non-Yippee project is not seeded');
 }
 
+// ---------- Part E: a dashboard-only picker never stands on the overlay ----------
+// Jessica, 2026-12-20: none of the lists should ever be visible to
+// the audience, ever. The draw privacy in Part B keeps a drawn title
+// off the overlay, but the standing layer rendered the picker's
+// whole pool — all 100 titles — on both overlays from page load, so
+// the players could see every answer before the first draw. Both
+// overlay paths must refuse a dashboard-only picker outright: the
+// draft overlay through standsOnOverlay, and the published overlay
+// through its own activeTools map (it never calls standsOnOverlay).
+// The guard sits before the standing branch emits its wrapper div,
+// so no empty dark panel is left standing in the picker's place.
+const standingSrc = fs.readFileSync('components/StandingToolFace.tsx', 'utf8');
+assert(standingSrc.includes('if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true;'), 'standsOnOverlay refuses a dashboard-only random-picker — the draft overlay never stands it');
+const publishedOverlaySrc = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
+assert(publishedOverlaySrc.includes('if(activeTool.type==="random-picker"&&activeTool.config?.dashboardOnly===true)return null;'), 'the published overlay returns null for a dashboard-only random-picker before its standing branch');
+// And the seeded Yippee pickers are exactly the dashboard-only kind
+// this guard covers.
+for (const pickerName of ['Movie Clip', 'TV Theme Songs', 'Name That Artist']) {
+  const seeded = healProjectDocument(yippeeProject()).gameTools.find((t) => t.name === pickerName);
+  assert.equal(seeded.config.dashboardOnly, true, `the seeded ${pickerName} picker is dashboard-only, so neither overlay stands it`);
+}
+
 // ---------- Part D: the dashboard panel ----------
 function compileWyrChoosePopup() {
   const exports = {};
