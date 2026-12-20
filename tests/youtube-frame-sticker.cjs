@@ -141,7 +141,11 @@ const overlaySticker=section.querySelector('img[src*="die-hard-gift-bow-sticker.
 assert.equal(overlaySticker.style.left,'10.8%','sticker sits at the clip bottom-left on the overlay');
 assert.equal(overlaySticker.style.top,'58.4%');
 assert.equal(overlaySticker.style.width,'25.6%');
-assert(!/scoreboard|timer/i.test(section.textContent),'no timer or scoreboard with the YouTube frame');
+assert(!/scoreboard/i.test(section.textContent),'no scoreboard with the YouTube frame');
+// The timer IS allowed on the clip card now (Jessica, 2026-12-20:
+// the timer video plays in the clip card's own timer screen) —
+// but only there, never on the bare frame with no clip card.
+assert(!section.querySelector('video[aria-label*="Timer video"]'),'no timer video on the bare YouTube frame');
 assert(statuses.includes('playing'),'clip reports playing');
 // A blocked audible start falls back to muted playback at once:
 // the browser refuses sound, the player mutes and plays, and the

@@ -119,6 +119,17 @@ export const YOUTUBE_CLIP_CARD_ID = "youtube-clip-card-1";
 export const YOUTUBE_CLIP_CARD_BUTTON_ID = "youtube-clip-card-1-button";
 export const YOUTUBE_CLIP_CARD_WIDTH = 1280;
 export const YOUTUBE_CLIP_CARD_HEIGHT = 720;
+/** The clip card's timer screen (Jessica, 2026-12-20): the little
+ *  dark display at the bottom-right of the frame art, where the
+ *  timer video plays when the toggle is Clip. Measured from the
+ *  new art (numbers removed): 1344x756 art x 918–1057, y 680–732
+ *  → 1280x720 card px x 874–1007, y 648–697. The timer video
+ *  renders inside this box with objectFit contain — the clip-card
+ *  video (1224x224) is wider than the screen, so it letterboxes
+ *  on black, invisible against the dark screen, and never spills
+ *  past the screen or distorts. The scoreboard never rides here:
+ *  only the timer video sits in this box. */
+export const YOUTUBE_CLIP_CARD_TIMER_BOX: YouTubeClipCardBox = { x: 874, y: 648, width: 132, height: 50 };
 export const DEFAULT_CLIP_DURATION_SECONDS = 30;
 
 export type YouTubeClipFit = "contain" | "cover";

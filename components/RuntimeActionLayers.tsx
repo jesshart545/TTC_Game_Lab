@@ -8,7 +8,8 @@ import {mediaKind} from "../lib/board-design";
 import {WheelDisplay,DiceDisplay,CoinDisplay,PlinkoDisplay,HigherLowerDisplay,CliffhangerDisplay,wheelColors,wheelVariant} from "./ChanceTools";
 import CityCrimeSceneOverlay from "./CityCrimeSceneOverlay";
 import {nextCoinPhase,type CoinPhase} from "../lib/coin-cycle";
-import {timerAction,timerTransition,type TimerState} from "../lib/timer-controls";
+import {timerAction,timerTransition,singleTimerTool,timerVideoSrc,type TimerState,type TimerVideoTarget} from "../lib/timer-controls";
+import TimerVideo from "./TimerVideo";
 import {coinOutcome} from "../lib/coin-toss";
 import {BoardSurface} from "./BoardDesigner";
 import {GameInfoOverlay, DYNAMITE_BOX} from './GameInfoTools';
@@ -28,6 +29,13 @@ import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
 
 type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
+
+/** The timer video the runtime hands to the frame and the clip
+ *  card (Jessica, 2026-12-20): the video for the host's chosen
+ *  value and spot, with the running state the video element reads
+ *  to play, pause, and resume. Null for every project but Yippee
+ *  Ki Yay, which is the only one with timer videos. */
+export type RuntimeTimerVideo = { toolId: string; target: TimerVideoTarget; seconds: number; running: boolean; remaining: number; at: number; visible: boolean; src: string };
 export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void,onTimerExpired?:(toolId:string)=>void,onWheelDrawn?:(line:string)=>void) {
   const dashboardCallback=useRef(onDashboardAction);dashboardCallback.current=onDashboardAction;
   const wheelDrawnCallback=useRef(onWheelDrawn);wheelDrawnCallback.current=onWheelDrawn;
@@ -85,6 +93,15 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const timerStates=useRef<Record<string,TimerState>>({});
   const coinPhases=useRef<Record<string,CoinPhase>>({});
   const [runs, setRuns] = useState<Run[]>([]);
+  // A ref mirror of the runs, so fire() can tell whether a wheel is
+  // already showing on the overlay (the press-2 spin gate for the
+  // wheel draw) without the callback going stale between presses.
+  const runsRef = useRef<Run[]>([]); runsRef.current = runs;
+  // Bumps on every timer action, so the timer video (derived from
+  // the timer state below) re-points the moment the host flips the
+  // Question/Clip toggle — even while the timer is hidden and no
+  // run changes.
+  const [timerVersion, setTimerVersion] = useState(0);
   const [backgroundKey, setBackgroundKey] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   // Background only (Jessica, 2026-12-17): when true, the overlay
@@ -152,7 +169,12 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       // so a later start, pause/resume, or restart after zero
       // uses it (lib/timer-controls).
       const seconds=timer.operation==='set'&&timer.seconds!=null?timer.seconds:Number(tool.config.seconds)||10;
-      const state=outcomes?.[tool.id]?.timer||timerTransition(timerStates.current[tool.id],timer.operation,seconds,Date.now());timerStates.current[tool.id]=state;
+      // The live server's timer row carries the target and the
+      // chosen seconds in its outcome; a local transition keeps
+      // them on the state. Either way the video reads them from
+      // here, so a toggle flip re-points it at once.
+      const outcomeTimer=outcomes?.[tool.id]?.timer;
+      const state=outcomeTimer?{...outcomeTimer,target:outcomeTimer.target??'question',seconds:(outcomeTimer.seconds??Number(tool.config.seconds))||30}:timerTransition(timerStates.current[tool.id],timer.operation,seconds,Date.now(),timer.operation==='target'?timer.target:undefined);timerStates.current[tool.id]=state;setTimerVersion(v=>v+1);
       // A chosen value also becomes the timer's saved value, so
       // it survives a reload and the next publish: the dashboard
       // callback persists it into the tool config (the builder
@@ -181,7 +203,30 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const choices = (Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : ["Winner"]).map(String);
       let result = "";
       let spinNumber: number | undefined;
-      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; spinCounts.current[tool.id]=(spinCounts.current[tool.id]||0)+1; spinNumber=spinCounts.current[tool.id]; }
+      if (tool.type === "wheel") { if(!choices.length)throw new Error("Add choices to "+tool.name+" in Workshop."); result = choices[crypto.getRandomValues(new Uint32Array(1))[0] % choices.length]; spinCounts.current[tool.id]=(spinCounts.current[tool.id]||0)+1; spinNumber=spinCounts.current[tool.id];
+        // Wheel draw (Yippee Ki Yay, Jessica 2026-12-20): the draw
+        // happens on the SPIN — press 2 — not on the show. Press 1
+        // shows the wheel with a random segment; drawing then would
+        // consume a pool item for a category the wheel never landed
+        // on. A spin is a press while the wheel is already on the
+        // overlay, so the gate is the wheel run already showing.
+        // The draw lands on the card back there; the dashboard
+        // status box tells the host what was drawn (the category,
+        // and for a clip category the drawn title) through the
+        // onWheelDrawn callback.
+        if (p.id === YIPPEE_KI_YAY_PROJECT_ID && runsRef.current.some(r => r.tool?.id === tool.id)) {
+          const target = yippeeWheelDrawTarget(p, result);
+          if (target) {
+            try {
+              cardCommand(target.tool.id, target.action);
+              const drawn = cardRef.current[target.tool.id]?.question?.question;
+              wheelDrawnCallback.current?.(target.clip && drawn ? `Wheel → ${target.category} → ${drawn}` : `Wheel → ${target.category}`);
+            } catch (e) {
+              wheelDrawnCallback.current?.(`Wheel → ${target.category} — ${e instanceof Error ? e.message : 'No draw was made.'}`);
+            }
+          }
+        }
+      }
       if (tool.type === "coin-toss") result = chosen?.result || coinOutcome(crypto.getRandomValues(new Uint32Array(1))[0]);
       if (tool.type === "dice") result = String(1 + Math.floor(Math.random() * Math.min(100,Math.max(2, Math.floor(Number(config.sides) || 6)))));
       if (tool.type === "trivia-list") {
@@ -261,7 +306,29 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     }
     if (!control.toolIds?.length && !control.compositionId && !control.chain?.length) { setFlash(true); later(() => setFlash(false), 700); }
   }, [remove,cardCommand]);
-  return { runs, backgroundKey, backgroundOnly, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId) };
+  // The timer video (Jessica, 2026-12-20): Yippee Ki Yay only — the
+  // video for the host's chosen value and spot, read by the frame
+  // (FrameTimer, dynamite spot) and the clip card (the page passes
+  // it to YouTubeOverlayPlayer). Derived from the timer's live state
+  // — timerVersion bumps on every timer action, so a toggle flip
+  // re-points the video at once — falling back to the tool's saved
+  // value and the Question spot before any timer action. Other
+  // projects get null and keep the code countdown.
+  void timerVersion;
+  const timerProject = latest.current;
+  const timerTool = timerProject ? singleTimerTool(timerProject) : undefined;
+  const timerToolState = timerTool ? timerStates.current[timerTool.id] : undefined;
+  const timerVideo: RuntimeTimerVideo | null = timerProject?.id === YIPPEE_KI_YAY_PROJECT_ID && timerTool ? {
+    toolId: timerTool.id,
+    target: (timerToolState?.target ?? 'question') as TimerVideoTarget,
+    seconds: (timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30,
+    running: timerToolState?.running ?? false,
+    remaining: timerToolState?.remaining ?? ((timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30),
+    at: timerToolState?.at ?? 0,
+    visible: timerToolState?.visible ?? false,
+    src: timerVideoSrc(timerToolState?.target ?? 'question', (timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30),
+  } : null;
+  return { runs, backgroundKey, backgroundOnly, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
 }
 
 
@@ -384,10 +451,14 @@ export function ControlAppearancePreview({control,project,state,states}:{control
  if(asset){const r=control.overlayResult||defaultOverlayResult;return <div aria-label="Appearance preview only" style={{position:'absolute',left:r.x+'%',top:r.y+'%',width:r.width+'%',height:r.height+'%',pointerEvents:'none'}}>{mediaKind(asset)==='video'?<video src={asset.url} muted style={{width:'100%',height:'100%',objectFit:'contain'}}/>:mediaKind(asset)==='audio'?<p>{asset.name} · audio</p>:<img src={asset.url} alt={asset.name} style={{width:'100%',height:'100%',objectFit:'contain'}}/>}</div>;}
  if(!tool)return null;
  // The scoreboard marks always land in the frame's four corner
- // boards (Jessica, 2026-12-17) — the preview uses the same frame
- // visibility as the live overlay, so a preview of the scoreboard
- // matches what the audience sees.
- if(infoTypes.includes(tool.type))return <GameInfoOverlay tool={tool} project={project} state={state||freshCardState()} frameVisible={isQuestionCardFrameVisible(project,states||(state?{[tool.id]:state}:{}))}/>;
+ // boards (Jessica, 2026-12-17). The preview shows the tool's
+ // appearance in the editor, so the marks always render here —
+ // the live overlay's own rule (marks only while a question card
+ // is up) is enforced by QuestionCards on the overlay itself,
+ // not by the editor preview: a preview computed from the
+ // scoreboard's own state alone could never see a question card
+ // up, so gating it here would blank every scoreboard preview.
+ if(infoTypes.includes(tool.type))return <GameInfoOverlay tool={tool} project={project} state={state||freshCardState()} frameVisible={true}/>;
  // Card tools preview as the REAL card (FittedCard, positioned by the
  // card design) — never the generic tool run, which positions by
  // overlayResult, a field the card renderer does not read. A preview
@@ -450,7 +521,7 @@ function motionStyle(run:Run):import("react").CSSProperties{
 // ever move it. The background is forced opaque so the live timer
 // covers the frame art's baked-in "30:00" exactly: one clean timer,
 // never doubled digits.
-function FrameTimer({project,runs,frameVisible,cardShowing}:{project:Project;runs:Run[];frameVisible:boolean;cardShowing:boolean}){
+function FrameTimer({project,runs,frameVisible,cardShowing,timerVideo}:{project:Project;runs:Run[];frameVisible:boolean;cardShowing:boolean;timerVideo:RuntimeTimerVideo|null}){
  const [now,setNow]=useState(Date.now());
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),100);return()=>clearInterval(timer);},[]);
  if(!frameVisible||!cardShowing)return null;
@@ -459,6 +530,18 @@ function FrameTimer({project,runs,frameVisible,cardShowing}:{project:Project;run
  const activeRun=runs.find(r=>r.tool?.type==='countdown');
  const tool=activeRun?.tool??countdownTools[0];
  const total=Number(tool.config.seconds)||10;
+ // Yippee Ki Yay (Jessica, 2026-12-20): the code countdown is
+ // replaced by the timer video. When the toggle is Question (the
+ // default) the video plays in the dynamite spot, standing at the
+ // full value until Start is pressed; when the toggle is Clip the
+ // video plays in the clip card's timer screen instead, so nothing
+ // renders here. Other projects keep the code countdown below.
+ if (project.id === YIPPEE_KI_YAY_PROJECT_ID && timerVideo) {
+   if (timerVideo.target !== 'question') return null;
+   return <div style={{ position: "absolute", left: DYNAMITE_BOX.x + "%", top: DYNAMITE_BOX.y + "%", width: DYNAMITE_BOX.width + "%", height: DYNAMITE_BOX.height + "%", zIndex: 55, pointerEvents: "none" }}>
+     <TimerVideo src={timerVideo.src} target="question" running={timerVideo.running} remaining={timerVideo.remaining} seconds={timerVideo.seconds} at={timerVideo.at} fit="fill" />
+   </div>;
+ }
  let remaining=total;
  if(activeRun){
   remaining=activeRun.timerState?Math.max(0,Math.ceil(activeRun.timerState.remaining-(activeRun.timerState.running?Math.max(0,now-activeRun.timerState.at)/1000:0))):Math.max(0,Math.ceil(total-(now-activeRun.at)/1000));
@@ -501,7 +584,7 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
   // clear and would leave the timer up with no question.
   const frameVisible=isQuestionCardFrameVisible(project,cardStates);
   const cardShowing=isAnyCardShowing(project,cardStates);
-  return <><QuestionCards project={project} states={cardStates}/><FrameTimer project={project} runs={displayRuns} frameVisible={frameVisible} cardShowing={cardShowing}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
+  return <><QuestionCards project={project} states={cardStates}/><FrameTimer project={project} runs={displayRuns} frameVisible={frameVisible} cardShowing={cardShowing} timerVideo={runtime.timerVideo}/>{toolRuns.map((run,index)=><ToolRun key={run.id} run={run} assets={project.assets} index={index} count={toolRuns.length} live={live} slug={project.slug} ccssEntitled={ccssEntitled} onTimerExpired={onTimerExpired ?? runtime.onTimerExpired} frameVisible={frameVisible} cardShowing={cardShowing} spinCount={run.tool?.type==='wheel'?(run.spinNumber||0):0}/>)}{displayRuns.filter(run=>run.message).map(run=><div key={run.id} role="status" style={{position:"absolute",left:"20%",top:"10%",width:"60%",zIndex:40,padding:"1rem",background:"#101b32",color:"white",textAlign:"center"}}>{run.message}</div>)}{runtime.flash && <div aria-label="Triggered effect" style={{position:"absolute",inset:0,background:"#20e8ff44",zIndex:50,pointerEvents:"none"}}/>}
     {/* A placed letter board ALWAYS stands on the overlay with its
     tiles (Jessica, 2026-12-13 — the real game's board is always
     visible; it is the game). Wiring it to a Show button marks it

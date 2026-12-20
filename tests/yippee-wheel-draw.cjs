@@ -164,7 +164,10 @@ function yippeeProject() {
   assert(runtime.includes('wheelDrawnCallback.current?.'), 'the drawn line is reported through the callback, never rendered on the overlay');
   const draft = read('app/project/[id]/page.tsx');
   assert(draft.includes('wheelDrawNote'), 'the draft dashboard holds the wheel-draw line until trigger writes it');
-  assert(draft.includes('if (control.action === "wheel.spin" && wheelDrawNote.current)'), 'a wheel spin writes the wheel-draw line to the status box instead of the generic line');
+  // The draw happens on press 2 of the wheel's primary button, not
+  // on the legacy wheel.spin action — so the trigger writes the
+  // draw line whenever one was handed over, whatever press made it.
+  assert(draft.includes('if (wheelDrawNote.current)'), 'a wheel spin writes the wheel-draw line to the status box instead of the generic line');
   const overlay = read('app/published/[slug]/overlay/page.tsx');
   assert(overlay.includes('useRuntimeActions(project)'), 'the published overlay creates its runtime with no wheel callback — the drawn title never reaches the overlay');
   console.log('PASS: the wheel spin draws behind the scenes and the status box reports the category and the clip title.');

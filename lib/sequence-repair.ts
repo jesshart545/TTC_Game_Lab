@@ -438,6 +438,38 @@ function repairCycleSequenceModes(project: Project): Project {
     const chain = sequence.chain || [];
     const tool = resolveStepTool(project, sequence, chain.length);
     if (!tool) continue;
+    // A wheel chain LONGER than the locked 3 steps (Jessica,
+    // 2026-12-20: the stale 4-step 'all' chain — show, spin, hide,
+    // spin again — hides the wheel on press 3 and re-spins it in
+    // the same press, so it never stays hidden) is truncated to
+    // the locked shape: show, spin, hide, one press per step. The
+    // primary and hide buttons are taken from the chain itself —
+    // the first step pointing at the wheel tool, and the step
+    // pointing at its hide — so nothing is invented; a chain with
+    // no identifiable primary or hide is left alone.
+    if (tool.type === 'wheel' && chain.length > 3) {
+      const controls = working?.controls || project.controls || [];
+      const stepControl = (step: ChainStep) => step.kind === 'control' ? controls.find(c => c.id === step.refId) : undefined;
+      const primaryStep = chain.find(step => stepControl(step)?.action === `tool.${tool.id}`);
+      const primary = primaryStep ? stepControl(primaryStep) : undefined;
+      const hideStep = primary ? chain.find(step => stepControl(step)?.action === `result.hide.${primary.id}`) : undefined;
+      const hide = hideStep ? stepControl(hideStep) : undefined;
+      if (primary && hide && primaryStep && hideStep) {
+        if (!working) working = { ...project, controls: [...(project.controls || [])] };
+        const canonical: ChainStep[] = [
+          { id: primaryStep.id, kind: 'control', refId: primary.id, label: 'Wheel · Show wheel', timing: { mode: 'immediate' } },
+          { id: chain[1]?.id || crypto.randomUUID(), kind: 'control', refId: primary.id, label: 'Wheel · Spin wheel', timing: { mode: 'immediate' } },
+          { id: hideStep.id, kind: 'control', refId: hide.id, label: 'Wheel · Hide wheel', timing: { mode: 'immediate' } },
+        ];
+        working = {
+          ...working,
+          controls: working.controls.map(c => c.id === sequence.id
+            ? { ...c, sequenceMode: 'per-press' as const, detail: 'Each press runs the next action; repeats after the last.', chain: canonical }
+            : c),
+        };
+      }
+      continue;
+    }
     const isCycle =
       (tool.type === 'question-card' && chain.length === 3) ||
       (tool.type === 'random-picker' && chain.length === 2) ||
@@ -1539,6 +1571,39 @@ function seedYippeeTimerControls(project: Project): Project {
       changed = true;
     }
   }
+  // 3b. The Question/Clip toggle (Jessica, 2026-12-20): two hidden
+  // controls, one per spot, for THE timer only — the picker renders
+  // them as the toggle above the value buttons. Reused by action
+  // when already there, never duplicated; controls for any other
+  // timer come out, so no second spot can ever show on a dashboard.
+  for (const tool of tools) {
+    if (theTimer && tool.id !== theTimer.id) {
+      for (let i = controls.length - 1; i >= 0; i--) {
+        if ((controls[i].action || '').startsWith(`timer.target.${tool.id}.`)) { controls.splice(i, 1); changed = true; }
+      }
+      continue;
+    }
+    for (const target of ['question', 'clip'] as const) {
+      const action = `timer.target.${tool.id}.${target}`;
+      const label = `Timer on ${target === 'question' ? 'Question card' : 'Clip card'}`;
+      const detail = `Show the timer video on the ${target === 'question' ? 'question card dynamite' : 'clip card timer screen'}.`;
+      const existing = controls.find(c => c.action === action);
+      if (existing) {
+        if (!existing.sequenceOnly || existing.label !== label || existing.detail !== detail) {
+          controls[controls.indexOf(existing)] = { ...existing, sequenceOnly: true, label, detail };
+          changed = true;
+        }
+        continue;
+      }
+      const minted: ProjectEvent = {
+        ...assignControlAction(project, { id: crypto.randomUUID(), label, action: '', detail, sequenceOnly: true }, action),
+        label,
+        detail,
+      };
+      controls.push(minted);
+      changed = true;
+    }
+  }
   // 4. The retiming button is OUT (Jessica, 2026-12-19 19:07
   // CST): the "Change Timer Value" button and the "Timer value"
   // picker both change the timer's value, and the host does not
@@ -1565,6 +1630,31 @@ function seedYippeeTimerControls(project: Project): Project {
   }
   if (!changed) return project;
   return { ...project, controls };
+}
+
+/** Unhide a saved Yippee scoreboard state that already holds marks
+ *  (Jessica, 2026-12-20): a strike or immunity pressed before the
+ *  score/immunity presses could unhide the board saved its counts
+ *  with the board still hidden, so the marks never showed. A saved
+ *  state with any strikes or immunities is unhidden here (cleared
+ *  false, the board's name as its text), keeping its counts, used
+ *  history and everything else. A state with no marks stays hidden,
+ *  and a question card's state is never touched — only the
+ *  scoreboard. Returns the same project reference when nothing
+ *  changes. */
+function unhideScoredScoreboardState(project: Project): Project {
+  if (!project || project.id !== YIPPEE_PROJECT_ID) return project;
+  const states = project.cardPreviewStates;
+  if (!states || typeof states !== 'object') return project;
+  const board = (project.gameTools || []).find(t => t.type === 'scoreboard' && t.enabled);
+  if (!board) return project;
+  const state = states[board.id];
+  if (!state || typeof state !== 'object') return project;
+  if (!state.cleared && state.blankText) return project;
+  const hasMarks = Object.values(state.scores || {}).some(v => typeof v === 'number' && v > 0)
+    || Object.values(state.immunities || {}).some(v => typeof v === 'number' && v > 0);
+  if (!hasMarks) return project;
+  return { ...project, cardPreviewStates: { ...states, [board.id]: { ...state, cleared: false, blankText: board.name } } };
 }
 
 /** Scrub any blank-card state from a project document's saved
@@ -1668,6 +1758,7 @@ export function healProjectDocument(project: Project): Project {
   healed = repairWheelSegments(healed);
   healed = repairWheelStyle(healed);
   healed = scrubBlankCardStates(healed);
+  healed = unhideScoredScoreboardState(healed);
   healed = seedBackgroundOnly(healed);
   healed = seedYippeeClipCard(healed);
   healed = seedYippeeSoundBoard(healed);
@@ -1694,6 +1785,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = repairWheelSegments(healedSnapshot);
     healedSnapshot = repairWheelStyle(healedSnapshot);
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
+    healedSnapshot = unhideScoredScoreboardState(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
     healedSnapshot = seedYippeeClipCard(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);

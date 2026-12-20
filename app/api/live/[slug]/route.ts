@@ -529,8 +529,16 @@ export async function POST(request: Request, context: Context) {
     const effective=operation==='set'&&timer.seconds!=null?Math.max(1,Math.min(86400,timer.seconds)):seconds;
     await live.db`CREATE TABLE IF NOT EXISTS live_timer_states (project_id TEXT NOT NULL,tool_id TEXT NOT NULL,visible BOOLEAN NOT NULL,running BOOLEAN NOT NULL,remaining DOUBLE PRECISION NOT NULL,at DOUBLE PRECISION NOT NULL,duration DOUBLE PRECISION,PRIMARY KEY(project_id,tool_id))`;
     await live.db`ALTER TABLE live_timer_states ADD COLUMN IF NOT EXISTS duration DOUBLE PRECISION`;
+    // The timer video's spot (Jessica, 2026-12-20): the Question/
+    // Clip toggle rides in the timer row as `target` ('question'
+    // or 'clip'), and the chosen value rides out to the overlay as
+    // `seconds` in the outcome, so the published overlay plays the
+    // right video in the right spot. A 'target' press changes only
+    // the spot — the clock keeps running, paused stays paused.
+    await live.db`ALTER TABLE live_timer_states ADD COLUMN IF NOT EXISTS target TEXT`;
+    const target=timer.operation==='target'?timer.target:null;
     const rows=await live.db`WITH next_timer AS (
-      INSERT INTO live_timer_states(project_id,tool_id,visible,running,remaining,at,duration) VALUES(${live.project.id},${timer.toolId},${operation==='show'||operation==='toggle'},${operation==='toggle'},${effective},${at},${effective})
+      INSERT INTO live_timer_states(project_id,tool_id,visible,running,remaining,at,duration,target) VALUES(${live.project.id},${timer.toolId},${operation==='show'||operation==='toggle'},${operation==='toggle'},${effective},${at},${effective},${target??'question'})
       ON CONFLICT(project_id,tool_id) DO UPDATE SET
         visible=CASE WHEN ${operation}='hide' THEN FALSE WHEN ${operation} IN ('show','toggle') THEN TRUE ELSE live_timer_states.visible END,
         running=CASE WHEN ${operation}='toggle' THEN CASE WHEN GREATEST(0,live_timer_states.remaining-CASE WHEN live_timer_states.running THEN (${at}-live_timer_states.at)/1000 ELSE 0 END)<=0 THEN TRUE ELSE NOT live_timer_states.running END WHEN ${operation} IN ('reset','hide','set') THEN FALSE ELSE live_timer_states.running END,
@@ -538,9 +546,10 @@ export async function POST(request: Request, context: Context) {
           WHEN ${operation}='set' THEN ${effective}
           WHEN ${operation}='toggle' AND GREATEST(0,live_timer_states.remaining-CASE WHEN live_timer_states.running THEN (${at}-live_timer_states.at)/1000 ELSE 0 END)<=0 THEN COALESCE(live_timer_states.duration,${seconds})
           ELSE GREATEST(0,live_timer_states.remaining-CASE WHEN live_timer_states.running THEN (${at}-live_timer_states.at)/1000 ELSE 0 END) END,
-        duration=CASE WHEN ${operation}='set' THEN ${effective} ELSE COALESCE(live_timer_states.duration,${seconds}) END,at=${at}
-      RETURNING visible,running,remaining,at
-    ) INSERT INTO live_events(project_id,control_id,event_type,payload) SELECT ${live.project.id},${control.id},'control',jsonb_build_object('timerId',${timer.toolId}::text,'outcomes',jsonb_build_object(${timer.toolId}::text,jsonb_build_object('result','','timer',jsonb_build_object('visible',visible,'running',running,'remaining',remaining,'at',at)))) FROM next_timer RETURNING id`;
+        duration=CASE WHEN ${operation}='set' THEN ${effective} ELSE COALESCE(live_timer_states.duration,${seconds}) END,
+        target=CASE WHEN ${operation}='target' THEN ${target} ELSE COALESCE(live_timer_states.target,'question') END,at=${at}
+      RETURNING visible,running,remaining,at,target,duration
+    ) INSERT INTO live_events(project_id,control_id,event_type,payload) SELECT ${live.project.id},${control.id},'control',jsonb_build_object('timerId',${timer.toolId}::text,'outcomes',jsonb_build_object(${timer.toolId}::text,jsonb_build_object('result','','timer',jsonb_build_object('visible',visible,'running',running,'remaining',remaining,'at',at,'target',target,'seconds',duration)))) FROM next_timer RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
   if(control.action.startsWith('coin.cycle.')){

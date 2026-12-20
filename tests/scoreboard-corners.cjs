@@ -260,29 +260,35 @@ function compileGameInfoTools() {
     await unmount();
   }
   // Off the frame (idle / after a clip, the animated backdrop): the
-  // marks STILL land in the frame's four corner boards — the staging
-  // test (2026-12-17) rejected the tactical-status board's
-  // full-screen 2x2 grid of large boards as not her layout, and her
-  // idle state is the animated background with the scoreboard in
-  // four corners. So no tactical board ever renders, and the marks
-  // never move to its grid.
+  // marks do NOT render (Jessica, 2026-12-20 — the marks show only
+  // in their assigned area on the question card, only when the
+  // question card is visible, never on the animated background).
+  // The staging test (2026-12-17) rejected the tactical-status
+  // board's full-screen 2x2 grid of large boards as not her
+  // layout, and no tactical board ever renders — the marks never
+  // move to its grid, and off the frame they do not render at all.
+  // On the frame they follow the same live scores.
   {
     const tool = scoreboardTool(fourTeams);
     const { container, unmount } = await render(React.createElement(GameInfoOverlay, { tool, project: scoreProject(tool), state: scoreState({ team1: 2, team2: 3, team3: 1, team4: 0 }), frameVisible: false }));
     const board = container.querySelector('.score-tactical-board');
-    assert(!board, 'off the frame no tactical board renders — the scoreboard stays in the four corner boards');
+    assert(!board, 'off the frame no tactical board renders');
+    assert.equal(container.querySelectorAll('.score-marks-team').length, 0, 'off the frame no marks render — the marks show only on the question card, never on the animated background');
+    assert.equal(container.querySelectorAll('.score-mark-strike').length, 0, 'off the frame no strike marks render');
+    await unmount();
+    const shown = await render(React.createElement(GameInfoOverlay, { tool, project: scoreProject(tool), state: scoreState({ team1: 2, team2: 3, team3: 1, team4: 0 }) }));
     assert(markFitsSquare(FRAME_STRIKE_MARK_SIZE, 2.7, 4.6), 'a frame strike mark is smaller than its square, so it lands inside it');
-    const teams = Array.from(container.querySelectorAll('.score-marks-team'));
+    const teams = Array.from(shown.container.querySelectorAll('.score-marks-team'));
     assert.deepEqual(
       teams.map(t => t.querySelectorAll('.score-mark-strike').length),
       [2, 3, 1, 0],
-      'the idle marks follow the same live scores',
+      'on the question card the marks follow the same live scores',
     );
     const firstMark = teams[0].querySelector('.score-mark-strike');
-    assert.equal(parseFloat(firstMark.style.left), FRAME_STRIKE_CENTERS[0][0][0], 'an idle strike mark is centered on its frame square');
-    assert.equal(parseFloat(firstMark.style.top), FRAME_STRIKE_CENTERS[0][0][1], 'an idle strike mark is centered on its frame square');
+    assert.equal(parseFloat(firstMark.style.left), FRAME_STRIKE_CENTERS[0][0][0], 'a strike mark is centered on its frame square');
+    assert.equal(parseFloat(firstMark.style.top), FRAME_STRIKE_CENTERS[0][0][1], 'a strike mark is centered on its frame square');
     assert(FRAME_IMMUNITY_SIZE.width < 7.4 && FRAME_IMMUNITY_SIZE.height < 14.8, 'an idle tally area is smaller than its plate, so it lands inside it');
-    await unmount();
+    await shown.unmount();
   }
   // A fifth team has no square in the picture, so it gets no mark.
   {
@@ -310,6 +316,6 @@ function compileGameInfoTools() {
     assert(container.textContent.includes('Team 1'), 'a points scoreboard still names its teams');
     await unmount();
   }
-  console.log('PASS: the scoreboard renders only the marks on her picture — a red X inside the next empty square per strike (max three per team) and chalk tally marks inside the IMMUNITY plate (never a number), always in the frame four corner boards in every state (idle, drawn, after Reset), never the tactical board grid, no boxes rebuilt, no SCORE, and points scoreboards unchanged.');
+  console.log('PASS: the scoreboard renders only the marks on her picture — a red X inside the next empty square per strike (max three per team) and chalk tally marks inside the IMMUNITY plate (never a number), always in the frame four corner boards while the question card is up (drawn, after Reset), never on the animated background when no card is showing, never the tactical board grid, no boxes rebuilt, no SCORE, and points scoreboards unchanged.');
   console.log('ALL SCOREBOARD-CORNERS TESTS PASSED');
 })();
