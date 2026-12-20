@@ -843,6 +843,42 @@ function removeYippeeExtraButtons(project: Project): Project {
   return { ...project, controls: controls.filter(c => !YIPPEE_EXTRA_BUTTON_LABELS.has(norm(c.label || ''))) };
 }
 
+/** Remove the "YouTube" dashboard button from Yippee Ki Yay
+ *  (Jessica, 2026-12-19 19:07–19:09 CST): "we dont need a button
+ *  to pull up the youtube search if we can just scroll down to the
+ *  youtube search." The button's only job is opening YouTube
+ *  search — it never shows a clip by itself (the locked clip-card
+ *  workflow: the "YouTube" live-control button only opens YouTube
+ *  search) — and the search panel is already on the dashboard
+ *  further down (the "Private YouTube tool" section, rendered
+ *  from the enabled youtube tool, not from the button), so the
+ *  host just scrolls down to it. The button comes out; the search
+ *  stays, and the youtube tool itself is never touched.
+ *
+ *  Matched by ACTION, not label: a visible control whose action
+ *  is `tool.<id>` where the tool with that id is type 'youtube'.
+ *  The label varies ('Open YouTube search', 'Open YouTube',
+ *  'Open YouTube Clip') and the action is what the button does,
+ *  so the action match catches every variant and never touches
+ *  another button — the "Clip Card" button is a sequence control,
+ *  the Drop button is asset.show, Play Opener is a sequence.
+ *  Only VISIBLE controls: a hidden (sequenceOnly) one is an
+ *  internal step target and stays. Gated on the Yippee project
+ *  only, like the other seeds. Runs FIRST in the heal, next to
+ *  removeYippeeExtraButtons, so a cycle step that pointed at the
+ *  removed button is re-pointed by the repair below. Idempotent:
+ *  a second run finds no such control and returns the same
+ *  project reference. */
+function removeYippeeYoutubeSearchButton(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = project.controls || [];
+  const youtubeIds = new Set((project.gameTools || []).filter(t => t.type === 'youtube').map(t => t.id));
+  const isSearchButton = (c: ProjectEvent): boolean =>
+    !c.sequenceOnly && /^tool\.(.+)$/.test(c.action || '') && youtubeIds.has((c.action || '').replace(/^tool\./, ''));
+  if (!controls.some(isSearchButton)) return project;
+  return { ...project, controls: controls.filter(c => !isSearchButton(c)) };
+}
+
 /** Rename the "Game Start" button to "Play Opener" in the Yippee Ki
  *  Yay document (Jessica, 2026-12-19 17:22–17:25 CST): "Game Start"
  *  is misleading — it makes the host believe the button runs the
@@ -1267,6 +1303,7 @@ function syncSnapshotAssets(draft: Project, snapshot: Project): Project {
 export function healProjectDocument(project: Project): Project {
   let healed = project;
   healed = removeYippeeExtraButtons(healed);
+  healed = removeYippeeYoutubeSearchButton(healed);
   healed = renameYippeeGameStartButton(healed);
   healed = renameYippeeClipCardButton(healed);
   healed = seedYippeeTimerControls(healed);
@@ -1287,6 +1324,7 @@ export function healProjectDocument(project: Project): Project {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
     healedSnapshot = removeYippeeExtraButtons(healedSnapshot);
+    healedSnapshot = removeYippeeYoutubeSearchButton(healedSnapshot);
     healedSnapshot = renameYippeeGameStartButton(healedSnapshot);
     healedSnapshot = renameYippeeClipCardButton(healedSnapshot);
     healedSnapshot = seedYippeeTimerControls(healedSnapshot);
