@@ -646,12 +646,14 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.deepEqual([...opener.chain.map(s => s.refId)], ['play-countdown', 'play-music', 'hide-countdown'], 'the opener keeps its chain steps untouched');
   assert.deepEqual([...sequenceControls(healed, opener).map(s => s.control.action)], ['asset.play.countdown-clip', 'asset.play.intro-music', 'result.hide.play-countdown'], 'one press on the opener plays the countdown clip once, then the music, then hides the countdown');
   assert.equal(controlConnectionError(healed, opener), null, 'the opener passes the publishing check');
-  // "Background only" stays — fallback only — and it keeps its
-  // description: the title-only rule covers the three buttons in
-  // scope, not every button on the dashboard.
+  // "Background only" stays — fallback only. The heal still only
+  // flags the three timer/opener buttons, but the dashboards hide
+  // every button's description at render (Jessica, 2026-12-19
+  // 19:11 CST), so "Background only" shows title only too,
+  // without needing the flag.
   assert.ok(visibleLabels.includes('Background only'), '"Background only" is still on the dashboard');
   const bgOnly = healed.controls.find(c => c.label === 'Background only');
-  assert.equal(bgOnly.titleOnly, undefined, '"Background only" is out of scope for the title-only rule');
+  assert.equal(bgOnly.titleOnly, undefined, 'the heal does not set titleOnly on "Background only" — the dashboards hide its description at render anyway');
   // The snapshot mirrors the document.
   const snapshotVisible = healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label);
   assert.ok(!snapshotVisible.includes('Show/Hide Timer'), 'no visible "Show/Hide Timer" button remains in the snapshot either');
@@ -711,12 +713,19 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(publishedSrc.includes('timerAction'), 'the published dashboard parses timer actions');
   assert.ok(publishedSrc.includes("timerSet.operation==='set'"), 'the published dashboard spots a timer value choice');
   assert.ok(publishedSrc.includes('seconds: setSeconds'), 'the published dashboard writes the chosen seconds into the tool config');
-  // Title-only is rendered, not just stored: the dashboards omit
-  // the description element for a titleOnly button.
+  // Title-only is rendered, not just stored: no dashboard renders
+  // a description element for a control button at all (Jessica,
+  // 2026-12-19 19:11 CST) — every button shows its title only,
+  // on every dashboard surface, whatever its titleOnly flag says.
   const buildSpaceSrc = fs.readFileSync('components/BuildSpace.tsx', 'utf8');
-  assert.ok(buildSpaceSrc.includes('!c.titleOnly'), 'the builder dashboard preview hides the description under a title-only button');
+  assert.ok(!buildSpaceSrc.includes('!c.titleOnly'), 'the builder dashboard preview no longer gates the description on a flag — it never renders one');
+  assert.ok(!buildSpaceSrc.includes('c.detail||"Choose an action"'), 'the builder dashboard preview never renders a button description');
   const stageReviewSrc = fs.readFileSync('components/StageReview.tsx', 'utf8');
-  assert.ok(stageReviewSrc.includes('!c.titleOnly'), 'the staging review hides the description under a title-only button');
-  assert.ok(publishedSrc.includes('!control.titleOnly'), 'the published host dashboard hides the description under a title-only button');
-  console.log('PASS: one start/pause timer button and NO retiming button ("Change Timer Value" is gone, "Start/Stop Timer" sequence comes out with it) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, the two buttons in scope show title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
+  assert.ok(!stageReviewSrc.includes('!c.titleOnly'), 'the staging review no longer gates the description on a flag — it never renders one');
+  assert.ok(!stageReviewSrc.includes('c.detail || "Choose an action"'), 'the staging review never renders a button description');
+  assert.ok(!publishedSrc.includes('!control.titleOnly'), 'the published host dashboard no longer gates the description on a flag — it never renders one');
+  assert.ok(!publishedSrc.includes('Reveal the current clue answer') && !publishedSrc.includes('Close the clue and continue the game'), 'the published trivia buttons show their titles only too');
+  const referenceSrc = fs.readFileSync('app/reference/page.tsx', 'utf8');
+  assert.ok(!referenceSrc.includes('|| control.detail}'), 'the reference practice page never renders a button description either');
+  console.log('PASS: one start/pause timer button and NO retiming button ("Change Timer Value" is gone, "Start/Stop Timer" sequence comes out with it) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, every dashboard button shows title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
 }

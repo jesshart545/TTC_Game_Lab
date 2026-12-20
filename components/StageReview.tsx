@@ -541,7 +541,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       onTrigger(c);
                     }}>
                     {glyph && <span className="dash-glyph" aria-hidden="true">{glyph}</span>}
-                    <span className="dash-key-text">{controlLabel(project, c, cardStates)}{!c.titleOnly&&<small>{c.detail || "Choose an action"}</small>}</span>
+                    <span className="dash-key-text">{controlLabel(project, c, cardStates)}</span>
                   </button>
                 </div>
                 );
