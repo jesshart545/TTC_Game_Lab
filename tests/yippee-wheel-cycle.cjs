@@ -159,3 +159,50 @@ async function driveCycle(variant) {
   assert(html.includes('Total spins: 1'), 'a landed wheel still counts the one spin');
   console.log('PASS: a paused wheel renders paused, a spinning wheel still spins, and a landed wheel still lands.');
 }
+
+// ---------- the cycle resyncs when the wheel is gone ----------
+// The per-press position is saved in the browser (lib/sequences:
+// it survives a reload, a remount and a new tab) but the wheel run
+// is not — runs are in-memory, and Reset clears them without
+// touching the saved position (components/RuntimeActionLayers
+// resetGame). So after a Reset — or a reload — the overlay is empty
+// while the saved position can still point at the hide step: the
+// next press runs hide (a no-op) and the whole cycle shifts one
+// press late. On 2026-12-20 ~16:00 CST the live re-check saw
+// exactly that on a fresh load: press 1 showed nothing, press 2
+// showed the wheel paused, press 3 spun it instead of hiding it.
+// The cycle must resync from the overlay state: whenever no wheel
+// run is showing, the next press starts at step 1 (show, paused).
+(async () => {
+  const lines = [];
+  const project = healProjectDocument(yippeeProject('canonical'));
+  const seq = project.controls.find(c => c.action === 'sequence' && /wheel/i.test(c.label || ''));
+  assert(seq, 'resync: a Wheel sequence exists after the heal');
+  const render = makeRuntime(project, lines);
+  const run = () => render().runs[0];
+  // Press 1 shows paused, press 2 spins — the saved position is
+  // now past the show step, pointing at hide.
+  assert.equal((await render().fire(seq)).ok, true, 'resync: press 1 succeeds');
+  assert.equal(render().runs.length, 1, 'resync: press 1 shows the wheel');
+  assert.equal(run().wheelPaused, true, 'resync: press 1 shows the wheel paused');
+  assert.equal((await render().fire(seq)).ok, true, 'resync: press 2 succeeds');
+  assert.equal(run().wheelPaused, false, 'resync: press 2 spins the wheel');
+  assert.equal(run().spinNumber, 1, 'resync: press 2 is the first spin');
+  // Reset clears the overlay — but not the saved position.
+  render().resetGame();
+  assert.equal(render().runs.length, 0, 'resync: Reset clears the wheel from the overlay');
+  // The next press must start the cycle over at step 1 (show,
+  // paused) — not run the saved hide step as a silent no-op.
+  const settled = render().fire(seq);
+  assert.equal((await settled).ok, true, 'resync: the press after Reset succeeds');
+  assert.equal(render().runs.length, 1, 'resync: the press after Reset shows the wheel on the overlay');
+  assert.equal(run().wheelPaused, true, 'resync: the press after Reset shows the wheel paused, not spinning');
+  assert.equal(run().spinNumber, 0, 'resync: a show after Reset is not a spin');
+  // And the cycle continues correctly from there: spin, then hide.
+  assert.equal((await render().fire(seq)).ok, true, 'resync: the next press succeeds');
+  assert.equal(run().wheelPaused, false, 'resync: the next press spins the wheel');
+  assert.equal(run().spinNumber, 1, 'resync: the next press is the first spin after Reset');
+  assert.equal((await render().fire(seq)).ok, true, 'resync: the hide press succeeds');
+  assert(run().exitingAt, 'resync: the hide press removes the wheel from the overlay');
+  console.log('PASS: after a Reset the Wheel cycle starts over at step 1 — no press is swallowed by a stale hide step.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

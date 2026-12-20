@@ -120,6 +120,26 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       const error=controlConnectionError(p,control);if(error)throw new Error(error);
       if(sequence.current&&!sequence.current.signal.aborted)return;
       const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);setSequenceError('');
+      // The Wheel cycle resyncs from the overlay (Jessica,
+      // 2026-12-20): the per-press position is saved in the browser
+      // and survives a reload, a remount and a Reset — but the wheel
+      // run does not, and resetGame does not clear the saved
+      // position. After a reload or a Reset the overlay is empty
+      // while the saved position can still point at the hide step,
+      // so the next press runs hide (a silent no-op) and the whole
+      // cycle shifts one press late — the live re-check saw press 1
+      // show nothing, press 2 show paused, press 3 spin. When no
+      // wheel run is showing, drop the saved position so this press
+      // starts at step 1 (show, paused). When the wheel IS showing,
+      // the saved position is kept — the next press is the spin,
+      // then the hide.
+      if (p.id === YIPPEE_KI_YAY_PROJECT_ID) {
+        const wheel = p.gameTools.find(t => t.type === 'wheel' && t.enabled);
+        if (wheel && (control.toolIds || []).length === 1 && control.toolIds![0] === wheel.id
+          && !runsRef.current.some(r => r.tool?.id === wheel.id)) {
+          delete sequenceProgress[control.id];
+        }
+      }
       // The press reports its own outcome (Jessica, 2026-12-20): the
       // caller learns whether the sequence ran or failed, instead of
       // the dashboard claiming "action triggered" the moment fire()
