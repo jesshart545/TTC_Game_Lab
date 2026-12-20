@@ -153,6 +153,14 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
       void settled.finally(()=>{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}});return settled;
     }
     if(p.gameTools.some(t=>t.type==='youtube'&&t.enabled&&control.action===`tool.${t.id}`)){dashboardCallback.current?.(control);return;}
+    // The Clip Card's three step actions (Jessica, 2026-12-20): display,
+    // play and hide the staged clip card. They are dashboard commands,
+    // not runtime runs — the dashboard callback translates them into
+    // the YouTube display/resume/hide command for the live card state.
+    // On the overlay there is no callback, so a step fired there is a
+    // safe no-op instead of a wrong video: nothing on the overlay ever
+    // plays the drop video for a Clip Card press.
+    if (control.action.startsWith('youtube.clip.')) { dashboardCallback.current?.(control); return; }
     // Next Puzzle (Jessica, 2026-12-13): the board advances to the
     // next puzzle from its pool — a new category and a new phrase.
     // This changes the saved board, so the page handles it through

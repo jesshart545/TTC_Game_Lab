@@ -33,7 +33,7 @@ import { instantiateTemplateTools } from "../../../lib/game-templates";
 import { assetCategory, categoryMatchesFilter } from "../../../lib/asset-folders";
 import { assetPlaced, fileEditedCopy, fileGeneratedAsset, nextEditName } from "../../../lib/asset-filing";
 import YouTubeOverlayPlayer from "../../../components/YouTubeOverlayPlayer";
-import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker, safeYoutubeClipCard, defaultYoutubeClipCard, YOUTUBE_CLIP_CARD_ID } from "../../../lib/youtube";
+import { youtubePlacement, youtubePosition, safeYoutubePlacement, safeYoutubeSticker, safeYoutubeClipCard, defaultYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, clipCardCycleCommand, clipCardStepCommand } from "../../../lib/youtube";
 import type { YouTubeState } from "../../../lib/youtube";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -158,6 +158,15 @@ export default function ProjectWorkspace() {
       if(parsed && parsed.operation === "set" && parsed.seconds != null && current){
         persist({...current,gameTools:current.gameTools.map(t=>t.id===parsed.toolId&&t.type==="countdown"?{...t,config:{...t.config,seconds:parsed.seconds}}:t)});
       }
+      return;
+    }
+    // The Clip Card's step actions (Jessica, 2026-12-20): a fired step
+    // is a YouTube command for the staged card — display it paused,
+    // play it, or hide it. The callback translates the step's own
+    // action, so a step never needs the live state to run.
+    if (control.action.startsWith("youtube.clip.")) {
+      const command = clipCardStepCommand(control.action);
+      if (command) void previewYoutube(command);
       return;
     }
     // Next Puzzle (Jessica, 2026-12-13): the board advances to the
@@ -2538,6 +2547,21 @@ export default function ProjectWorkspace() {
     // Pressing a draft control to try it IS the rehearsal the workflow
     // model tracks (Set the Stage's "Rehearse your show" step).
     recordWorkflowFact({ rehearsed: true });
+    // The Clip Card button (Jessica, 2026-12-20 15:56–16:03 CST): it
+    // calls the staged clip card to the staging overlay — display
+    // paused, play, hide — driven by the LIVE card state, never by a
+    // fixed chain position. The old chain played the Yippee drop
+    // video instead of the card. The card appears full screen over
+    // the background and stays up until the hide press; it never
+    // hides on its own.
+    if (project.id === YIPPEE_KI_YAY_PROJECT_ID && control.action === 'sequence' && !control.sequenceOnly && (control.label || '').trim().toLowerCase() === 'clip card') {
+      const command = clipCardCycleCommand(youtubePreview, "US");
+      if (!command) { setEventLog(v => ["Stage a clip on the Clip Card first.", ...v].slice(0, 4)); return; }
+      setPreviewMode("overlay");
+      const line = command.action === "display" ? "Clip Card displayed on the overlay." : command.action === "resume" ? "Clip Card playing on the overlay." : "Clip Card hidden from the overlay.";
+      previewYoutube(command).then(() => setEventLog(v => [line, ...v].slice(0, 4))).catch(e => setEventLog(v => [e instanceof Error ? e.message : "Action failed", ...v].slice(0, 4)));
+      return;
+    }
     if (control.toolIds?.some(id=>project.gameTools.some(t=>t.id===id && t.type==="youtube" && t.enabled)) || project.gameTools.some(t=>t.type==="youtube" && t.enabled && control.action===`tool.${t.id}`)) {setYoutubeToolOpen(true);setSideBySideTesting(true);setPreviewMode("dashboard");setEventLog(v=>[control.label+" → opened private YouTube search",...v].slice(0,4));return;}
     // A sequence press reports its own outcome (Jessica, 2026-12-20):
     // the "action triggered" line is written only once the async

@@ -407,18 +407,26 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 
 // ---------------------------------------------------------------------------
 // Clip Card cycle seed (Jessica, 2026-12-20): the Clip Card button
-// is a 3-press sequence — show paused → play → hide — and NO code
-// enforced its mode, so a mode of "all" would show+play+hide in
-// one press and nothing would appear. Its live press behavior has
-// never been tested (no test run has reached Step 4 Clip Card
-// yet). The seed forces per-press. It deliberately preserves the
-// chain steps and the toolIds exactly: the clip display is driven
-// by the YouTube panel/callback path, not by a control action, so
-// the steps' targets are the live wiring — and anchoring the
-// sequence to the youtube tool would break the button, because
-// both dashboards intercept a control whose toolIds include an
-// enabled youtube tool. A missing Clip Card sequence is NOT
-// minted, for the same reason.
+// is a 3-press sequence — display the staged card paused → play it
+// → hide it — and NO code enforced its shape, so a mode of "all"
+// would show+play+hide in one press and nothing would appear. Its
+// live press behavior has never been tested (no test run has
+// reached Step 4 Clip Card yet). The seed forces per-press AND
+// rewrites the chain to the canonical clip-card steps. The old seed
+// deliberately preserved the chain on the assumption that "the
+// steps' existing targets are the live wiring" — on 2026-12-20
+// 15:56–15:57 CST Jessica reported the staged clip card never
+// reached the overlay because the live chain pointed at the Yippee
+// drop video's play/stop controls, so pressing the button replayed
+// the drop video. Preserving a wrong chain is the bug, not the
+// fix: the healed chain points at hidden controls carrying the
+// youtube.clip.display / play / hide actions, which the dashboards
+// translate into the YouTube display/resume/hide command for the
+// live card state. Anchoring the sequence to the youtube tool would
+// break the button, because both dashboards intercept a control
+// whose toolIds include an enabled youtube tool. A missing Clip
+// Card sequence is NOT minted — invented steps could point at
+// nothing the host staged.
 // ---------------------------------------------------------------------------
 {
   const clipProject = () => ({
@@ -440,12 +448,18 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
     ],
   });
   const broken = clipProject();
-  const beforeChain = JSON.parse(JSON.stringify(broken.controls.find(c => c.id === 'btn-clip').chain));
   const healed = healProjectDocument(broken);
   const seq = healed.controls.find(c => c.id === 'btn-clip');
   assert.equal(seq.sequenceMode, 'per-press', 'a Clip Card cycle left at mode "all" is healed to per-press');
-  assert.equal(JSON.stringify(seq.chain), JSON.stringify(beforeChain), 'the healed Clip Card cycle keeps its chain steps exactly — the live wiring is never re-pointed');
-  assert.deepEqual([...(seq.toolIds || [])], [], 'the healed Clip Card cycle is NOT anchored to the youtube tool — its toolIds stay untouched');
+  assert.deepEqual([...(seq.toolIds || [])], [], 'the healed Clip Card cycle is NOT anchored to the youtube tool — its toolIds stay empty');
+  // The old placeholder steps (cards.show/reveal/clear on the youtube
+  // tool — actions that never displayed a clip card) are replaced by
+  // the canonical display → play → hide steps.
+  const steps = sequenceControls(healed, seq);
+  assert.deepEqual([...steps.map(s => s.control.action)], ['youtube.clip.display', 'youtube.clip.play', 'youtube.clip.hide'], 'the healed Clip Card chain is display → play → hide, in order');
+  assert(!(seq.chain || []).some(s => s.refId === 'btn-show-clip' || s.refId === 'btn-play-clip' || s.refId === 'btn-hide-clip'), 'no healed Clip Card step points at the old placeholder controls any more');
+  assert(steps.every(s => s.control.sequenceOnly), 'the Clip Card step controls are hidden from the dashboard remote');
+  assert.equal(controlConnectionError(healed, seq), null, 'the healed Clip Card cycle passes the publishing check');
   assert.equal(healProjectDocument(healed), healed, 'healing a healed Clip Card cycle returns the same reference');
   // A missing Clip Card sequence is NOT minted — invented steps
   // could point at nothing that displays the clip.
@@ -453,7 +467,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   noSeq.controls = noSeq.controls.filter(c => c.id !== 'btn-clip');
   const unminted = healProjectDocument(noSeq);
   assert.ok(!unminted.controls.some(c => c.action === 'sequence' && c.label === 'Clip Card'), 'no Clip Card sequence is minted when none exists');
-  console.log('PASS: the Clip Card cycle seed forces per-press while keeping the chain steps and toolIds exactly as they were, mints nothing, and is idempotent.');
+  console.log('PASS: the Clip Card cycle seed forces per-press and rewrites the chain to the canonical display/play/hide steps, mints nothing, and is idempotent.');
 }
 
 // ---------------------------------------------------------------------------
