@@ -59,6 +59,14 @@ assert(css.includes('[aria-pressed="true"]'), 'the selected key stays lit in the
 assert(css.includes('.dash-remote-led') && css.includes('.dash-screen'), 'the remote has its power light and its display screen');
 assert(css.includes('.build-reset-row > button::before') && css.includes('.published-reset > button::before'), 'Reset wears the power glyph on both surfaces');
 
+// Compact keys (Jessica, 2026-12-19 19:12 CST): the tiles are
+// smaller and tighter so the remote needs as little scrolling as
+// possible — but a key stays a phone-sized tap target.
+assert(css.includes('minmax(132px, 1fr)'), 'the remote packs more keys per row with narrower tiles');
+assert(css.includes('min-height: 48px'), 'a key stays at least 48px tall — still a phone tap target');
+assert(css.includes('padding: 10px 12px'), 'a key carries less padding than before');
+assert(!css.includes('.dash-key-text small'), 'no description styling survives under a key title');
+
 // Scope: Build Space is a different component (radio/multiplayer
 // stage 1) and does not take the remote.
 assert(!buildSpace.includes('dash-remote') && !buildSpace.includes('DashboardRemote'), 'Build Space does not take the remote — radio/multiplayer dashboards keep their look');
