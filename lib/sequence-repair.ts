@@ -898,7 +898,26 @@ function seedWheelCycle(project: Project): Project {
     { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: primaryButton.id, label: 'Wheel · Spin wheel', timing: { mode: 'immediate' } },
     { id: oldChain[2]?.id || crypto.randomUUID(), kind: 'control', refId: hideButton.id, label: 'Wheel · Hide wheel', timing: { mode: 'immediate' } },
   ]);
-  const wheelSequences = controls.filter(c => c.action === 'sequence' && norm(c.label || '') === 'wheel');
+  // A wheel sequence is recognized by more than its label (Jessica,
+  // 2026-12-20: press 2 did not spin the wheel on the live site): the
+  // live chain may be labeled "Game Wheel" instead of "Wheel", or a
+  // step may point at a stale button instead of the shared primary —
+  // and a label-only match would leave it unrepaired. A sequence is
+  // the wheel cycle when its label is Wheel / Game Wheel, when it
+  // drives exactly this wheel tool, or when every control step in
+  // its chain points at the wheel's own primary or hide button. A
+  // multi-tool opening (Game Start, Play Opener) matches none of
+  // those — its label, tool list and chain all reach beyond the
+  // wheel — so it is never rewritten here.
+  const isWheelSequence = (c: ProjectEvent): boolean => {
+    if (c.action !== 'sequence') return false;
+    const label = norm(c.label || '');
+    if (label === 'wheel' || label === 'game wheel') return true;
+    if ((c.toolIds || []).length === 1 && c.toolIds![0] === wheelId) return true;
+    const chainRefs = (c.chain || []).filter(s => s.kind === 'control').map(s => s.refId);
+    return chainRefs.length > 0 && chainRefs.every(id => id === primaryButton.id || id === hideButton.id);
+  };
+  const wheelSequences = controls.filter(isWheelSequence);
   if (!wheelSequences.length) {
     controls = [...controls, {
       id: crypto.randomUUID(),
@@ -913,7 +932,7 @@ function seedWheelCycle(project: Project): Project {
     changed = true;
   } else {
     controls = controls.map((c): ProjectEvent => {
-      if (!(c.action === 'sequence' && norm(c.label || '') === 'wheel')) return c;
+      if (!isWheelSequence(c)) return c;
       if (chainOk(c)) return c;
       changed = true;
       return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [wheelId], chain: canonicalChain(c.chain || []) };

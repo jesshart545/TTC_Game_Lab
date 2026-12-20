@@ -98,11 +98,16 @@ export function wheelLabelLines(label:string,baseSize:number):{lines:string[];fo
  }
  return {lines:[text],fontSize:Math.max(7,Math.floor(62/(Math.max(1,text.length)*0.62)))};
 }
-export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc,faceSrc,spinCount=0,variant="hazard"}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;colors?:string[];textColor?:string;artSrc?:string;faceSrc?:string;spinCount?:number;variant?:'classic'|'hazard'}) {
+export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=false,paused=false,colors=WHEEL_COLORS,textColor="#14213a",artSrc,faceSrc,spinCount=0,variant="hazard"}:{entries:string[];result:string;elapsed?:number;duration?:number;preview?:boolean;paused?:boolean;colors?:string[];textColor?:string;artSrc?:string;faceSrc?:string;spinCount?:number;variant?:'classic'|'hazard'}) {
  const winner=Math.max(0,entries.indexOf(result));
  const slice=360/Math.max(1,entries.length);
- const progress=preview?0:Math.min(1,Math.max(0,elapsed/duration));
- const spinning=!preview&&progress<1,landed=!preview&&progress>=1&&entries.length>0;
+ // Paused (Yippee Ki Yay, Jessica 2026-12-20 06:52 CST): press 1
+ // SHOWS the wheel paused — the disc sits still at "Ready to
+ // spin", the gentle idle sheen and blinking bulbs, no spin, no
+ // landed readout — and only press 2 spins it. A paused wheel
+ // never lands, so it never reveals the result it would land on.
+ const progress=preview||paused?0:Math.min(1,Math.max(0,elapsed/duration));
+ const spinning=!preview&&!paused&&progress<1,landed=!preview&&!paused&&progress>=1&&entries.length>0;
  const rotation=wheelRotation(winner,entries.length,progress);
  const point=(angle:number)=>[100+92*Math.cos((angle-90)*Math.PI/180),100+92*Math.sin((angle-90)*Math.PI/180)];
  const bulbs=Array.from({length:24},(_,i)=>{const a=i*15*Math.PI/180;return {x:100+96.3*Math.cos(a),y:100+96.3*Math.sin(a),alt:i%2===0};});
@@ -110,7 +115,7 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  // The guard: a wheel with no face artwork is not a finished wheel.
  // Render a blocked, not-ready state — never the flat code-drawn disc.
  if(!faceSrc)return <div className="chance-tool"><div className="chance-wheel-not-ready" role="alert"><strong>This wheel's face artwork is not ready yet.</strong><span>The wheel can't be shown until its face is generated — ask Jewel to generate the wheel face.</span></div><strong role="status" className="chance-status">Wheel not ready</strong></div>;
- return <div className="chance-tool"><div className={"chance-wheel"+(spinning?" is-spinning":preview?" is-idle":"")} style={artSrc?{backgroundImage:`url("${artSrc}")`,backgroundSize:"cover",backgroundPosition:"center",borderRadius:22}:hazard?{background:"radial-gradient(ellipse at 50% 40%, #2a2a33 0%, #141419 70%, #0a0a0d 100%)",borderRadius:22}:undefined}><svg viewBox="0 0 200 200" role="img" aria-label={preview?'Wheel design':progress<1?'Wheel spinning':`Wheel landed on ${result}`}>
+ return <div className="chance-tool"><div className={"chance-wheel"+(spinning?" is-spinning":(preview||paused)?" is-idle":"")} style={artSrc?{backgroundImage:`url("${artSrc}")`,backgroundSize:"cover",backgroundPosition:"center",borderRadius:22}:hazard?{background:"radial-gradient(ellipse at 50% 40%, #2a2a33 0%, #141419 70%, #0a0a0d 100%)",borderRadius:22}:undefined}><svg viewBox="0 0 200 200" role="img" aria-label={preview?'Wheel design':paused?'Wheel ready to spin':progress<1?'Wheel spinning':`Wheel landed on ${result}`}>
  <defs>
   <radialGradient id="wheel-shade" cx="50%" cy="50%" r="50%"><stop offset="60%" stopColor="#000000" stopOpacity="0"/><stop offset="88%" stopColor="#000000" stopOpacity=".10"/><stop offset="100%" stopColor="#000000" stopOpacity=".30"/></radialGradient>
   <radialGradient id="wheel-hub" cx="38%" cy="30%" r="85%"><stop offset="0%" stopColor="#7ddba3"/><stop offset="55%" stopColor="#2a9d5c"/><stop offset="100%" stopColor="#1e7a3c"/></radialGradient>
@@ -125,7 +130,7 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  <circle cx="100" cy="100" r="15" fill={hazard?"url(#wheel-hub-hazard)":"url(#wheel-hub)"} stroke={hazard?"#000000":"#7a520d"}/>
  <circle cx="100" cy="100" r="6.5" fill="#14213a" stroke="#fff3c4"/>
  <g className="chance-wheel-flapper"><path d="M92 0 L108 0 L100 17 Z" fill="url(#wheel-flapper)" stroke="#ffffff" strokeWidth="1.2"/></g></svg></div>
- {!entries.length?<p role="alert">Add entries in Workshop.</p>:<><strong role="status" className="chance-status">{preview?'Ready to spin':progress<1?'Spinning…':result}</strong>{landed&&<p className="chance-status">LANDED CATEGORY #{winner+1} {result.toUpperCase()}</p>}{landed&&spinCount>0&&<p className="chance-status">Total spins: {spinCount}</p>}</>}</div>;
+ {!entries.length?<p role="alert">Add entries in Workshop.</p>:<><strong role="status" className="chance-status">{preview||paused?'Ready to spin':progress<1?'Spinning…':result}</strong>{landed&&<p className="chance-status">LANDED CATEGORY #{winner+1} {result.toUpperCase()}</p>}{landed&&spinCount>0&&<p className="chance-status">Total spins: {spinCount}</p>}</>}</div>;
 }
 const pips:Record<number,number[]>={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 // The die's OWN face artwork (artSrc: the character portrait Jewel
