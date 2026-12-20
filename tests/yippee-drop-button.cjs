@@ -1,0 +1,100 @@
+const assert = require('node:assert/strict'), load = require('./load.cjs');
+const roundTrip = value => JSON.parse(JSON.stringify(value));
+const { seedYippeeDropButton, findYippeeDropClip, YIPPEE_DROP_CLIP_FILE, YIPPEE_DROP_BUTTON_LABEL } = load('lib/yippee-drop-button.ts');
+const { healProjectDocument } = load('lib/sequence-repair.ts');
+
+const YIPPEE = 'project-1794933069810';
+const DROP_FILE = 'yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp4';
+
+// The drop clip Jessica locked (2026-12-17 02:35 CST): the second
+// video in the Library, the three-strikes video — the guy falling
+// from the large skyscraper from the Die Hard movie.
+assert.equal(YIPPEE_DROP_CLIP_FILE, DROP_FILE);
+assert.equal(YIPPEE_DROP_BUTTON_LABEL, 'Play Yippee-Ki-Yay Drop');
+
+const dropAsset = { name: DROP_FILE, type: 'video/mp4', url: `https://example.test/${DROP_FILE}` };
+const yippee = (assets = [dropAsset], controls = [], compositions = []) => ({
+  id: YIPPEE, name: 'Yippee Ki Yay', assets: roundTrip(assets), gameTools: [], controls: roundTrip(controls), compositions: roundTrip(compositions),
+});
+const dropOf = project => project.controls.find(c => c.label === YIPPEE_DROP_BUTTON_LABEL);
+
+// The clip is found by its file name, whether the asset carries the
+// bare file name or a uuid-prefixed storage key, and a composition
+// wrapping it is found by its clip content.
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee())), { kind: 'asset', key: DROP_FILE });
+const prefixed = { ...dropAsset, storageKey: `a1b2c3d4-e5f6-4789-abcd-ef0123456789-${DROP_FILE}` };
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([prefixed]))), { kind: 'asset', key: prefixed.storageKey });
+const renamed = { ...dropAsset, name: 'three-strikes-fall.mp4' };
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([renamed]))), { kind: 'asset', key: 'three-strikes-fall.mp4' });
+assert.equal(findYippeeDropClip(yippee([])), null);
+assert.equal(findYippeeDropClip(yippee([{ name: 'yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp3', type: 'audio/mpeg', url: 'https://example.test/yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp3' }])), null);
+assert.equal(findYippeeDropClip(yippee([{ ...dropAsset, url: '' }])), null);
+const comp = { id: 'comp-drop', name: 'New Action Package', duration: 13, inProject: true, createdAt: '2026-12-17', clips: [{ id: 'c1', track: 'video', assetName: DROP_FILE, start: 0, duration: 13, volume: 80, fadeIn: 0, fadeOut: 0, playbackRate: 1 }] };
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([], [], [comp]))), { kind: 'composition', id: 'comp-drop' });
+assert.equal(findYippeeDropClip(yippee([], [], [{ ...comp, inProject: false }])), null);
+// The plain video asset wins over a composition wrapping it.
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([dropAsset], [], [comp]))), { kind: 'asset', key: DROP_FILE });
+
+// No clip: the heal mints nothing — a button for a clip that is
+// not in the document would dangle.
+assert.equal(healProjectDocument(yippee([])).controls.filter(c => c.label === YIPPEE_DROP_BUTTON_LABEL).length, 0);
+// A project that is not Yippee is left untouched.
+const other = healProjectDocument({ ...yippee(), id: 'project-other' });
+assert.equal(other.controls.filter(c => c.label === YIPPEE_DROP_BUTTON_LABEL).length, 0);
+assert.equal(seedYippeeDropButton({ ...yippee(), id: 'project-other' }).controls.length, 0);
+
+// The heal mints the one Drop button, wired to the clip: a plain
+// asset.show control, title only, with no overlayResult — so the
+// run renders at inset: 0, full screen — and no separate Stop
+// button: one press plays the clip once and MediaRun's onEnded
+// removes it when it ends.
+const seeded = healProjectDocument(yippee());
+const button = dropOf(seeded);
+assert(button, 'heal mints the Drop button');
+assert.equal(button.action, `asset.show.${DROP_FILE}`);
+assert.equal(button.titleOnly, true);
+assert.equal(button.overlayResult, undefined);
+assert.deepEqual(roundTrip(button.toolIds), []);
+assert.equal(button.compositionId, undefined);
+assert.equal(seeded.controls.filter(c => c.action === button.action).length, 1);
+// Idempotent: a second heal changes nothing and never duplicates it.
+const healedAgain = healProjectDocument(seeded);
+assert.equal(healedAgain, seeded);
+assert.equal(healedAgain.controls.filter(c => c.action === button.action).length, 1);
+
+// A control already wired to the clip stands — whatever its label
+// — and is never duplicated.
+const renamedButton = { ...roundTrip(button), label: 'Drop' };
+const withRenamed = healProjectDocument(yippee([dropAsset], [renamedButton]));
+assert.equal(withRenamed.controls.filter(c => c.action === button.action).length, 1);
+assert.equal(withRenamed.controls.find(c => c.action === button.action).label, 'Drop');
+// A wired control missing titleOnly gets the flag repaired.
+const noFlag = { ...roundTrip(button) };
+delete noFlag.titleOnly;
+const flagged = seedYippeeDropButton(yippee([dropAsset], [noFlag]));
+assert.equal(flagged.controls.find(c => c.action === button.action).titleOnly, true);
+assert.equal(flagged.controls.find(c => c.action === button.action).id, noFlag.id);
+
+// A stale control carrying the drop label but an old action (the
+// clip was re-uploaded under a new storage key) is re-pointed at
+// the clip instead of minting a second button — same id, so
+// dashboard references survive.
+const stale = { id: 'old-drop', label: YIPPEE_DROP_BUTTON_LABEL, action: 'asset.show.old-key.mp4', detail: 'old', titleOnly: false, toolIds: [] };
+const repointed = seedYippeeDropButton(yippee([dropAsset], [stale]));
+assert.equal(repointed.controls.length, 1);
+assert.equal(repointed.controls[0].id, 'old-drop');
+assert.equal(repointed.controls[0].action, `asset.show.${DROP_FILE}`);
+assert.equal(repointed.controls[0].titleOnly, true);
+
+// A composition-wrapped clip gets a composition.play control with
+// the composition id and an explicit full-screen placement — a
+// composition defaults to 70x60, so without it the clip would not
+// fill the overlay.
+const compSeeded = healProjectDocument(yippee([], [], [comp]));
+const compButton = dropOf(compSeeded);
+assert(compButton, 'heal mints the Drop button for a composition clip');
+assert.equal(compButton.action, 'composition.play.comp-drop');
+assert.equal(compButton.compositionId, 'comp-drop');
+assert.deepEqual(roundTrip(compButton.overlayResult), { x: 0, y: 0, width: 100, height: 100, entrance: 'fade', exit: 'fade', entranceSeconds: .3, exitSeconds: .3, layer: 20 });
+assert.equal(compButton.titleOnly, true);
+assert.equal(healProjectDocument(compSeeded), compSeeded);
