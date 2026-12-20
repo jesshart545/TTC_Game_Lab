@@ -64,6 +64,13 @@ for (const pad of cleanSoundPads(boardOf(snapshot).config.pads)) {
 assert.deepEqual(roundTrip(cleanSoundPads(boardOf(healed).config.pads).map(p => p.assetKey)), files.map(keyOf));
 assert.equal(healProjectDocument(healed), healed, 'second heal returns the same reference');
 
+// No "Show Sound Board" button (Jessica, 2026-12-19): the toggle
+// the draft and the stale snapshot both carried comes out of both
+// documents on the heal — the sound is a small area of pad buttons
+// on the dashboard, not a button.
+assert(!healed.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'draft keeps no Show Sound Board button');
+assert(!snapshot.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'snapshot keeps no Show Sound Board button');
+
 // The heal never degrades a good binding: seeding a board whose
 // pads already hold storage keys, against a document that carries
 // no assets at all (the stale snapshot before the sync), keeps

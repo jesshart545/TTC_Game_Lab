@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameTool, Project } from "../lib/project";
-import { freshSoundBoardState, soundPadsOf, type SoundBoardState } from "../lib/sound-board";
+import { freshSoundBoardState, soundPadsOf, soundVolume, type SoundBoardState } from "../lib/sound-board";
 import "./audio-tools.css";
 
 // The Sound Board's overlay side. The ENGINE plays the pads' sounds
@@ -45,6 +45,10 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
     for (const pad of pads) {
       const el = elements.current.get(pad.id);
       if (!el) continue;
+      // The host's volume, from the shared state — one volume for
+      // the whole board, applied before any play so a press never
+      // sounds at the wrong level.
+      el.volume = soundVolume(shown) / 100;
       const padState = shown.pads[pad.id];
       const nonce = padState?.nonce ?? 0;
       if (lastNonce.current[pad.id] === nonce) continue;
@@ -78,10 +82,14 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
     return () => { window.removeEventListener("pointerdown", enableAudio); window.removeEventListener("keydown", enableAudio); };
   }, [blocked, shown, pads]);
   return <>
+    {/* One press plays its sound exactly once (Jessica,
+      2026-12-19): a sound-board pad never loops, whatever the
+      clip's editor settings say — the loop flag is forced off
+      here, not read from the asset. */}
     {pads.map(pad => {
       const asset = assetsByKey.get(pad.assetKey);
       if (!asset?.url) return null;
-      return <audio key={pad.id} ref={el => { if (el) elements.current.set(pad.id, el); else elements.current.delete(pad.id); }} src={asset.url} preload="auto" loop={asset.edits?.loop ?? false} />;
+      return <audio key={pad.id} ref={el => { if (el) { el.volume = soundVolume(shown) / 100; elements.current.set(pad.id, el); } else elements.current.delete(pad.id); }} src={asset.url} preload="auto" loop={false} />;
     })}
   </>;
 }
