@@ -173,10 +173,10 @@ const draftSystemOf = (source) => source.slice(source.indexOf('const DRAFT_SYSTE
   assert(review.includes('Reset show') && review.includes('Yes, reset show'), 'talk/radio reset says show');
   assert(review.includes('Reset the whole show to its opening?'), 'talk/radio reset confirms the show');
   assert(review.includes('Keep going'), 'talk/radio reset offers keep going, not keep playing');
-  assert(review.includes('!resetIsShow && <label>'), 'the wheel-categories line renders only for a game');
+  assert(!review.includes('wheel categories back'), 'no wheel-categories line renders for any kind — a reset never asks about the wheel');
   assert(review.includes('Reset game') && review.includes('Yes, reset game') && review.includes('Keep playing'), 'gameshow keeps its game wording');
   assert(review.includes('project.kind === "talk" || project.kind === "radio"'), 'the reset wording is kind-aware');
-  console.log('PASS: T8/R3 — the staging reset says show for talk/radio and game for gameshow, with no wheel line outside a game.');
+  console.log('PASS: T8/R3 — the staging reset says show for talk/radio and game for gameshow, with no wheel line at all.');
 }
 
 // --- N4/N5: the stage nav names Publish & Share for Game Night ------------

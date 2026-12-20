@@ -883,13 +883,15 @@ export default function ProjectWorkspace() {
     setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it."); if(action==="prepare") setAssetStatus("Clip Card is prepared backstage on the draft overlay, ready to display. Use the Clip Card button to show it, play it, then hide it.");
     return next;
   }
-  const builtWheels=useRef<{projectId:string;segments:Record<string,string[]>}|null>(null);
-  useEffect(()=>{ if(project&&(!builtWheels.current||builtWheels.current.projectId!==project.id)){ const segments:Record<string,string[]>={}; for(const t of project.gameTools){ if(t.type==="wheel") segments[t.id]=[...((t.config.segments as string[]|undefined)||[])]; } builtWheels.current={projectId:project.id,segments}; } },[project]);
-  function resetDraftGame(wipeEdits:boolean){
+  // A reset returns the practice overlay to its opening — and never
+  // touches the wheel (Jessica, 2026-12-20): the wheel is set the way
+  // it is going to be set, period. No wheel question, no wheel restore.
+  // The status box goes back to its starting state too: a wheel draw
+  // from before the reset must not linger as the latest line.
+  function resetDraftGame(){
     runtime.resetGame();
-    if(wipeEdits){ const snap=builtWheels.current; const current=projectRef.current; if(snap&&current&&snap.projectId===current.id){ const restored=current.gameTools.map(t=>t.type==="wheel"&&snap.segments[t.id]?{...t,config:{...t.config,segments:[...snap.segments[t.id]]}}:t); if(restored.some((t,i)=>t!==current.gameTools[i])) persist({...current,gameTools:restored}); } }
     if(youtubePreview&&youtubePreview.action!=="stop"){void previewYoutube({action:"stop"}).catch(()=>{});}
-    setPreviewAction(null);setActiveTrivia(null);setTriviaAnswerRevealed(false);setTriviaConfig(null);
+    setPreviewAction(null);setActiveTrivia(null);setTriviaAnswerRevealed(false);setTriviaConfig(null);setLastWheelDraw(null);
   }
   const TRIVIA_CONFIG = { categories: [] as any[] };
   function triggerTriviaQuestion(categoryIndex:number, questionIndex:number) {

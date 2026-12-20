@@ -44,6 +44,22 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
       // the visuals. Audio-only tracks gain nothing from muting
       // (muted audio is silence too), so only video clips fall back.
       if (element.paused) void element.play().catch(() => { if (clip.track === 'video') { element.muted = true; void element.play().catch(() => {}); } });
+      // Sound back without a fresh gesture (Jessica, 2026-12-20): a
+      // clip that fell back to muted when its autoplay was blocked
+      // must come back with sound the moment the browser allows it —
+      // the host pressed Play Opener on the dashboard (a different
+      // document), so no gesture ever reaches this overlay, and the
+      // opener would stay muted for the whole show. Chrome pauses a
+      // video unmuted without activation, so the restore only ever
+      // attempts while the document has live user activation
+      // (navigator.userActivation.isActive) — a gesture on the
+      // overlay a moment ago, or a browser source that allows
+      // autoplay with sound. Without activation it stays muted and
+      // the visuals play on; a failed attempt re-mutes at once.
+      if (element.muted && typeof navigator !== 'undefined' && (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation?.isActive) {
+        element.muted = false;
+        void element.play().catch(() => { element.muted = true; void element.play().catch(() => {}); });
+      }
     }
   }, [time, composition]);
   // Sound on the overlay (Jessica, 2026-12-20): a video clip that

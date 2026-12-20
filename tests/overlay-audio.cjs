@@ -96,15 +96,19 @@ function compile(file) {
   assert(staging.includes('<SoundBoardEngine'), 'the staging overlay mounts the soundboard engine');
   assert(staging.includes('state={runtime.soundStates[t.id]}'), 'the staging overlay engine reads the runtime sound state');
   // The composition player (opening sequence, drop) is mounted on
-  // both overlays too, and the video elements never carry a muted
-  // gate: OverlayAsset and MediaRun both retry with sound on any
-  // overlay gesture, with no visible button.
-  assert(published.includes('<CompositionPlayer'), 'the published overlay mounts the composition player');
+  // both overlays too — on the published overlay through the
+  // RuntimeActionLayers run path, which renders a CompositionPlayer
+  // for every fired composition run (the overlay page's own dead
+  // activePackage render is gone) — and the video elements never
+  // carry a muted gate: OverlayAsset and MediaRun both retry with
+  // sound on any overlay gesture, with no visible button.
+  assert(published.includes('<RuntimeActionLayers'), 'the published overlay mounts the runtime layers that render compositions');
   assert(staging.includes('<CompositionPlayer'), 'the staging overlay mounts the composition player');
   const overlayAsset = fs.readFileSync('components/OverlayAsset.tsx', 'utf8');
   assert(overlayAsset.includes('window.addEventListener("pointerdown",enable)'), 'the overlay asset enables sound on a gesture');
   assert(!/<button[^>]*>Enable audio/.test(overlayAsset), 'the overlay asset has no Enable audio button');
   const runtimeLayers = fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8');
+  assert(runtimeLayers.includes('<CompositionPlayer'), 'the runtime layers mount the composition player for fired composition runs');
   assert(runtimeLayers.includes('window.addEventListener("pointerdown",start)'), 'a fired media run retries with sound on a gesture');
   assert(!/<button[^>]*>Enable audio/.test(runtimeLayers), 'the media run has no Enable audio button');
   const composition = fs.readFileSync('components/CompositionPlayer.tsx', 'utf8');
