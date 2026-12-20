@@ -545,6 +545,14 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.equal((published.match(/<TimerValuePicker/g) || []).length, 1, 'the published dashboard renders the picker at exactly one site');
   assert.ok(published.includes('const timerTool = singleTimerTool(project);'), 'the published dashboard computes the single timer tool');
   assert.ok(published.includes('tool={timerTool}'), 'the published picker renders for the single timer tool');
+  // The picker is always on the dashboard (Jessica, 2026-12-20):
+  // it used to render only while a question card was showing, so
+  // it vanished the moment the last card cleared — and it is the
+  // only way to set the value, so the host could not set it
+  // before calling a card or between cards. Neither dashboard
+  // gates it on a showing card any more.
+  assert.ok(!stageReview.includes('isAnyCardShowing(project, cardStates) && timerTool'), 'the staging picker is not gated on a showing card — it is always on the dashboard');
+  assert.ok(!published.includes('isAnyCardShowing(project,cards.states) && timerTool'), 'the published picker is not gated on a showing card — it is always on the dashboard');
   console.log('PASS: with two countdown tools in the document the Yippee timer is still one Start/Pause button and one value (the Pick Five Timer), an orphan toggle comes out, and both dashboards render one picker for that one tool.');
 }
 

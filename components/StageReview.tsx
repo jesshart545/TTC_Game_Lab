@@ -7,7 +7,7 @@ import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/proje
 import { titleFromToolSave, YIPPEE_KI_YAY_PROJECT_ID } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
-import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
+import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
 import { safeYoutubePlacement, isYoutubePackageArt } from "../lib/youtube";
 import { defaultOverlayResult } from "./CompositionPlayer";
@@ -547,14 +547,18 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 );
               })}
             </div>
-            {/* The timer-value picker (Jessica, 2026-12-18): it
-                appears on this dashboard only while a question
-                card is showing on the overlay — the host picks
-                5/10/15/20/30, and the single timer button then
-                starts and pauses it. The picker renders nothing
-                for a timer with no value buttons, so other
-                projects are untouched. */}
-            {isAnyCardShowing(project, cardStates) && timerTool && (
+            {/* The timer-value picker (Jessica, 2026-12-18; always
+                on the dashboard since 2026-12-20): the host picks
+                5/10/15/20/30 here, and the single timer button then
+                starts and pauses it. It used to appear only while a
+                question card was showing, so it vanished the moment
+                the last card cleared — and the picker is the only way
+                to set the value, so the host could not set it before
+                calling a card or between cards. It is always on the
+                dashboard now, whenever the timer tool exists. The
+                picker renders nothing for a timer with no value
+                buttons, so other projects are untouched. */}
+            {timerTool && (
               <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} />
             )}
             {youtube && (
