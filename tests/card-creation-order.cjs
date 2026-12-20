@@ -48,12 +48,13 @@ const clickStep=(treeRef,render,label)=>{nodes(treeRef()).find(n=>n.type==='butt
  tree=clickStep(()=>tree,render,'2Size & position');
  assert.equal(content(nodes(tree).find(n=>n.type==='h4')),'2. Size & position');
  assert.ok(nodes(tree).some(n=>n.type===PlacementEditor),'the drag placement editor shows on the Size & position step');
- assert.ok(['Small','Medium','Large'].every(name=>nodes(tree).some(n=>n.type==='button'&&content(n)===name)),'size choices render');
- assert.equal(nodes(tree).filter(n=>n.type==='button'&&/^(Top|Middle|Bottom) (left|center|right)$/.test(content(n))).length,9,'all nine position choices render');
+ assert.ok(!['Small','Medium','Large'].some(name=>nodes(tree).some(n=>n.type==='button'&&content(n)===name)),'no size preset buttons: sizing is only the perimeter handles');
+ assert.equal(nodes(tree).filter(n=>n.type==='button'&&/^(Top|Middle|Bottom) (left|center|right)$/.test(content(n))).length,0,'no position preset buttons: positioning is only drag and drop');
  assert.ok(content(tree).includes('How should the card appear?'),'entrance choice renders');
  assert.ok(content(tree).includes('Fine-tune details (optional)'),'fine-tune details render');
- assert.ok(nodes(tree).filter(n=>n.type==='input'&&n.props.type==='number').length>=16,'all fine-tune number fields render');
- nodes(tree).find(n=>n.type==='button'&&content(n)==='Medium').props.onClick();
+ assert.ok(nodes(tree).filter(n=>n.type==='input'&&n.props.type==='number').length>=12,'all fine-tune number fields render');
+ assert.ok(!['Width (% of screen)','Height (% of screen)','Distance from left (%)','Distance from top (%)'].some(label=>content(tree).includes(label)),'no width/height/x/y number fields: sizing and positioning are only drag and drop');
+ nodes(tree).find(n=>n.type==='select').props.onChange({target:{value:'zoom'}});
  assert.equal(saves.length,1,'later design edits do not create a duplicate card');
  // Content is step 3 in the creation flow, with all of its controls.
  tree=render();
