@@ -36,9 +36,14 @@ for (const marker of ['published-controls', 'control=>!control.sequenceOnly', '>
 // defeats the dashboard as a condensed remote. The six wheel
 // slots stay exactly as they are in the tool config — the wheel
 // still spins from them — but the host dashboard never shows
-// the settings section. (The panel itself still exists for the
-// build surfaces, BuildSpace testing and the StageReview.)
+// the settings section. (The panel itself still exists as a
+// file, unreferenced; it is mounted on NO dashboard — the
+// published one since PR #306, the draft StageReview and the
+// BuildSpace test preview since this fix, after it was found
+// still mounted on the draft dashboard on 2026-12-20.)
 assert(!published.includes('WheelHostPanel'), 'the published host dashboard has no Game Wheel host settings section — no wheel preview, no Slots editor');
+assert(!review.includes('WheelHostPanel'), 'the draft dashboard has no Game Wheel host settings section — no wheel preview, no Slots editor');
+assert(!buildSpace.includes('WheelHostPanel'), 'the builder test preview has no Game Wheel host settings section — no wheel preview, no Slots editor');
 assert(published.includes('<section className="dash-remote-module"><h2>{trivia.name}</h2>'), 'the trivia controls sit in a remote module');
 assert(published.includes('<section className="dash-remote-module"><h2>Private YouTube tool</h2>'), 'the YouTube controls sit in a remote module');
 
