@@ -139,6 +139,7 @@ function compileQuestionCards() {
       '../lib/coin-toss': { coinOutcome: () => 'Heads' },
       './BoardDesigner': { BoardSurface: Null },
       './GameInfoTools': { GameInfoOverlay: Null },
+      './TimerVideo': { default: Null },
       '../lib/game-tools': load('lib/game-tools.ts'),
       '../lib/plinko-art': load('lib/plinko-art.ts'),
       '../lib/chance-art': load('lib/chance-art.ts'),

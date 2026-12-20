@@ -167,8 +167,12 @@ export function GameInfoOverlay({tool,project,state,frameVisible=true}:{tool:Gam
  // with the scoreboard in four corners — so the tactical board never
  // renders and the marks never move to its grid. The frame image
  // itself is rendered by QuestionCards whenever the frame card is
- // drawn; the marks stay in the four corners whether the frame image
- // is up or not. The timer never shows here — it lives only on the
+ // drawn; the marks show ONLY while the question card is up
+ // (Jessica, 2026-12-20) — never floating on the animated
+ // background, and never on the clip card. A strike added while no
+ // card is up waits in the scoreboard's state and appears in its
+ // square the moment a question card is pushed, on any category's
+ // card. The timer never shows here — it lives only on the
  // frame's dynamite box. Only the first four teams have squares in
  // the picture, so only they get marks. The immunity tally reads the
  // live immunity count (added on the dashboard, stored in the card
@@ -178,8 +182,12 @@ export function GameInfoOverlay({tool,project,state,frameVisible=true}:{tool:Gam
  // whole overlay, transparent and click-through, above the question
  // card (so the marks stay visible on the rails when a card fills
  // the overlay) and below the timer.
- void frameVisible;
  if(tool.type==='scoreboard'&&strikeScoreboard(tool)&&entries.length>0){
+  // The marks ride the question card only (Jessica, 2026-12-20):
+  // without the frame up they would float on the backdrop with no
+  // box under them, so they do not render at all until a question
+  // card is showing.
+  if(!frameVisible)return null;
   const shown=entries.slice(0,SCOREBOARD_MAX_TEAMS);
   const strikeCenters=FRAME_STRIKE_CENTERS;
   const strikeSize=FRAME_STRIKE_MARK_SIZE;

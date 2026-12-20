@@ -17,7 +17,8 @@ assert.throws(()=>cardTransition(project,picker,state,'toggle',5),/No unused ima
 state=cardTransition(project,picker,state,'new-game',6);assert.equal(state.used.length,0);
 const score={id:'scores',name:'Scores',type:'scoreboard',config:{entries:[{id:'one',name:'Team One',score:5}]}};
 let scores=cardTransition(project,score,freshCardState(),'score',1,()=>0,JSON.stringify({id:'one',delta:3}));assert.equal(scores.scores.one,8);
-scores=cardTransition(project,score,scores,'toggle');assert.equal(scores.cleared,false);
+assert.equal(scores.cleared,false,'a scoring press unhides the board (Jessica, 2026-12-20)');
+scores=cardTransition(project,score,scores,'toggle');assert.equal(scores.cleared,true,'the toggle hides the shown board again');
 scores=cardTransition(project,score,scores,'clear');assert.equal(scores.scores.one,8);
 scores=cardTransition(project,score,scores,'new-game');assert.equal(scores.scores,undefined);
 assert.throws(()=>cardTransition(project,score,scores,'score',1,()=>0,'{"id":"missing","delta":1}'),/Choose an entry/);

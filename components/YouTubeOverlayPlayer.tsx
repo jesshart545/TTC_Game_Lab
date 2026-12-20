@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatYoutubeDuration, youtubePosition, YOUTUBE_BOW_STICKER_ART, YOUTUBE_FRAME_ART, defaultYoutubeSticker, safeYoutubeSticker } from "../lib/youtube";
 import type { YouTubeState } from "../lib/youtube";
-import YouTubeClipCardView from "./YouTubeClipCardView";
+import YouTubeClipCardView, { type ClipCardTimerVideo } from "./YouTubeClipCardView";
 
 type Player = { destroy(): void; playVideo(): void; pauseVideo(): void; stopVideo(): void; mute(): void; unMute(): void; isMuted(): boolean; setVolume(n: number): void; getCurrentTime(): number; getPlayerState(): number; seekTo(n: number, allow: boolean): void; loadVideoById(options: Record<string, unknown>): void; cueVideoById(options: Record<string, unknown>): void };
 export type PrivatePlaybackControls = { play(volume:number):void; pause():void };
@@ -21,7 +21,7 @@ function loadPlayerApi() {
   });
   return apiPromise;
 }
-export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = false, interactive = false, onPrivateControls }: { state: YouTubeState | null; slug?: string; monitor?: boolean; interactive?: boolean; onPrivateControls?: (controls:PrivatePlaybackControls|null)=>void; onStatus?: (feedback: {playbackId:string;status:string;position:number;errorCode?:number}) => void }) {
+export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = false, interactive = false, onPrivateControls, timerVideo }: { state: YouTubeState | null; slug?: string; monitor?: boolean; interactive?: boolean; onPrivateControls?: (controls:PrivatePlaybackControls|null)=>void; onStatus?: (feedback: {playbackId:string;status:string;position:number;errorCode?:number}) => void; /** The timer video for the clip card's timer screen — passed by the page from the runtime; rendered only when the host's toggle is Clip. */ timerVideo?: ClipCardTimerVideo | null }) {
   const root = useRef<HTMLDivElement>(null), player = useRef<Player | null>(null);
   const latest = useRef(state); latest.current = state;
   const privateCallback = useRef(onPrivateControls); privateCallback.current = onPrivateControls;
@@ -218,14 +218,18 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   // frame + video + bow.
   if (state.card && !monitor) {
     return <section aria-label="YouTube Clip Card" style={{ position: "absolute", inset: 0, zIndex: 80, display: hidden ? "none" : "block", visibility: state.backstage ? "hidden" : "visible" }}>
-      <YouTubeClipCardView card={state.card} video={<><div ref={root} style={{ width: "100%", height: "100%" }} />{error && <p role="alert" style={{ position: "absolute", inset: 0, padding: 24, background: "#101827", color: "white" }}>{error}</p>}</>} />
+      <YouTubeClipCardView card={state.card} timerVideo={timerVideo} video={<><div ref={root} style={{ width: "100%", height: "100%" }} />{error && <p role="alert" style={{ position: "absolute", inset: 0, padding: 24, background: "#101827", color: "white" }}>{error}</p>}</>} />
     </section>;
   }
   // The YouTube frame and the bow sticker are a package with the clip, not
   // layers of their own: they render only while a clip is active, and the
   // whole package hides again the moment the clip ends, errors, or stops —
   // the looping animated backdrop underneath shows the rest of the time.
-  // No timer and no scoreboard ever ride with the YouTube frame.
+  // No scoreboard ever rides with the YouTube frame — and the timer rides
+  // ONLY in the clip card's timer screen (Jessica, 2026-12-20): the
+  // "no timer" half of the old rule is superseded for the timer video,
+  // which plays in the frame's little timer screen when the host's
+  // toggle is Clip. The bare frame (no clip card) carries no timer.
   // The dashboard's private monitor player stays bare: the framed preview
   // lives in the placement preview on the dashboard, not in the monitor.
   const sticker = monitor || state.sticker === null ? null : safeYoutubeSticker(state.sticker ?? defaultYoutubeSticker);

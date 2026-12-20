@@ -447,14 +447,20 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
    const sum=(state.scores?.[entry.id]??Number(entry.score||0))+data.delta;
    const value=tool.config.scoreMode==='strikes'?Math.max(0,sum):sum;
    if(!Number.isSafeInteger(value))throw new Error('That score is too large.');
-   return {...state,scores:{...state.scores,[entry.id]:value}};
+   // A scoring press unhides the board (Jessica, 2026-12-20): the
+   // marks gate on the board's phase, and only Reset or a toggle
+   // could unhide it before — so a strike added on the dashboard
+   // never showed on the overlay. Like a Reset, the press sets the
+   // board shown with its name as its text; the marks then render
+   // in their assigned area whenever the question card is up.
+   return {...state,cleared:false,blankText:tool.name,scores:{...state.scores,[entry.id]:value}};
   }
   if(action==='immunity'&&tool.type==='scoreboard'){
    if(!Number.isSafeInteger(data.delta)||Math.abs(data.delta)>100000)throw new Error('Enter a whole number of immunities.');
    const current=state.immunities?.[entry.id]??Number(entry.immunities||0);
    const value=Math.max(0,current+data.delta);
    if(!Number.isSafeInteger(value))throw new Error('That immunity count is too large.');
-   return {...state,immunities:{...state.immunities,[entry.id]:value}};
+   return {...state,cleared:false,blankText:tool.name,immunities:{...state.immunities,[entry.id]:value}};
   }
   if(action==='use-immunity'&&tool.type==='scoreboard'){
    const current=state.immunities?.[entry.id]??Number(entry.immunities||0);
@@ -463,7 +469,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
    // 2026-12-17). A no-op returns the previous state untouched.
    if(current<1)return previous;
    const strikes=state.scores?.[entry.id]??Number(entry.score||0);
-   return {...state,immunities:{...state.immunities,[entry.id]:current-1},scores:{...state.scores,[entry.id]:Math.max(0,strikes-1)}};
+   return {...state,cleared:false,blankText:tool.name,immunities:{...state.immunities,[entry.id]:current-1},scores:{...state.scores,[entry.id]:Math.max(0,strikes-1)}};
   }
   throw new Error('That action is unavailable for this tool.');
  }

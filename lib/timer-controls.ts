@@ -1,6 +1,28 @@
 import type {GameTool, Project} from './project';
-export type TimerState={visible:boolean;running:boolean;remaining:number;at:number;seconds?:number};
+export type TimerState={visible:boolean;running:boolean;remaining:number;at:number;seconds?:number;target?:TimerVideoTarget};
+/** Where the timer video plays (Jessica, 2026-12-20): 'question'
+ *  is the dynamite spot on the question card (the default — the
+ *  timer's existing behavior); 'clip' is the little timer screen
+ *  on the clip card. The host flips it with the Question/Clip
+ *  toggle above the timer-value picker. One timer, two display
+ *  spots by which card is up. */
+export type TimerVideoTarget='question'|'clip';
 export const TIMER_VALUE_CHOICES=[5,10,15,20,30] as const;
+/** The timer videos (Jessica, 2026-12-20): the LED countdown videos
+ *  for the host's chosen value — one set sized for the question
+ *  card's dynamite spot (173x56 at X 874, Y 937), one set sized for
+ *  the clip card's little timer screen. The files live in
+ *  public/game-art (uploaded through the GitHub web upload); the
+ *  paths here are the references the overlay renders. A value with
+ *  no video falls back to 30, the host's standing fallback. */
+export function timerVideoSeconds(seconds:number):number{
+ const value=Math.trunc(seconds);
+ return (TIMER_VALUE_CHOICES as readonly number[]).includes(value)?value:30;
+}
+export function timerVideoSrc(target:TimerVideoTarget,seconds:number):string{
+ const ss=String(timerVideoSeconds(seconds)).padStart(2,'0');
+ return target==='clip'?`/game-art/timer-clipcard-${ss}-00.mp4`:`/game-art/timer-dynamite-${ss}-00.mp4`;
+}
 /** The ONE timer a dashboard shows controls for (Jessica,
  *  2026-12-18: one timer only — the Pick Five Timer — one
  *  start/pause button, one value picker, one consistent value).
@@ -32,19 +54,26 @@ export function singleTimerTool(project: Project): GameTool | undefined {
  *  the action, so the same action works in staging and on the live
  *  dashboard — no separate clock per value. */
 export function timerAction(action:string){const set=/^timer\.set\.(.+)\.(\d+)$/.exec(action);if(set)return{operation:'set',toolId:set[1],seconds:Math.max(1,Math.min(86400,Number(set[2])))};
+ const target=/^timer\.target\.(.+)\.(question|clip)$/.exec(action);if(target)return{operation:'target',toolId:target[1],target:target[2] as TimerVideoTarget};
  const match=/^timer\.(show|toggle|reset|hide)\.(.+)$/.exec(action);return match?{operation:match[1],toolId:match[2]}:null;}
-export function timerTransition(previous:TimerState|undefined,operation:string,seconds:number,at:number):TimerState{
+export function timerTransition(previous:TimerState|undefined,operation:string,seconds:number,at:number,target?:TimerVideoTarget):TimerState{
  const state=previous||{visible:false,running:false,remaining:seconds,at};
  const remaining=state.running?Math.max(0,state.remaining-(at-state.at)/1000):state.remaining;
  if(operation==='show')return {...state,visible:true,remaining,at};
  if(operation==='hide')return {...state,visible:false,running:false,remaining,at};
+ // target: the Question/Clip toggle re-points the timer video at
+ // the other card's spot — the clock itself is untouched (a running
+ // timer keeps running, a paused one stays paused, the remaining
+ // time is unchanged), so the video moves spots at the same
+ // remaining time instead of restarting.
+ if(operation==='target')return {...state,target:target??state.target??'question',remaining,at};
  // set: the host's chosen value becomes the timer's value — the
  // countdown stops at the new value and waits for the timer button.
  // The choice is kept on the state (seconds), so a later start, a
  // pause/resume, and a restart after zero all use the CHOSEN value,
  // not the saved Build Space duration, until another value is set.
  if(operation==='set')return {...state,visible:state.visible,running:false,remaining:seconds,seconds,at};
- if(operation==='reset')return {visible:state.visible,running:false,remaining:state.seconds??seconds,seconds:state.seconds,at};
+ if(operation==='reset')return {...state,visible:state.visible,running:false,remaining:state.seconds??seconds,seconds:state.seconds,at};
  // toggle: show and start, or pause; restart from the chosen value
  // when remaining is zero or when starting from hidden, so a hide
  // ends the round and the next start is fresh. A timer that has hit
@@ -52,7 +81,7 @@ export function timerTransition(previous:TimerState|undefined,operation:string,s
  // it from the chosen value in ONE press — it must not take a first
  // press to flip the still-running flag off and a second to start.
  const atZero=remaining<=0;
- return {visible:true,running:atZero?true:!state.running,remaining:(remaining>0&&state.visible)?remaining:(state.seconds??seconds),seconds:state.seconds,at};
+ return {...state,visible:true,running:atZero?true:!state.running,remaining:(remaining>0&&state.visible)?remaining:(state.seconds??seconds),seconds:state.seconds,at};
 }
 export function timerShowOnlyIntent(text:string){
  return /\b(?:timer|countdown)\b/i.test(text)&&/\b(?:add|show|display|place|put)\b/i.test(text)&&/\b(?:overlay|screen|button)\b/i.test(text)&&(/\b(?:only|just)\b/i.test(text)||/\b(?:don.t|do not|without|shouldn.t|mustn.t|not)\b[^.\n]{0,35}\bstart/i.test(text)||/\b(?:separate|another|different)\s+button\b[^.\n]{0,40}\bstart/i.test(text));

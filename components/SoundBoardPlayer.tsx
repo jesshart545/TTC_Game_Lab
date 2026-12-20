@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameTool, Project } from "../lib/project";
 import { freshSoundBoardState, soundPadsOf, soundVolume, type SoundBoardState } from "../lib/sound-board";
+import { displayAssetUrl } from "../lib/asset-store";
 import "./audio-tools.css";
 
 // The Sound Board's overlay side. The ENGINE plays the pads' sounds
@@ -39,6 +40,14 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
   const elements = useRef(new Map<string, HTMLAudioElement>());
   const lastNonce = useRef<Record<string, number>>({});
   const [blocked, setBlocked] = useState(false);
+  // A stored URL stripped on save or expired (a presigned URL lives
+  // 7 days) must not silence a pad: a server-stored asset resolves
+  // through the same-origin asset route, the way OverlayAsset falls
+  // back (Jessica, 2026-12-20 — a pad press must sound on the
+  // overlay). The stored URL stays the primary; the route fills in
+  // when it fails to load. The elements preload, so the swap happens
+  // before the pad is pressed, not after.
+  const [srcByPad, setSrcByPad] = useState<Record<string, string>>({});
   const shown = state || freshSoundBoardState();
 
   useEffect(() => {
@@ -88,8 +97,10 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
       here, not read from the asset. */}
     {pads.map(pad => {
       const asset = assetsByKey.get(pad.assetKey);
-      if (!asset?.url) return null;
-      return <audio key={pad.id} ref={el => { if (el) { el.volume = soundVolume(shown) / 100; elements.current.set(pad.id, el); } else elements.current.delete(pad.id); }} src={asset.url} preload="auto" loop={false} />;
+      const route = asset ? displayAssetUrl(asset) : undefined;
+      const src = srcByPad[pad.id] || asset?.url || route;
+      if (!src) return null;
+      return <audio key={pad.id} ref={el => { if (el) { el.volume = soundVolume(shown) / 100; elements.current.set(pad.id, el); } else elements.current.delete(pad.id); }} src={src} preload="auto" loop={false} onError={() => { if (route && route !== src) setSrcByPad(prev => ({ ...prev, [pad.id]: route })); }} />;
     })}
   </>;
 }

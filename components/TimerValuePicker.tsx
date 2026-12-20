@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { GameTool, Project, ProjectEvent } from "../lib/project";
-import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
+import { TIMER_VALUE_CHOICES, type TimerVideoTarget } from "../lib/timer-controls";
 
 /**
  * The timer-value picker (Jessica, 2026-12-18): when the question
@@ -20,9 +20,19 @@ import { TIMER_VALUE_CHOICES } from "../lib/timer-controls";
  * the last card cleared, and it is the only way to set the
  * value, so the host could not set it before calling a card
  * or between cards.
+ *
+ *  The Question/Clip toggle (Jessica, 2026-12-20) sits at the top
+ *  of this area, above the value buttons: Question plays the timer
+ *  video in the dynamite spot on the question card (the default),
+ *  Clip plays it in the little timer screen on the clip card. The
+ *  toggle fires the hidden `timer.target.<toolId>.<question|clip>`
+ *  controls the Yippee heal mints; it renders only when those
+ *  controls exist, so other projects never see it. The 30-second
+ *  fallback stands when the host does not change the picker.
  */
 export default function TimerValuePicker({ project, tool, onTrigger }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void> }) {
   const [picked, setPicked] = useState<number | null>(null);
+  const [target, setTarget] = useState<TimerVideoTarget>('question');
   const [error, setError] = useState("");
   const saved = Number(tool.config.seconds) || 0;
   // The picker follows the timer's saved value: the picker sets
@@ -33,9 +43,26 @@ export default function TimerValuePicker({ project, tool, onTrigger }: { project
   // the effect runs on every render.)
   useEffect(() => { setPicked(null); }, [saved]);
   const controls = (project.controls || []).filter(c => TIMER_VALUE_CHOICES.some(seconds => c.action === `timer.set.${tool.id}.${seconds}`));
+  const targetControls = (project.controls || []).filter(c => c.action === `timer.target.${tool.id}.question` || c.action === `timer.target.${tool.id}.clip`);
   if (!controls.length) return null;
   const active = picked ?? saved;
   return <section className="card-host timer-value-picker" aria-label={`${tool.name} timer value`}>
+    {targetControls.length > 0 && <>
+      <div role="group" aria-label="Timer location" style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        {(['question', 'clip'] as const).map(spot => {
+          const control = targetControls.find(c => c.action === `timer.target.${tool.id}.${spot}`);
+          if (!control) return null;
+          return <button key={spot} type="button" aria-pressed={target === spot} aria-label={`Show the timer on the ${spot === 'question' ? 'question card' : 'clip card'}`} onClick={() => {
+            setError(""); setTarget(spot);
+            try {
+              const result = onTrigger(control);
+              if (result && typeof (result as Promise<void>).catch === "function") void (result as Promise<void>).catch(e => setError(e instanceof Error ? e.message : "Could not set the timer location."));
+            } catch (e) { setError(e instanceof Error ? e.message : "Could not set the timer location."); }
+          }} style={{ flex: "1 1 0", fontWeight: target === spot ? 900 : 400, padding: "10px 0" }}>{spot === 'question' ? 'Question' : 'Clip'}</button>;
+        })}
+      </div>
+      <p>Question plays the timer on the question card; Clip plays it on the clip card.</p>
+    </>}
     <h3>Timer value</h3>
     <p>Choose how long the timer runs for this question. The timer button starts and pauses it.</p>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

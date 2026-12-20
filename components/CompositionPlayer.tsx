@@ -46,6 +46,30 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
       if (element.paused) void element.play().catch(() => { if (clip.track === 'video') { element.muted = true; void element.play().catch(() => {}); } });
     }
   }, [time, composition]);
+  // Sound on the overlay (Jessica, 2026-12-20): a video clip that
+  // fell back to muted when its autoplay with sound was blocked
+  // must come back with sound the moment anyone gestures on the
+  // overlay document — the host clicking the overlay tab, or
+  // through OBS Interact — the way OverlayAsset, MediaRun and the
+  // sound board already do. Without this the opening sequence and
+  // the drop video play muted for the whole show: the fallback
+  // muted them, and nothing ever unmuted them. No "Enable audio"
+  // button — the overlay shows only what the user put on it — any
+  // gesture on the document itself enables sound at once, with no
+  // visible UI. Audio tracks retry play here too: a blocked audio
+  // clip stays paused until a gesture, and this is the gesture.
+  useEffect(() => {
+    const enableAudio = () => {
+      for (const clip of composition.clips) {
+        const element = media.current[clip.id]; if (!element) continue;
+        element.muted = false;
+        if (element.paused) void element.play().catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", enableAudio);
+    window.addEventListener("keydown", enableAudio);
+    return () => { window.removeEventListener("pointerdown", enableAudio); window.removeEventListener("keydown", enableAudio); };
+  }, [composition]);
   const source = (clip: CompositionClip) => assets.find(a => a.storageKey && a.storageKey === clip.storageKey)?.url || clip.url;
   const remaining = Math.max(0, composition.duration - time);
   const enter = Math.min(1, time / Math.max(.01, placement.entranceSeconds));
