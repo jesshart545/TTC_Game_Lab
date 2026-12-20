@@ -211,11 +211,17 @@ const plain = v => JSON.parse(JSON.stringify(v));
   for (const status of ['No video selected.', 'Video selected.', 'Card being prepared.', 'Card ready.', 'Card displayed and paused.', 'Video playing.', 'Card hidden.', 'Overlay disconnected.', 'Invalid YouTube video.', 'Video unavailable.', 'Video cannot be embedded.', 'Player failed to load.', 'Card is not ready.']) {
     assert.ok(panel.includes(status), `the dashboard can show the status "${status}"`);
   }
-  for (const label of ['Stage Clip Card', 'Show Clip Card', 'Play Clip', 'Hide Clip Card']) {
-    assert.ok(panel.includes(label), `the card button can read "${label}"`);
+  assert.ok(panel.includes('Stage Clip Card'), 'the panel keeps its Stage Clip Card button');
+  // The panel's own show/play/hide cycle button is gone (Jessica,
+  // 2026-12-20): it duplicated the dashboard Clip Card button
+  // exactly, and the dashboard button is the one way the staged
+  // card reaches the overlay — so the panel has no cycle button
+  // and no card-button element left.
+  for (const label of ['Show Clip Card', 'Play Clip', 'Hide Clip Card']) {
+    assert.ok(!panel.includes(label), `the panel has no "${label}" cycle button left`);
   }
-  assert.ok(panel.includes('id={card.permanentCard.buttonId}'), 'the button is the card\'s permanent button');
-  console.log('PASS: frame < video < bow in the card, and the dashboard shows every status and button step in the spec.');
+  assert.ok(!panel.includes('buttonId'), 'the panel has no card-button element left');
+  console.log('PASS: frame < video < bow in the card, and the dashboard shows every status; the panel keeps Stage Clip Card and has no show/play/hide cycle button.');
 }
 
 // 9. Sizing and positioning are only drag and drop (Jessica, 2026-12-19):

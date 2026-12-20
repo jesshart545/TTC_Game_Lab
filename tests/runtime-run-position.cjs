@@ -48,6 +48,8 @@ function compileRuntime() {
     '../lib/sound-board': load('lib/sound-board.ts'),
     './QuestionCards': { default: Null, FittedCard: Null, StyledTimer: Null },
     '../lib/question-cards': load('lib/question-cards.ts'),
+    '../lib/yippee-wheel-draw': load('lib/yippee-wheel-draw.ts'),
+    '../lib/project': load('lib/project.ts'),
     '../lib/tool-style': load('lib/tool-style.ts'),
     './CompositionPlayer': { default: Null, defaultOverlayResult: { x: 0, y: 0, width: 100, height: 100, entrance: 'fade', exit: 'fade', entranceSeconds: 0.3, exitSeconds: 0.3, layer: 10 } },
     './GameToolEditor': { toolStyle: () => ({}), ToolArtwork: Null, overlayToolPlacement: () => ({}) },

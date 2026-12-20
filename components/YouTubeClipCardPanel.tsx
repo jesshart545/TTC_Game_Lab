@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  YOUTUBE_CLIP_CARD_ID,
-  clipCardRuntime, clipCardNextAction,
+  clipCardRuntime,
   defaultYoutubeClipCard,
   clipCardBoxToPlacement, clipCardPlacementToBox,
 } from "../lib/youtube";
@@ -20,7 +19,12 @@ import "./youtube.css";
  *  then stages it here: the preview shows the complete card, the
  *  video is fitted inside the frame, the bow is placed over the
  *  title, and the card is staged to the overlay backstage (invisible)
- *  until the card button displays it.
+ *  until the dashboard's Clip Card button displays it. There is no
+ *  second show button in this panel (Jessica, 2026-12-20): the
+ *  panel's own show/play/hide cycle button duplicated the
+ *  dashboard Clip Card button exactly — same display, play, and
+ *  hide steps — so it is gone; the dashboard button is the one way
+ *  the staged card reaches the overlay.
  *
  *  The card button is permanently tied to the card id. It runs a
  *  three-press cycle driven by the LIVE card state (so it survives
@@ -88,7 +92,6 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
   }
 
   const runtime = clipCardRuntime(liveState);
-  const nextAction = clipCardNextAction(runtime);
   const feedbackStatus = liveState && feedback?.playbackId === liveState.playbackId ? feedback.status : "";
   const playerFailed = feedbackStatus === "error" || feedbackStatus === "timeout";
 
@@ -119,26 +122,9 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
     } catch (e) { setCardError(e instanceof Error ? e.message : "Could not stage the Clip Card."); }
     finally { setBusy(false); }
   }
-  async function cycle() {
-    if (!nextAction || busy) return;
-    setBusy(true); setCardError("");
-    try {
-      // "play" is the spec's name for the step; on the wire it is the
-      // existing resume action — it plays the prepared, paused clip
-      // in place instead of rebuilding it.
-      if (nextAction === "display") await sendCommand({ action: "display", cardId: YOUTUBE_CLIP_CARD_ID, region });
-      else if (nextAction === "play") await sendCommand({ action: "resume" });
-      else await sendCommand({ action: "hide", cardId: YOUTUBE_CLIP_CARD_ID, region });
-      lastCardAction.current = nextAction;
-    } catch (e) { setCardError(e instanceof Error ? e.message : "Could not run the Clip Card."); }
-    finally { setBusy(false); }
-  }
-
-  const cycleLabel = nextAction === "display" ? "Show Clip Card" : nextAction === "play" ? "Play Clip" : nextAction === "hide" ? "Hide Clip Card" : "Show Clip Card";
-
   return <section className="youtube-clip-card-panel" aria-label="YouTube Clip Card">
     <h4>YouTube Clip Card</h4>
-    <p>One reusable card. The frame, video frame, bow sticker and button stay the same between rounds — only the video changes. Stage the card to prepare it backstage, then use the card button: show it paused, play it, hide it and bring the event back.</p>
+    <p>One reusable card. The frame, video frame, bow sticker and button stay the same between rounds — only the video changes. Stage the card to prepare it backstage, then use the Clip Card button on the dashboard: show it paused, play it, hide it and bring the event back.</p>
     <YouTubeClipCardView
       card={shownCard}
       video={clip
@@ -159,7 +145,6 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
     </div>
     <div className="youtube-player-controls" aria-label="Clip Card controls">
       <button type="button" disabled={busy || !connected || !clip} onClick={() => void stage()}>Stage Clip Card</button>
-      <button type="button" id={card.permanentCard.buttonId} disabled={busy || !connected || !nextAction} onClick={() => void cycle()}>{cycleLabel}</button>
     </div>
     <p role="status">{statusText()}</p>
     {cardError && <p role="alert">{cardError}</p>}
