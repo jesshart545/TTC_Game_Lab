@@ -52,37 +52,58 @@ export const YIPPEE_DROP_BUTTON_DETAIL = 'Plays the Yippee-Ki-Yay drop clip once
 const norm = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const DROP_LABEL_NORM = norm(YIPPEE_DROP_BUTTON_LABEL);
 
+/** Whether a name or storage key identifies the drop clip by
+ *  content, not by exact file name: the three-strikes marker, or
+ *  'drop' together with 'yippee'. Case-insensitive, substring.
+ *  The stored record may be a renamed or re-uploaded copy, so
+ *  the exact file name alone cannot be trusted. */
+function dropClipNameMatch(value: string): boolean {
+  const v = (value || '').toLowerCase();
+  if (!v) return false;
+  if (v.includes('three-strikes') || v.includes('three strikes')) return true;
+  return v.includes('drop') && v.includes('yippee');
+}
+
 /** Full-screen placement for a composition run, so the drop clip
  *  fills the overlay instead of the 70x60 default. An asset run
  *  needs none — with no overlayResult it renders at inset: 0. */
 const DROP_FULLSCREEN: OverlayResult = { x: 0, y: 0, width: 100, height: 100, entrance: 'fade', exit: 'fade', entranceSeconds: .3, exitSeconds: .3, layer: 20 };
 
 /** Whether an asset is the drop clip: a video whose name, storage
- *  key, or original file name is the drop clip file, or whose name
- *  says three-strikes. */
+ *  key, or original file name is the drop clip file, or whose name,
+ *  storage key, or storage-key basename says three-strikes — or
+ *  says 'drop' together with 'yippee'. */
 function isDropClipAsset(asset: ProjectAsset): boolean {
   if (mediaKind(asset) !== 'video') return false;
   const file = YIPPEE_DROP_CLIP_FILE.toLowerCase();
   const name = (asset.name || '').toLowerCase();
   const key = (asset.storageKey || '').toLowerCase();
   if (name === file || key === file || originalFileName(asset.storageKey).toLowerCase() === file) return true;
-  return name.includes('three-strikes') || name.includes('three strikes');
+  for (const value of [name, key, originalFileName(asset.storageKey).toLowerCase()]) {
+    if (dropClipNameMatch(value)) return true;
+  }
+  return false;
 }
 
 /** Whether a composition is the drop clip: one of its clips is the
- *  drop clip file, or its name says three-strikes. (The five cut
- *  scenes were all named "New Action Package", so a name match
- *  alone cannot tell them apart — the clip content is the match.) */
+ *  drop clip file, or a clip's asset name, storage key, or
+ *  storage-key basename says three-strikes — or says 'drop'
+ *  together with 'yippee' — or its name says three-strikes. (The
+ *  five cut scenes were all named "New Action Package", so a name
+ *  match alone cannot tell them apart — the clip content is the
+ *  match.) */
 function isDropClipComposition(comp: AssetComposition): boolean {
   const file = YIPPEE_DROP_CLIP_FILE.toLowerCase();
   for (const clip of comp.clips || []) {
     const assetName = (clip.assetName || '').toLowerCase();
     const storageKey = (clip.storageKey || '').toLowerCase();
     if (assetName === file || storageKey === file || originalFileName(clip.storageKey).toLowerCase() === file) return true;
-    if (assetName.includes('three-strikes') || assetName.includes('three strikes')) return true;
+    for (const value of [assetName, storageKey, originalFileName(clip.storageKey).toLowerCase()]) {
+      if (dropClipNameMatch(value)) return true;
+    }
   }
   const name = (comp.name || '').toLowerCase();
-  return name.includes('three-strikes') || name.includes('three strikes');
+  return dropClipNameMatch(name);
 }
 
 export type YippeeDropTarget =
@@ -92,13 +113,16 @@ export type YippeeDropTarget =
 /** The drop clip in this project, if it is here: the plain video
  *  asset first (the direct wiring — the Dec 17 working button
  *  played the video clip itself), else a composition wrapping it.
- *  An asset only counts when it has a storageKey or url to play; a composition
- *  only counts when it is in the project (the runtime and the
- *  connection check both require it). */
+ *  An asset only counts when it has a storageKey or url to play.
+ *  A composition counts whether or not it is marked inProject —
+ *  the five cut scenes were never marked that way (a dashboard
+ *  button is what requires inProject, and the scenes have no
+ *  dashboard buttons; new scenes default to inProject: false),
+ *  so requiring it would hide the clip the seed is looking for. */
 export function findYippeeDropClip(project: Project): YippeeDropTarget | null {
   const asset = (project.assets || []).find(a => (a.url || a.storageKey) && isDropClipAsset(a));
   if (asset) return { kind: 'asset', key: asset.storageKey || asset.name };
-  const comp = (project.compositions || []).find(c => c.inProject && isDropClipComposition(c));
+  const comp = (project.compositions || []).find(c => isDropClipComposition(c));
   if (comp) return { kind: 'composition', id: comp.id };
   return null;
 }
@@ -134,12 +158,15 @@ export function seedYippeeDropButton(project: Project): Project {
   const action = dropAction(target);
   const controls = [...(project.controls || [])];
   let changed = false;
-  // A control already wired to the drop clip stands — whatever its
-  // label. Only its title-only flag is repaired, so the button
-  // shows its title only. A stale duplicate carrying the drop
-  // label but a different action comes out, so there is one
-  // button, never two.
-  const wired = controls.find(c => c.action === action);
+  // A VISIBLE control already wired to the drop clip stands —
+  // whatever its label. Only its title-only flag is repaired, so
+  // the button shows its title only. A HIDDEN sequenceOnly
+  // step-target wired to the clip does NOT count — it is not a
+  // dashboard button, and letting it block minting would leave
+  // the host with no button at all. A stale duplicate carrying
+  // the drop label but a different action comes out, so there is
+  // one button, never two.
+  const wired = controls.find(c => !c.sequenceOnly && c.action === action);
   if (wired) {
     let kept = wired;
     if (!wired.titleOnly) {
