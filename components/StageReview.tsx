@@ -4,7 +4,7 @@ import BuildOverlayPreview from "./BuildOverlayPreview";
 import JewelWandScene from "./JewelWandScene";
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/project";
-import { titleFromToolSave } from "../lib/project";
+import { titleFromToolSave, YIPPEE_KI_YAY_PROJECT_ID } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
 import type { CardState } from "../lib/question-cards";
 import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isAnyCardShowing, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
@@ -560,7 +560,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
             {youtube && (
               <div className="youtube-draft-testing">
                 <p>Private search stays on this dashboard. Choose a video, then send it to the overlay when ready.</p>
-                <YouTubeHostPanel canShow={true} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} card={youtube.config.clipCard as YouTubeClipCard | undefined} onCardChange={card => onChange({ ...project, gameTools: (project.gameTools || []).map(t => t.id === youtube.id ? { ...t, config: { ...t.config, clipCard: card } } : t) })} />
+                <YouTubeHostPanel canShow={true} hideDirectOverlayControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} placement={safeYoutubePlacement(youtube.config.placement)} card={youtube.config.clipCard as YouTubeClipCard | undefined} onCardChange={card => onChange({ ...project, gameTools: (project.gameTools || []).map(t => t.id === youtube.id ? { ...t, config: { ...t.config, clipCard: card } } : t) })} />
               </div>
             )}
             {hasToolPanels && <div className="dash-zone-label" aria-hidden="true">Tool panels</div>}
