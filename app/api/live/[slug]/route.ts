@@ -258,9 +258,10 @@ export async function GET(request: Request, context: Context) {
   if(wheelId){
     const tool=live.project.gameTools.find(t=>t.id===wheelId&&t.type==="wheel"&&t.enabled);
     if(!tool)return NextResponse.json({error:"Wheel not found."},{status:404});
-    const resetRows=await live.db`SELECT COALESCE(MAX(id), 0) AS reset_id FROM live_events WHERE project_id = ${live.project.id} AND event_type = 'reset' AND payload->>'wipe' = 'true'`;
-    const resetId=Number(resetRows[0].reset_id);
-    const rows=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='wheel-slots' AND control_id=${wheelId} AND id>${resetId} ORDER BY id DESC LIMIT 1`;
+    // The wheel is set the way it is going to be set (Jessica,
+    // 2026-12-20): a reset never touches wheel categories, so the
+    // saved slots are read with no reset boundary at all.
+    const rows=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='wheel-slots' AND control_id=${wheelId} ORDER BY id DESC LIMIT 1`;
     return NextResponse.json({segments:rows[0]?.payload?.segments||tool.config.segments||[]},{headers:{"Cache-Control":"no-store"}});
   }
   const since = Number(new URL(request.url).searchParams.get("since") || 0);
@@ -306,7 +307,15 @@ export async function GET(request: Request, context: Context) {
     const ccssToolIds=live.project.gameTools.filter(t=>t.type==='city-crime-scene'&&t.enabled).map(t=>t.id);
     const ccssEvents=ccssToolIds.length?await live.db`SELECT DISTINCT ON(control_id) id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${ccssToolIds}) ORDER BY control_id,id DESC`:[];
     const activeCcss=ccssEvents.filter(event=>{try{return JSON.parse(String(event.payload?.outcomes?.[event.control_id]?.result||'{}')).kind!=='hide';}catch{return true;}});
-    const events=[...activeTimers,...activeCcss,...background,...activePolls,...activeTrivia,...youtube,...activeCoins].sort((a,b)=>Number(a.id)-Number(b.id)).map(row=>({id:Number(row.id),controlId:row.control_id,type:row.event_type,payload:row.payload}));
+    // A fired composition replays on a fresh overlay load (Jessica,
+    // 2026-12-20): the opening sequence is a composition, and the
+    // fresh-load replay never included compositions — so pressing Play
+    // Opener before opening the overlay lost the opener entirely.
+    // The latest fired composition since the last reset replays
+    // through fire(), exactly like a live press.
+    const compositionControlIds=live.project.controls.filter(control=>control.compositionId && live.project.compositions?.some(comp=>comp.id===control.compositionId && comp.inProject)).map(control=>control.id);
+    const latestComposition=compositionControlIds.length?await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${compositionControlIds}) ORDER BY id DESC LIMIT 1`:[];
+    const events=[...activeTimers,...activeCcss,...background,...activePolls,...activeTrivia,...youtube,...activeCoins,...latestComposition].sort((a,b)=>Number(a.id)-Number(b.id)).map(row=>({id:Number(row.id),controlId:row.control_id,type:row.event_type,payload:row.payload}));
     return NextResponse.json({ cursor: Number(rows[0].cursor), events, usedTrivia }, { headers: { "Cache-Control": "no-store" } });
   }
   const rows = await live.db`SELECT id, control_id, event_type, payload FROM live_events WHERE project_id = ${live.project.id} AND id > ${since} ORDER BY id ASC LIMIT 100`;
@@ -351,7 +360,16 @@ export async function POST(request: Request, context: Context) {
       }
     }
     try{ await resetAudioStates(live.db,live.project); }catch{}
-    const payload={at:Date.now(),wipe:!!body.wipeEdits};
+    // A reset leaves NOTHING showing (Jessica, 2026-12-20): the loop
+    // above only restarts tools whose flags match, so a card whose
+    // tool changed flags — or a stale row from a removed tool — would
+    // survive it and keep showing on the overlay. Delete every stored
+    // card row for the project, and every stored timer row, so no
+    // stale running timer replays on the next load. The next card
+    // action recreates its row fresh.
+    try{ await live.db`DELETE FROM live_cards WHERE project_id=${live.project.id}`; }catch{}
+    try{ await live.db`DELETE FROM live_timer_states WHERE project_id=${live.project.id}`; }catch{}
+    const payload={at:Date.now()};
     const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-game','reset',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
@@ -653,8 +671,10 @@ export async function POST(request: Request, context: Context) {
     if(tool.type==="wheel"){
       let entries=tool.type==="wheel"?tool.config.segments:tool.config.items;
       if(tool.type==="wheel"){
-        const resetRows=await live.db`SELECT COALESCE(MAX(id), 0) AS reset_id FROM live_events WHERE project_id = ${live.project.id} AND event_type = 'reset' AND payload->>'wipe' = 'true'`;
-        const saved=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='wheel-slots' AND control_id=${tool.id} AND id>${Number(resetRows[0].reset_id)} ORDER BY id DESC LIMIT 1`;
+        // The wheel is set the way it is going to be set (Jessica,
+        // 2026-12-20): a reset never touches wheel categories, so the
+        // saved slots are read with no reset boundary at all.
+        const saved=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='wheel-slots' AND control_id=${tool.id} ORDER BY id DESC LIMIT 1`;
         entries=saved[0]?.payload?.segments||entries;
       }
       if(!Array.isArray(entries)||!entries.length)return NextResponse.json({error:"Add choices before spinning or picking."},{status:400});

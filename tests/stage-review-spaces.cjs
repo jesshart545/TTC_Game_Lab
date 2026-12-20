@@ -54,7 +54,7 @@ assert(review.includes('<JewelWandScene onEnter={onEnterJewel} />') && review.in
 assert(review.includes('aria-label="Overlay review"') && review.includes('<BuildOverlayPreview>') && review.includes('{overlay}'), 'the overlay review renders the draft overlay node inside the published preview frame');
 assert(review.includes('aria-label="Dashboard review"'), 'the dashboard review is present');
 assert(review.includes('onTrigger(c)'), 'pressing a dashboard review button fires it through the page runtime');
-assert(review.includes('Reset game') && review.includes('onResetGame(resetWipe)'), 'Reset game stays on the dashboard as the approved fixed control');
+assert(review.includes('Reset game') && review.includes('onResetGame()'), 'Reset game stays on the dashboard as the approved fixed control');
 assert(!review.includes('DashboardActionPicker') && !review.includes('DashboardSequenceEditor'), 'no manual wiring editors on this page — wiring is Jewel\'s job');
 assert(!review.includes('sr-inspector') && !review.includes('Selected item settings') && !review.includes('sr-editbtn'), 'no inspector or editor panels on this page — selecting an item opens nothing; editing goes through Jewel');
 assert(!review.includes('QuestionCardEditor') && !review.includes('GameToolEditor') && !review.includes('FontPicker') && !review.includes('CountdownDuration') && !review.includes('YouTubePlacementEditor'), 'no in-place editor components are mounted on the staging page (they live on in their own surfaces)');

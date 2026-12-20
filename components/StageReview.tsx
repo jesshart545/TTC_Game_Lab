@@ -140,7 +140,7 @@ type Props = {
   sequenceRunning: boolean;
   sequenceError: string;
   onStopSequence: () => void;
-  onResetGame?: (wipeEdits: boolean) => void;
+  onResetGame?: () => void;
   cardStates: Record<string, CardState>;
   // Ids of controls with a live run on the overlay right now. While
   // a control's own run is showing, its appearance preview stands
@@ -208,10 +208,10 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   }, [selection, project.controls, project.gameTools, project.assets]);
   useEffect(() => { if (focusControl) setSelection({ kind: 'control', id: focusControl.id }); }, [focusControl]);
   const [resetConfirm, setResetConfirm] = useState(false);
-  const [resetWipe, setResetWipe] = useState(true);
   // Reset wording follows the kind (kind purity, Jessica, 2026-12-12):
-  // a talk show or radio show resets its "show" — never its "game" —
-  // and has no wheel categories to wipe. A gameshow keeps "game".
+  // a talk show or radio show resets its "show" — never its "game".
+  // A gameshow keeps "game". No reset ever asks about the wheel
+  // (Jessica, 2026-12-20): it is set the way it is going to be set.
   const resetIsShow = project.kind === "talk" || project.kind === "radio";
 
   // Measured stage fit, the same helper and contract Build Space uses:
@@ -498,9 +498,8 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
               ) : (
                 <div role="alert" className="build-reset-confirm">
                   <p>{resetIsShow ? "Reset the whole show to its opening? Everything showing will clear, and every tool goes back to its starting state." : "Reset the whole game to its opening? Everything showing will clear, and every tool goes back to its starting state."}</p>
-                  {!resetIsShow && <label><input type="checkbox" checked={resetWipe} onChange={event => setResetWipe(event.target.checked)} /> Also put the wheel categories back to how the game was built</label>}
                   <div className="build-reset-actions">
-                    <button type="button" onClick={() => { setResetConfirm(false); onResetGame(resetWipe); }}>{resetIsShow ? "Yes, reset show" : "Yes, reset game"}</button>
+                    <button type="button" onClick={() => { setResetConfirm(false); onResetGame(); }}>{resetIsShow ? "Yes, reset show" : "Yes, reset game"}</button>
                     <button type="button" onClick={() => setResetConfirm(false)}>{resetIsShow ? "Keep going" : "Keep playing"}</button>
                   </div>
                 </div>
