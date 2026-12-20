@@ -192,6 +192,32 @@ function yippeeProject() {
 }
 
 // ---------- Part D: the dashboard panel ----------
+function compileWyrChoosePopup() {
+  const exports = {};
+  const vm = require('node:vm');
+  const ts = require('typescript');
+  const code = ts.transpileModule(fs.readFileSync('components/WyrChoosePopup.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  vm.runInNewContext(code, {
+    exports,
+    require: (id) => {
+      if (id === 'react') return React;
+      if (id === 'react/jsx-runtime') return require('react/jsx-runtime');
+      if (id === '../lib/card-lists') return load('lib/card-lists.ts');
+      if (id === '../lib/question-cards') return load('lib/question-cards.ts');
+      // The chooser shows thumbnails through the same-origin asset
+      // route (displayAssetUrl); the fixture assets carry plain urls,
+      // so the stub returns the stored url exactly as the real helper
+      // does for a non-projects/ key.
+      if (id === '../lib/asset-store') return { displayAssetUrl: (asset) => asset.url };
+      throw new Error('unstubbed import in WyrChoosePopup harness: ' + id);
+    },
+    console, setTimeout, clearTimeout, Date, Math,
+  });
+  return exports.default;
+}
+let wyrChoosePopup = null;
 function compilePickerHostPanel() {
   const exports = {};
   const vm = require('node:vm');
@@ -206,6 +232,8 @@ function compilePickerHostPanel() {
       if (id === 'react/jsx-runtime') return require('react/jsx-runtime');
       if (id === '../lib/card-lists') return load('lib/card-lists.ts');
       if (id === '../lib/question-cards') return load('lib/question-cards.ts');
+      if (id === '../lib/project') return { YIPPEE_KI_YAY_PROJECT_ID: 'project-1794933069810' };
+      if (id === './WyrChoosePopup') { if (!wyrChoosePopup) wyrChoosePopup = compileWyrChoosePopup(); return { default: wyrChoosePopup }; }
       throw new Error('unstubbed import in PickerHostPanel harness: ' + id);
     },
     crypto: require('node:crypto').webcrypto,
@@ -246,5 +274,36 @@ function compilePickerHostPanel() {
   const buttons2 = Array.from(c2.querySelectorAll('button')).map((b) => b.textContent);
   assert(buttons2.includes('Draw random card'), 'a normal picker still shows its Draw random card button');
   await u2();
+
+  // The Would You Rather chooser (Jessica, 2026-12-20): a Yippee
+  // image picker gets a "Choose Would You Rather" button that opens
+  // a pop-up with the picture library, instead of the text-only
+  // manual list. Picking a picture stages it (the 'stage' action)
+  // and closes the pop-up.
+  const imageProject = {
+    id: 'project-1794933069810', name: 'Yippee Ki Yay', slug: 'yippee', kind: 'gameshow',
+    assets: [
+      { name: 'wyr-a.png', storageKey: 'wyr-a.png', type: 'image/png', url: 'https://example.test/wyr-a.png' },
+      { name: 'wyr-b.png', storageKey: 'wyr-b.png', type: 'image/png', url: 'https://example.test/wyr-b.png' },
+    ],
+    assetPools: [{ id: 'pool-wyr-images', name: 'WYR images', assetKeys: ['wyr-a.png', 'wyr-b.png'] }],
+    gameTools: [{ id: 'picker-wyr-images', type: 'random-picker', name: 'Would You Rather', enabled: true, inToolbox: true, inOverlayBuild: true, config: { source: 'images', assetPoolId: 'pool-wyr-images' } }],
+    controls: [],
+  };
+  const imagePicker = imageProject.gameTools[0];
+  const stagedCalls = [];
+  const { container: c3, unmount: u3 } = await render(React.createElement(PickerHostPanel, { project: imageProject, tool: imagePicker, state: freshCardState(), onCommand: async (id, action, text) => { stagedCalls.push([id, action, text]); } }));
+  const buttons3 = Array.from(c3.querySelectorAll('button')).map((b) => b.textContent);
+  assert(buttons3.includes('Choose Would You Rather'), 'a Yippee image picker shows a Choose Would You Rather button');
+  assert(!buttons3.some((b) => b.includes('Pick one yourself')), 'a Yippee image picker replaces the text-only manual list with the chooser');
+  const chooserButton = Array.from(c3.querySelectorAll('button')).find((b) => b.textContent === 'Choose Would You Rather');
+  await React.act(async () => { chooserButton.click(); });
+  assert(c3.querySelector('[role="dialog"]'), 'pressing the chooser button opens the pop-up');
+  assert(c3.textContent.includes('wyr-a.png') && c3.textContent.includes('wyr-b.png'), 'the pop-up shows the WYR picture library');
+  const pickButton = Array.from(c3.querySelectorAll('button')).find((b) => b.textContent.includes('wyr-a.png'));
+  await React.act(async () => { pickButton.click(); });
+  assert.deepEqual(stagedCalls, [['picker-wyr-images', 'stage', 'wyr-a.png']], 'picking a picture stages it as the current WYR');
+  assert(!c3.querySelector('[role="dialog"]'), 'picking a picture closes the pop-up');
+  await u3();
   console.log('clip-list-draws: all assertions passed');
 })().catch((error) => { console.error(error); process.exit(1); });

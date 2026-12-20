@@ -2,9 +2,9 @@ import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import {displayAssetUrl} from './asset-store';
 import type { GameTool, Project, ProjectAsset, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'immunity'|'use-immunity';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'stage'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
-export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>};
+export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>;stagedChoice?:boolean};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
 const record=(value:unknown):Record<string,unknown> => value && typeof value==='object' ? value as Record<string,unknown> : {};
 const choiceText=(value:unknown):string=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,160):'';
@@ -478,6 +478,13 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   }else{
    if(tool.type!=='random-picker')throw new Error('Choose an image or card picker.');
    if(!state.cleared)return {...state,cleared:true};
+   // A choice staged from the chooser pop-up (Would You Rather,
+   // Jessica 2026-12-20) shows on the next press instead of a fresh
+   // random draw: the host picked this one to use instead of the
+   // random draw, so the button calls the staged one to the overlay.
+   // The choice is consumed — after it is hidden, the next press
+   // draws a fresh random one again.
+   if(state.stagedChoice&&state.question)return {...state,cleared:false,stagedChoice:false,frameDrawn:true,shownAt:now};
    action='draw';
   }
  }
@@ -489,7 +496,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   if(!state.cleared)throw new Error('Remove the current item before drawing another.');
   const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
-  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true,stagedChoice:false};
  }
  if(action==='draw-private'){
   // A dashboard-only draw (Yippee Ki Yay clip lists, Jessica,
@@ -510,7 +517,7 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const cards=pickerCards(project,tool);if(!cards.length)throw new Error(tool.config.source==='images'?'Choose an image pool containing saved images.':'Connect a saved card list in Build Space first.');
   const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
-  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null,stagedChoice:false};
  }
  if(action==='manual'){
   // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
@@ -527,8 +534,26 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   if(!state.cleared)throw new Error('Remove the current item before showing another.');
   const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
   if(!chosen)throw new Error('Choose an entry from this picker first.');
-  if((tool.config||{}).dashboardOnly===true)return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null};
-  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true};
+  if((tool.config||{}).dashboardOnly===true)return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null,stagedChoice:false};
+  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:false,revealAt:null,frameDrawn:true,stagedChoice:false};
+ }
+ if(action==='stage'){
+  // A host-chosen entry, staged WITHOUT showing it (Would You Rather
+  // chooser, Jessica 2026-12-20): the host picks a specific picture
+  // from the library in the pop-up; it replaces the random draw and
+  // waits backstage until the Would You Rather button shows it. Unlike
+  // 'manual' above it keeps the card cleared, so nothing reaches the
+  // overlay until the button is pressed — cards are only visible on
+  // the overlay when called (Jessica, 2026-12-20 00:55 CST). Like
+  // 'manual' it does NOT append to used[] — the choice stays
+  // available for later random draws. The toggle above shows the
+  // staged choice on the next press and consumes it, so the round
+  // after draws a fresh random one again.
+  if(tool.type!=='random-picker')throw new Error('Choose a card picker.');
+  if(!state.cleared)throw new Error('Remove the current item before showing another.');
+  const chosen=pickerCards(project,tool).find(c=>c.id===text.trim());
+  if(!chosen)throw new Error('Choose an entry from this picker first.');
+  return {...state,question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null,stagedChoice:true};
  }
  if(tool.type==='random-picker')throw new Error('Use Draw random card, Remove card, or Start new game.');
  if(action==='show'){
