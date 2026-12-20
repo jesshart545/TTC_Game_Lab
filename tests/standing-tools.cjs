@@ -85,6 +85,20 @@ dashboardOnlyProject.gameTools[0].id='list-1';dashboardOnlyProject.gameTools[1].
 const dashboardOnlyLayer=renderToStaticMarkup(React.createElement(StandingTools,{project:dashboardOnlyProject,states:{}}));
 assert(!dashboardOnlyLayer.includes('One')&&!dashboardOnlyLayer.includes('Two')&&!dashboardOnlyLayer.includes('Three')&&!dashboardOnlyLayer.includes('runtime-tool-random-picker'),'a dashboard-only picker contributes no markup to the standing layer — its whole pool stays off the overlay');
 
+// An image-source picker never stands (Jessica, 2026-12-20): the
+// "W U Rather Draw" pill — an image-source picker has no text pool,
+// so its standing face is only its bare title label sitting on the
+// overlay from page load, with no audience purpose. The drawn image
+// itself is rendered by QuestionCards when the host draws, unchanged.
+// A normal text/card picker still stands with its whole pool listed,
+// as above.
+assert(!standsOnOverlay(tool('random-picker',{source:'images',title:'W U Rather Draw'})),'an image-source random-picker does NOT stand on the overlay');
+assert(overlay.includes('activeTool.config?.source==="images"'),'published overlay returns null for an image-source random-picker before the standing branch');
+const imagePickerProject=project([tool('random-picker',{source:'images',title:'W U Rather Draw'})]);
+imagePickerProject.gameTools[0].id='picker-1';
+const imagePickerLayer=renderToStaticMarkup(React.createElement(StandingTools,{project:imagePickerProject,states:{}}));
+assert(!imagePickerLayer.includes('W U Rather Draw')&&!imagePickerLayer.includes('runtime-tool-random-picker'),'an image-source picker contributes no markup to the standing layer — its bare title never stands on the overlay');
+
 // The standing display reads the same config the editors write: change
 // the config and the standing face changes with it.
 const before=face(tool('plinko',{slots:['Red','Blue'],rows:9}));

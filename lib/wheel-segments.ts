@@ -50,6 +50,14 @@ export function canonicalWheelSegments(segments: unknown): string[] | null {
   return YIPPEE_WHEEL_SEGMENTS.slice();
 }
 
+/** The locked segment a single saved segment spells, or null when it
+ *  is not one of the six (a different wheel, or an unknown label). */
+export function canonicalWheelSegment(segment: unknown): string | null {
+  const n = norm(String(segment ?? ''));
+  const hit = SEGMENT_ALIASES.find(([aliases]) => aliases.includes(n));
+  return hit ? hit[1] : null;
+}
+
 /** Rewrite a wheel tool's config.segments to the locked order
  *  whenever its six segments canonicalize; otherwise leave the
  *  tool alone. Returns the same project reference when nothing

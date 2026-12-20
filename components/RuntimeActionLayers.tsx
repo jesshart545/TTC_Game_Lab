@@ -18,6 +18,8 @@ import {chanceArtUrl,wheelFaceArtUrl} from '../lib/chance-art';
 import {toolShowsTitle,toolTitle} from '../lib/tool-style';
 import QuestionCards,{FittedCard,StyledTimer} from './QuestionCards';
 import {cardControl,cardPhase,cardTransition,drawProducedContent,freshCardState,isAnyCardShowing,isCardTool,isQuestionCardFrameVisible,questionPool,scrubCardState,type CardState,type CardAction} from '../lib/question-cards';
+import { yippeeWheelDrawTarget } from '../lib/yippee-wheel-draw';
+import { YIPPEE_KI_YAY_PROJECT_ID } from '../lib/project';
 import {bankTransition,freshBankState,type BankAction,type BankState} from '../lib/bank';
 import {djTransition,freshDjState,deckTrackKeys,type DjAction,type DjState} from '../lib/dj-deck';
 import {soundBoardTransition,freshSoundBoardState,soundVolume,type SoundBoardAction,type SoundBoardState} from '../lib/sound-board';
@@ -26,8 +28,9 @@ import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
 
 type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
-export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void,onTimerExpired?:(toolId:string)=>void) {
+export function useRuntimeActions(project: Project | null,onCardStates?:(states:Record<string,CardState>)=>void,onDashboardAction?:(control:ProjectEvent)=>void,onTimerExpired?:(toolId:string)=>void,onWheelDrawn?:(line:string)=>void) {
   const dashboardCallback=useRef(onDashboardAction);dashboardCallback.current=onDashboardAction;
+  const wheelDrawnCallback=useRef(onWheelDrawn);wheelDrawnCallback.current=onWheelDrawn;
   const timerExpiredCallback=useRef(onTimerExpired);timerExpiredCallback.current=onTimerExpired;
   const savedCallback=useRef(onCardStates);savedCallback.current=onCardStates;
   const initialized=useRef<string|null>(null);
@@ -196,8 +199,33 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     if (control.action.startsWith("alert.") && p.overlay.showAlerts) add({ message: control.label }, 5);
     if (control.action === "wheel.spin" && p.wheel?.enabled) {
       const legacy: GameTool = { id: "legacy-wheel", type: "wheel", name: p.wheel.title, enabled: true, config: { title: p.wheel.title, segments: p.wheel.segments, wheelStyle: "hazard" } };
+      const segment = p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length];
       spinCounts.current['legacy-wheel']=(spinCounts.current['legacy-wheel']||0)+1;
-      add({ tool: legacy, result: p.wheel.segments[crypto.getRandomValues(new Uint32Array(1))[0] % p.wheel.segments.length], spinNumber: spinCounts.current['legacy-wheel'] }, 12);
+      add({ tool: legacy, result: segment, spinNumber: spinCounts.current['legacy-wheel'] }, 12);
+      // Wheel draw (Yippee Ki Yay, Jessica 2026-12-20): landing on
+      // a category draws from that category's pool behind the
+      // scenes — the draw lands on the card back there, the button
+      // only calls it. The dashboard status box tells the host what
+      // was drawn (the category, and for a clip category the drawn
+      // title) through the onWheelDrawn callback; the draw itself
+      // stays staged and cleared, so nothing reaches the overlay.
+      // A dashboard with no callback (the published overlay) draws
+      // nothing visible either — the staged state is server-won
+      // there, and the published dashboard's own wheel draw is
+      // server-side work still owed. A pool with nothing left
+      // reports the category and why, instead of failing the spin.
+      if (p.id === YIPPEE_KI_YAY_PROJECT_ID) {
+        const target = yippeeWheelDrawTarget(p, segment);
+        if (target) {
+          try {
+            cardCommand(target.tool.id, target.action);
+            const drawn = cardRef.current[target.tool.id]?.question?.question;
+            wheelDrawnCallback.current?.(target.clip && drawn ? `Wheel → ${target.category} → ${drawn}` : `Wheel → ${target.category}`);
+          } catch (e) {
+            wheelDrawnCallback.current?.(`Wheel → ${target.category} — ${e instanceof Error ? e.message : 'No draw was made.'}`);
+          }
+        }
+      }
     }
     (control.toolIds || []).forEach(playTool);
     if (control.compositionId && p.compositions?.some(c => c.id === control.compositionId && c.inProject)) {

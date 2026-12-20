@@ -2,7 +2,7 @@ import {gameEntries,infoTypes} from './game-tools';
 import {pickerCards,randomFraction} from './card-lists';
 import {displayAssetUrl} from './asset-store';
 import type { GameTool, Project, ProjectAsset, ProjectEvent } from './project';
-export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'stage'|'immunity'|'use-immunity';
+export type CardAction = 'toggle'|'score'|'award'|'draw'|'draw-private'|'draw-stage'|'show'|'reveal'|'clear'|'new-game'|'blank'|'manual'|'stage'|'immunity'|'use-immunity';
 export type CardQuestion = {id:string;question:string;answer:string;category?:string;options?:string[];correctIndex?:number};
 export type CardState = {version:number;gameId:string;used:string[];question:CardQuestion|null;shownAt:number;revealAt:number|null;cleared:boolean;blankText?:string;selectedAssetKey?:string;scores?:Record<string,number>;immunities?:Record<string,number>;frameDrawn?:boolean;awarded?:Record<string,string>;selectedDesign?:Record<string,unknown>;stagedChoice?:boolean};
 export const freshCardState = ():CardState => ({version:0,gameId:'game-'+Date.now(),used:[],question:null,shownAt:0,revealAt:null,cleared:true});
@@ -517,7 +517,25 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
   const cards=pickerCards(project,tool);if(!cards.length)throw new Error(tool.config.source==='images'?'Choose an image pool containing saved images.':'Connect a saved card list in Build Space first.');
   const available=cards.filter(c=>!state.used.includes(c.id));if(!available.length)throw new Error('No unused '+(tool.config.source==='images'?'images':'cards')+' remain in this pool. Start a new game to use them again.');
   const chosen=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
-  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null,stagedChoice:false};
+  return {...state,used:[...state.used,chosen.id],question:{id:chosen.id,question:chosen.text,answer:''},selectedDesign:{...chosen.design},selectedAssetKey:chosen.assetKey,blankText:undefined,shownAt:now,cleared:true,revealAt:null,stagedChoice:true};
+ }
+ if(action==='draw-stage'){
+  // A wheel draw staged behind the scenes (Yippee Ki Yay, Jessica,
+  // 2026-12-20): the wheel landing on Trivia draws a random unused
+  // question from the pool and stages it on the card — cleared, no
+  // frame drawn, so nothing reaches the overlay until the Trivia
+  // button calls it. 'show' below prefers the staged question, so
+  // the button calls the already-staged card instead of drawing a
+  // new one (the locked pool model: the wheel draws, the button
+  // calls). The no-repeat rule applies now, not when shown: the
+  // staged question is appended to used[] here. Only the wheel
+  // draw uses this action; a picker stages its wheel draw with
+  // 'draw-private', which also marks the pick staged now.
+  if(tool.type!=='question-card')throw new Error('Choose a question card system.');
+  const available=questionPool(project,tool).filter(q=>!state.used.includes(q.id));
+  if(!available.length)throw new Error('No unused questions remain. Start a new game explicitly to reset the question history.');
+  const question=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];
+  return {...state,used:[...state.used,question.id],question,blankText:undefined,shownAt:0,revealAt:null,cleared:true,stagedChoice:true};
  }
  if(action==='manual'){
   // A host-picked entry (Would You Rather, Jessica 2026-12-17): show
@@ -559,6 +577,11 @@ export function cardTransition(project:Project,tool:GameTool,previous:CardState,
  if(action==='show'){
   if(!state.cleared&&state.question&&cardPhase(project,tool,state,now)!=='answer')throw new Error('Finish or clear the current question before drawing another.');
   if(tool.type!=='question-card')throw new Error('Choose a question card system.');
+  // A question staged by the wheel draw (draw-stage above) is
+  // called to the overlay as-is — the button does not draw a new
+  // one. The staged question is consumed here, so the next show
+  // after this one is cleared draws a fresh unused question again.
+  if(state.stagedChoice&&state.question)return {...state,blankText:undefined,shownAt:now,revealAt:null,cleared:false,frameDrawn:true,stagedChoice:false};
   const available=questionPool(project,tool).filter(q=>!state.used.includes(q.id));
   if(!available.length)throw new Error('No unused questions remain. Start a new game explicitly to reset the question history.');
   const question=available[Math.min(available.length-1,Math.floor(Math.max(0,random())*available.length))];

@@ -45,7 +45,12 @@ export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
  *  as it always has — EXCEPT a dashboard-only picker (Jessica,
  *  2026-12-20: the three clip lists must never be visible to the
  *  audience, ever — a dashboard-only picker is host-only, so it
- *  never stands on the overlay); the gift guide follows the
+ *  never stands on the overlay); an image-source picker never stands
+ *  either (Jessica, 2026-12-20: the "W U Rather Draw" pill — an
+ *  image-source picker has no text pool, so its standing face is
+ *  only its bare title label sitting on the overlay from page load,
+ *  with no audience purpose; the drawn image itself is rendered by
+ *  QuestionCards when the host draws). The gift guide follows the
  *  blank-board/trivia precedent — a triggerOnly tool appears only
  *  when fired; the chance games stand only on the creator's explicit
  *  alwaysVisible opt-in. A countdown never stands: its standing copy
@@ -56,7 +61,7 @@ export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
  *  fires it. */
 export function standsOnOverlay(tool: GameTool | undefined): boolean {
   if (!tool || !tool.enabled || !tool.inOverlayBuild || !standingToolTypes.includes(tool.type)) return false;
-  if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true;
+  if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true && tool.config?.source !== "images";
   // A placed Bank is a standing candidate; whether its
   // face actually shows is the shared bank state's visible flag, flipped
   // by the host's Show button (the scoreboard's show/remove model).
