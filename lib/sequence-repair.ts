@@ -5,6 +5,7 @@ import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
 import { seedYippeeScoreboard } from './yippee-scoreboard';
+import { seedYippeeDropButton } from './yippee-drop-button';
 import { YIPPEE_MOVIE_TITLES, YIPPEE_TV_THEME_SONGS, YIPPEE_NAME_THAT_ARTIST_SONGS } from './yippee-clip-lists';
 import { assetIsReferenced } from './published-assets';
 import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, type YouTubeClipCard, type YouTubePlacement } from './youtube';
@@ -1305,6 +1306,7 @@ export function healProjectDocument(project: Project): Project {
   healed = seedYippeeClipCard(healed);
   healed = seedYippeeSoundBoard(healed);
   healed = seedYippeeScoreboard(healed);
+  healed = seedYippeeDropButton(healed);
   if (healed.publishedSnapshot && typeof healed.publishedSnapshot === 'object') {
     const snapshot = healed.publishedSnapshot as Project;
     let healedSnapshot = snapshot;
@@ -1324,13 +1326,14 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = seedYippeeClipCard(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     healedSnapshot = seedYippeeScoreboard(healedSnapshot);
+    healedSnapshot = seedYippeeDropButton(healedSnapshot);
     // The snapshot's assets go stale the moment a clip lands in the
     // Library after publish: copy the referenced ones in from the
     // draft, then re-bind the board now the clips are there — a pad
     // whose key was degraded to a bare file name by an earlier heal
     // of the stale snapshot re-binds to its storage key.
     const syncedSnapshot = syncSnapshotAssets(healed, healedSnapshot);
-    if (syncedSnapshot !== healedSnapshot) healedSnapshot = seedYippeeSoundBoard(syncedSnapshot);
+    if (syncedSnapshot !== healedSnapshot) healedSnapshot = seedYippeeDropButton(seedYippeeSoundBoard(syncedSnapshot));
     if (healedSnapshot !== snapshot) healed = { ...healed, publishedSnapshot: healedSnapshot };
   }
   return healed;
