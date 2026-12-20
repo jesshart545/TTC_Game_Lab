@@ -42,7 +42,10 @@ export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
 
 /** Would this tool stand on the overlay through StandingTools / the
  *  published overlay's standing branches? The random picker stands
- *  as it always has; the gift guide follows the
+ *  as it always has — EXCEPT a dashboard-only picker (Jessica,
+ *  2026-12-20: the three clip lists must never be visible to the
+ *  audience, ever — a dashboard-only picker is host-only, so it
+ *  never stands on the overlay); the gift guide follows the
  *  blank-board/trivia precedent — a triggerOnly tool appears only
  *  when fired; the chance games stand only on the creator's explicit
  *  alwaysVisible opt-in. A countdown never stands: its standing copy
@@ -53,7 +56,7 @@ export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
  *  fires it. */
 export function standsOnOverlay(tool: GameTool | undefined): boolean {
   if (!tool || !tool.enabled || !tool.inOverlayBuild || !standingToolTypes.includes(tool.type)) return false;
-  if (tool.type === "random-picker") return true;
+  if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true;
   // A placed Bank is a standing candidate; whether its
   // face actually shows is the shared bank state's visible flag, flipped
   // by the host's Show button (the scoreboard's show/remove model).
