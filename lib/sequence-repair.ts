@@ -335,10 +335,39 @@ function buttonLabelForStep(step: ChainStep): string {
   return parsed.format === 'build' ? parsed.buttonLabel : step.label;
 }
 
+/** The game-tool id an action names, or null when the action names
+ *  no tool (overlay, asset, YouTube, or a hide hanging off a button
+ *  that names no tool of its own). A result.hide hangs off its
+ *  primary button, so the tool is the primary's tool. */
+function toolIdFromAction(working: Project, action: string, depth = 0): string | null {
+  if (!action || depth > 2) return null;
+  if (action.startsWith('result.hide.')) {
+    const primary = (working.controls || []).find(c => c.id === action.slice('result.hide.'.length));
+    return primary ? toolIdFromAction(working, primary.action, depth + 1) : null;
+  }
+  const parts = action.split('.');
+  if (parts[0] === 'tool' && parts.length === 2) return parts[1];
+  if ((parts[0] === 'timer' || parts[0] === 'cards' || parts[0] === 'bank' || parts[0] === 'audio' || parts[0] === 'coin') && parts.length >= 3) return parts[2];
+  return null;
+}
+
 function stepTargetMissing(working: Project, sequence: ProjectEvent, step: ChainStep): boolean {
   if (step.kind !== 'control') return true;
   const target = (working.controls || []).find(c => c.id === step.refId);
-  return !target || target.id === sequence.id || target.action === 'sequence' || target.buttonMode === 'chain';
+  if (!target || target.id === sequence.id || target.action === 'sequence' || target.buttonMode === 'chain') return true;
+  // A step pointing at a different tool than the sequence's own
+  // tool is never valid — a card-cycle step pointing at a countdown
+  // tool plays the timer instead of calling the card, and the timer
+  // only ever plays from the Start/Pause Timer button (Jessica,
+  // 2026-12-21). Treat it as missing so the repair re-points it at
+  // the sequence's tool. A sequence whose tool cannot be resolved,
+  // or a target naming no tool (overlay, asset, YouTube), is left
+  // alone — never a guess.
+  const sequenceTool = resolveStepTool(working, sequence, (sequence.chain || []).length);
+  if (!sequenceTool) return false;
+  const targetToolId = toolIdFromAction(working, target.action);
+  if (!targetToolId) return false;
+  return targetToolId !== sequenceTool.id;
 }
 
 export function repairSequenceTargets(project: Project): SequenceRepairResult {
@@ -800,13 +829,50 @@ function seedTriviaQuestionCardCycle(project: Project): Project {
  *  missing one is minted. The pool, the picker's listId and the draw
  *  path are untouched — the evidence ruled those out as the cause.
  *
+ *  2026-12-21: the seed never ran at all on the live document. The
+ *  live picker is named "Pick Five Challenge Draw", so the
+ *  exact-name lookup (norm(name) === 'pick five') found no picker
+ *  and the seed returned the project unchanged — the mis-wired
+ *  4-step "all" chain (reset timer, draw card, show timer, START
+ *  timer) survived every heal, so one press of "Pick Five" started
+ *  the timer without the Start/Pause Timer button, which is 100%
+ *  required to trigger the timer and can never be bypassed
+ *  (Jessica, 2026-12-21). The picker is therefore found by TOOL —
+ *  the Yippee card-source random-picker that is not dashboard-only
+ *  (exactly one exists; the clip pickers are dashboard-only and
+ *  Would You Rather draws images) — and a sequence is rewritten
+ *  when it is called "Pick Five", when its toolIds point at the
+ *  picker, or when its label is a "Pick Five …" variant ("Pick Five
+ *  Challenge", "Pick 5", "PickFive"). Steps alone never qualify a
+ *  sequence: a sequence named for another tool may point at the
+ *  shared toggle as a step target and must not be rewritten into a
+ *  Pick Five cycle.
+ *  The picker is never renamed: its name is user-facing.
+ *
  *  Gated on the Yippee project only, like seedTriviaQuestionCardCycle.
  *  Idempotent: a second run finds the picker, the toggle and the
  *  canonical cycle already in place and returns the same project
  *  reference. */
 function seedPickFiveCycle(project: Project): Project {
   if (project.id !== YIPPEE_PROJECT_ID) return project;
-  const picker = (project.gameTools || []).find(t => t.type === 'random-picker' && t.enabled && norm(t.name) === 'pick five');
+  // The picker, found by TOOL — not by name. The live picker is
+  // named "Pick Five Challenge Draw", so an exact-name lookup never
+  // finds it and the seed used to return the project unchanged. The
+  // card-source random-picker that is not dashboard-only is the
+  // Pick Five picker by construction: exactly one exists on Yippee
+  // (the wheel draw's one() assumes the same), the clip pickers are
+  // dashboard-only, and Would You Rather draws images. An exact
+  // "Pick Five" name still wins when present, so a project that
+  // already has the canonical name is untouched; an ambiguous set
+  // of card-source pickers returns null and the seed changes
+  // nothing rather than guessing.
+  const pickers = (project.gameTools || []).filter(t => t.type === 'random-picker' && t.enabled);
+  const picker = pickers.find(t => norm(t.name) === 'pick five')
+    || (() => {
+      const cardSource = pickers.filter(t => (t.config || {}).source === 'cards' && (t.config || {}).dashboardOnly !== true);
+      if (cardSource.length === 1) return cardSource[0];
+      return cardSource.find(t => norm(t.name).startsWith('pick five')) || null;
+    })();
   if (!picker) return project;
   const pickerId = picker.id;
   let controls = [...(project.controls || [])];
@@ -821,11 +887,6 @@ function seedPickFiveCycle(project: Project): Project {
     changed = true;
   }
   const toggleButton: ProjectEvent = toggle;
-  // The ONE "Pick Five" cycle: 2 steps, draw → hide, one press per
-  // step, both pointing at the shared toggle. Any sequence called
-  // "Pick Five" is rewritten to this shape in place (same id, so
-  // dashboard references survive); a missing one is minted. Other
-  // sequences are untouched.
   const chainOk = (seq: ProjectEvent): boolean => {
     const chain = seq.chain || [];
     return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
@@ -838,7 +899,31 @@ function seedPickFiveCycle(project: Project): Project {
     { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Pick Five · Draw topic', timing: { mode: 'immediate' } },
     { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: toggleButton.id, label: 'Pick Five · Hide topic', timing: { mode: 'immediate' } },
   ]);
-  const pickFiveSequences = controls.filter(c => c.action === 'sequence' && norm(c.label || '') === 'pick five');
+  // The ONE "Pick Five" cycle: 2 steps, draw → hide, one press per
+  // step, both pointing at the shared toggle. A sequence is a Pick
+  // Five sequence when it is called "Pick Five", when its toolIds
+  // point at the picker, or when its label is a "Pick Five …"
+  // variant ("Pick Five Challenge", "Pick 5", "PickFive" — the
+  // compact form, spaces removed, catches "Pick 5" and "PickFive"
+  // too): the label names the picker whatever its steps point at,
+  // including a mis-wired variant whose steps all resolve to timer
+  // actions, where the button plays the timer instead of calling
+  // the card. Steps alone never qualify a sequence: a sequence
+  // named for another tool may point at the shared toggle as a step
+  // target (the Clip Card button does in the tests) and must not be
+  // rewritten into a Pick Five cycle. A sequence found here is
+  // rewritten to the canonical shape in place (same id, so
+  // dashboard references survive); a missing one is minted. Other
+  // sequences are untouched.
+  const isPickFiveSequence = (seq: ProjectEvent): boolean => {
+    if (seq.action !== 'sequence') return false;
+    const label = norm(seq.label || '');
+    if (label === 'pick five') return true;
+    if ((seq.toolIds || []).includes(pickerId)) return true;
+    const compact = label.replace(/ /g, '');
+    return compact.startsWith('pickfive') || compact.startsWith('pick5');
+  };
+  const pickFiveSequences = controls.filter(isPickFiveSequence);
   if (!pickFiveSequences.length) {
     controls = [...controls, {
       id: crypto.randomUUID(),
@@ -853,7 +938,7 @@ function seedPickFiveCycle(project: Project): Project {
     changed = true;
   } else {
     controls = controls.map((c): ProjectEvent => {
-      if (!(c.action === 'sequence' && norm(c.label || '') === 'pick five')) return c;
+      if (!isPickFiveSequence(c)) return c;
       if (chainOk(c)) return c;
       changed = true;
       return { ...c, buttonMode: 'chain', sequenceMode: 'per-press', toolIds: [pickerId], chain: canonicalChain(c.chain || []) };

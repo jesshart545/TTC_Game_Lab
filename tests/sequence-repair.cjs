@@ -315,6 +315,139 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
+// Pick Five rewire (Jessica, 2026-12-21): the live test showed the
+// Pick Five button never pushed the card to the overlay and started
+// the timer on its own. The live picker is named "Pick Five
+// Challenge Draw", so the seed's exact-name lookup never found it
+// and the mis-wired 4-step "all" chain (reset timer, draw card,
+// show timer, START timer) survived every heal — one press played
+// the timer without the Start/Pause Timer button, which is 100%
+// required to trigger the timer and can never be bypassed. The seed
+// now finds the picker by tool (the card-source random-picker that
+// is not dashboard-only) and rewrites any Pick Five sequence — by
+// label, by toolIds, by a step driving the picker's toggle, or by a
+// "Pick Five …" variant whose steps all resolve to timer actions —
+// to the canonical 2-step per-press cycle on the shared toggle.
+// The picker is never renamed: its name is user-facing.
+// ---------------------------------------------------------------------------
+{
+  // The live shape: picker named "Pick Five Challenge Draw" with a
+  // card source, the 4-step "all" Pick Five chain ending in
+  // timer.toggle, and the timer single-action buttons it points at.
+  function livePickFiveProject() {
+    const project = yippeeProject();
+    const picker = project.gameTools.find(t => t.id === 'pick5');
+    picker.name = 'Pick Five Challenge Draw';
+    picker.config = { source: 'cards', listId: 'list-p5' };
+    project.gameTools.push(
+      { id: 'list-p5', type: 'card-list', name: 'Pick Five Challenges', enabled: true, inToolbox: true, config: { cards: [
+        { id: 'p5-1', text: 'Name five common fruits', design: {} },
+        { id: 'p5-2', text: 'Name five animals that live in the ocean', design: {} },
+      ] } },
+      { id: 'timer-p5', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 30 } },
+    );
+    project.controls.push(
+      { id: 'btn-draw', label: 'Draw Pick Five Challenge', action: 'cards.toggle.pick5', detail: '', toolIds: ['pick5'], sequenceOnly: true },
+      { id: 'btn-reset', label: 'Reset Pick Five Timer', action: 'timer.reset.timer-p5', detail: '', toolIds: ['timer-p5'], sequenceOnly: true },
+      { id: 'btn-show', label: 'Show Pick Five Timer', action: 'timer.show.timer-p5', detail: '', toolIds: ['timer-p5'], sequenceOnly: true },
+      { id: 'btn-toggle', label: 'Start / pause Pick Five Timer', action: 'timer.toggle.timer-p5', detail: '', toolIds: ['timer-p5'], sequenceOnly: true },
+    );
+    return project;
+  }
+  function livePickFiveChain() {
+    return [
+      { id: 's-p1', kind: 'control', refId: 'btn-reset', label: 'Reset Pick Five Timer', timing: { mode: 'immediate' } },
+      { id: 's-p2', kind: 'control', refId: 'btn-draw', label: 'Draw Pick Five Challenge', timing: { mode: 'immediate' } },
+      { id: 's-p3', kind: 'control', refId: 'btn-show', label: 'Show Pick Five Timer', timing: { mode: 'immediate' } },
+      { id: 's-p4', kind: 'control', refId: 'btn-toggle', label: 'Start / pause Pick Five Timer', timing: { mode: 'immediate' } },
+    ];
+  }
+  // (i) The live 4-step "all" chain heals to the canonical cycle —
+  // the picker is found by tool even though its name is not exactly
+  // "Pick Five", and the picker is NOT renamed.
+  {
+    const broken = livePickFiveProject();
+    const seq = broken.controls.find(c => c.id === 'seq-pick5');
+    seq.sequenceMode = 'all';
+    delete seq.toolIds;
+    seq.chain = livePickFiveChain();
+    const healed = healProjectDocument(broken);
+    const fixed = healed.controls.find(c => c.id === 'seq-pick5');
+    assert.equal(fixed.sequenceMode, 'per-press', 'the live 4-step "all" Pick Five chain heals to per-press');
+    assert.deepEqual([...fixed.toolIds], ['pick5'], 'the healed Pick Five cycle points at the picker');
+    assert.deepEqual([...sequenceControls(healed, fixed).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'both Pick Five steps share the one toggle — no timer action is fired');
+    assert.equal(healed.gameTools.find(t => t.id === 'pick5').name, 'Pick Five Challenge Draw', 'the picker is not renamed by the heal');
+    assert.equal(controlConnectionError(healed, fixed), null, 'the healed Pick Five cycle passes the publishing check');
+    assert.equal(healProjectDocument(healed), healed, 'healing the healed Pick Five cycle returns the same reference');
+  }
+  // (i) A "Pick Five Challenge" variant whose steps all resolve to
+  // timer actions heals the same way.
+  {
+    const broken = livePickFiveProject();
+    broken.controls = broken.controls.filter(c => c.id !== 'seq-pick5');
+    broken.controls.push({
+      id: 'seq-pick5x', label: 'Pick Five Challenge', action: 'sequence', detail: '', buttonMode: 'chain', sequenceMode: 'all', chain: [
+        { id: 's-x1', kind: 'control', refId: 'btn-reset', label: 'Reset Pick Five Timer', timing: { mode: 'immediate' } },
+        { id: 's-x2', kind: 'control', refId: 'btn-toggle', label: 'Start / pause Pick Five Timer', timing: { mode: 'immediate' } },
+      ]});
+    const healed = healProjectDocument(broken);
+    const fixed = healed.controls.find(c => c.id === 'seq-pick5x');
+    assert.equal(fixed.sequenceMode, 'per-press', 'a "Pick Five Challenge" variant left at mode "all" heals to per-press');
+    assert.deepEqual([...sequenceControls(healed, fixed).map(s => s.control.action)], ['cards.toggle.pick5', 'cards.toggle.pick5'], 'both variant steps share the one toggle — no timer action is fired');
+    assert.equal(controlConnectionError(healed, fixed), null, 'the healed variant cycle passes the publishing check');
+  }
+  // (ii) End to end: the wheel stages a topic behind the scenes,
+  // press 1 shows it on the black card with the timer still, press
+  // 2 hides it. The timer only ever plays from the Start/Pause
+  // Timer button — no Pick Five press may start it.
+  {
+    const { cardTransition, freshCardState, cardPhase, isAnyCardShowing } = load('lib/question-cards.ts');
+    const { timerAction, timerTransition } = load('lib/timer-controls.ts');
+    const { sequenceNextIndex } = load('lib/sequences.ts');
+    const broken = livePickFiveProject();
+    const seq = broken.controls.find(c => c.id === 'seq-pick5');
+    seq.sequenceMode = 'all';
+    delete seq.toolIds;
+    seq.chain = livePickFiveChain();
+    const healed = healProjectDocument(broken);
+    const fixed = healed.controls.find(c => c.id === 'seq-pick5');
+    const picker = healed.gameTools.find(t => t.id === 'pick5');
+    const now = Date.now();
+    // The wheel lands on Pick Five: the draw happens behind the
+    // scenes and the topic is staged, hidden from the overlay.
+    let state = cardTransition(healed, picker, freshCardState(), 'draw-private', now, () => 0);
+    assert.equal(state.question.question, 'Name five common fruits', 'the wheel draw stages the first unused topic');
+    assert.equal(cardPhase(healed, picker, state, now), 'hidden', 'the staged topic is hidden until the button calls it');
+    // Presses run through the healed per-press cycle, one step per
+    // press, exactly as runSequence advances them; a fired timer
+    // action drives the timer state the way the overlay engine
+    // does, so a running timer after a Pick Five press would show.
+    const progress = {};
+    const timerStates = {};
+    function press() {
+      const steps = sequenceControls(healed, fixed);
+      const index = sequenceNextIndex(healed, fixed, progress);
+      const step = steps[index % steps.length];
+      progress[fixed.id] = { signature: JSON.stringify([healed.id, fixed.id, steps.map(s => s.control.action)]), next: (index + 1) % steps.length };
+      const parsed = timerAction(step.control.action || '');
+      if (parsed) timerStates[parsed.toolId] = timerTransition(timerStates[parsed.toolId], parsed.operation, parsed.seconds ?? 30, Date.now(), parsed.target);
+      return step.control.action;
+    }
+    assert.equal(press(), 'cards.toggle.pick5', 'Pick Five press 1 fires only the card toggle');
+    state = cardTransition(healed, picker, state, 'toggle', now);
+    assert.equal(cardPhase(healed, picker, state, now), 'question', 'press 1 shows the staged topic on the card');
+    assert.equal(state.question.question, 'Name five common fruits', 'press 1 shows the staged topic, not a fresh draw');
+    assert.equal(isAnyCardShowing(healed, { pick5: state }, now), true, 'the card counts as showing after press 1');
+    assert.equal((timerStates['timer-p5'] || { running: false }).running, false, 'the timer is still after press 1 — only the Start/Pause Timer button may start it');
+    assert.equal(press(), 'cards.toggle.pick5', 'Pick Five press 2 fires only the card toggle');
+    state = cardTransition(healed, picker, state, 'toggle', now);
+    assert.equal(cardPhase(healed, picker, state, now), 'hidden', 'press 2 hides the card');
+    assert.equal((timerStates['timer-p5'] || { running: false }).running, false, 'the timer is still after press 2');
+  }
+  console.log('PASS: the Pick Five rewire heals the live mis-wired chain (and a timer-only variant) to the canonical 2-step cycle, and the wheel draw → press 1 shows the staged topic with the timer still → press 2 hides it.');
+}
+
+// ---------------------------------------------------------------------------
 // Wheel cycle seed (Jessica, 2026-12-20 06:52 CST): press 1 the wheel
 // APPEARS on the overlay, press 2 it SPINS, press 3 it HIDES. The
 // live test stopped at the Wheel button — one press ran all 3 steps
