@@ -106,6 +106,18 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
    const next={...cardRef.current};
    for(const tool of p.gameTools){if(tool.enabled&&['question-card','blank-card','random-picker'].includes(tool.type))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'clear',Date.now()));}
    cardRef.current=next;setCardStates(next);savedCallback.current?.(next);},[]);
+  // The clip-card timer never starts on its own (Jessica, 2026-12-21):
+  // showing a clip card must leave the timer sitting still at its full
+  // chosen value until the host presses Start — never counting down
+  // from a stale running flag left over from an earlier run. The
+  // question timer got this discipline in PR #343 (a card hiding stops
+  // it and returns it to its chosen value); the clip timer was exempt
+  // there, so a run that reached zero stayed running in state and the
+  // next clip card played its timer on sight. Resetting here — when
+  // the clip card is prepared, displayed or hidden — stops the
+  // clip-target timer and returns it to its chosen value. A question
+  // timer is untouched: only a timer whose target is Clip resets.
+  const resetClipTimer=useCallback(()=>{const p=latest.current;if(!p)return;const tool=singleTimerTool(p);if(!tool)return;const prev=timerStates.current[tool.id];if(!prev||(prev.target??'question')!=='clip')return;const seconds=(prev.seconds??Number(tool.config.seconds))||30;timerStates.current[tool.id]={visible:false,running:false,remaining:seconds,seconds,at:Date.now(),target:'clip'};setTimerVersion(v=>v+1);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
@@ -427,7 +439,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     visible: timerToolState?.visible ?? false,
     src: timerVideoSrc(timerToolState?.target ?? 'question', (timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30),
   } : null;
-  return { runs, backgroundKey, backgroundOnly, backgroundMuted, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,resetTurn,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
+  return { runs, backgroundKey, backgroundOnly, backgroundMuted, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,resetTurn,resetClipTimer,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
 }
 
 
