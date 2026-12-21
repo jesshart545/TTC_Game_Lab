@@ -22,7 +22,7 @@ import { ControlAppearancePreview } from "./RuntimeActionLayers";
 import { standsOnOverlay } from "./StandingToolFace";
 import YouTubeHostPanel from "./YouTubeHostPanel";
 import TimerValuePicker from "./TimerValuePicker";
-import { singleTimerTool } from "../lib/timer-controls";
+import { singleTimerTool, type TimerVideoTarget } from "../lib/timer-controls";
 import { RemoteTopBar, controlGlyph } from "./DashboardRemote";
 import { reorderVisibleControls } from "../lib/stage-review";
 
@@ -149,6 +149,14 @@ type Props = {
   // sound is on, "Unmute background" while it is muted — so the
   // host can tell at a glance.
   backgroundMuted?: boolean;
+  // The timer's actual current target — where the timer video plays
+  // ('question' for the dynamite spot, 'clip' for the clip card) —
+  // when the dashboard knows it (staging passes the runtime timer's
+  // target). The Question/Clip toggle shows this, not always
+  // Question, so the buttons and the real timer location stay in
+  // sync across a remount (Jessica, 2026-12-20). Absent on the
+  // published dashboard, whose timer state lives on the server.
+  timerTarget?: TimerVideoTarget;
   // Ids of controls with a live run on the overlay right now. While
   // a control's own run is showing, its appearance preview stands
   // down: the run IS the appearance, and rendering both left a
@@ -172,7 +180,7 @@ type Props = {
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, backgroundMuted = false, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, backgroundMuted = false, timerTarget, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -564,7 +572,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 picker renders nothing for a timer with no value
                 buttons, so other projects are untouched. */}
             {timerTool && (
-              <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} />
+              <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} target={timerTarget} />
             )}
             {youtube && (
               <div className="youtube-draft-testing">

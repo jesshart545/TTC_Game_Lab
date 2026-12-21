@@ -7,26 +7,27 @@ const { hasFinishedSoundBoard, availableAdditionTypes } = load('lib/build-guide.
 const { addCreationControl } = load('lib/build-controls.ts');
 
 const YIPPEE = 'project-1794933069810';
-const files = ['segment-01.mp3', 'segment-04.mp3', 'segment-07.mp3', 'segment-09.mp3', 'segment-15.mp3', 'segment-22.mp3', 'segment-23.mp3', 'segment-25.mp3', 'segment-30.mp3', 'segment-36.mp3', 'segment-37.mp3', 'segment-41.mp3', 'segment-42.mp3', 'segment-53.mp3', 'segment-70.mp3', 'we-are-in-charge.mp3', 'ho-ho-ho.mp3'];
-const labels = ['Yippee-ki-yay', 'Stay in your seats', "Let's rock!", 'Nice move, motorhead', 'Scream 1', 'Eat this!', "Don't shoot!", 'Officer down', 'SWAT team to the new terminal', "You're going to hell", 'ETA 90 seconds', "That's McClane!", 'Someone give me some aspirins', 'That hurt', "I've got a machine gun", 'We are in charge', 'Ho-ho-ho'];
+const files = ['segment-01.mp3', 'segment-04.mp3', 'segment-07.mp3', 'segment-09.mp3', 'segment-15.mp3', 'segment-22.mp3', 'segment-23.mp3', 'segment-25.mp3', 'segment-30.mp3', 'segment-36.mp3', 'segment-37.mp3', 'segment-41.mp3', 'segment-42.mp3', 'segment-53.mp3', 'segment-70.mp3', 'we-are-in-charge.mp3', 'ho-ho-ho.mp3', 'double_jeapordy.mp3'];
+const labels = ['Yippee-ki-yay', 'Stay in your seats', "Let's rock!", 'Nice move, motorhead', 'Scream 1', 'Eat this!', "Don't shoot!", 'Officer down', 'SWAT team to the new terminal', "You're going to hell", 'ETA 90 seconds', "That's McClane!", 'Someone give me some aspirins', 'That hurt', "I've got a machine gun", 'We are in charge', 'Ho-ho-ho', 'Double Jeopardy'];
 
-// The 17 pads Jessica locked (2026-12-17): the 15 iconic lines she
-// kept plus the 2 short clips cut from the video she sent 2026-12-17
-// 06:10 ("we are in charge" and "and now I've got a machine gun
-// ho-ho-ho"). The earlier 24-pad plan and the proposed 9
-// sound-effects pads are superseded — it is 17 pads, in the
-// manifest's order, with stable ids.
-assert.equal(YIPPEE_SOUND_BOARD_PADS.length, 17);
+// The 18 pads Jessica locked (2026-12-17, plus the Double Jeopardy
+// clip she added 2026-12-20 as the 18th pad): the 15 iconic lines
+// she kept plus the 2 short clips cut from the video she sent
+// 2026-12-17 06:10 ("we are in charge" and "and now I've got a
+// machine gun ho-ho-ho"), plus "Double Jeopardy" last. The earlier
+// 24-pad plan and the proposed 9 sound-effects pads are superseded
+// — it is 18 pads, in the manifest's order, with stable ids.
+assert.equal(YIPPEE_SOUND_BOARD_PADS.length, 18);
 assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.file)), files);
 assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.label)), labels);
-assert.equal(new Set(YIPPEE_SOUND_BOARD_PADS.map(p => p.id)).size, 17);
+assert.equal(new Set(YIPPEE_SOUND_BOARD_PADS.map(p => p.id)).size, 18);
 
 const assets = files.map(file => ({ name: file, type: 'audio/mpeg', url: `https://example.test/${file}` }));
 const yippee = () => ({ id: YIPPEE, name: 'Yippee Ki Yay', assets: roundTrip(assets), gameTools: [], controls: [], compositions: [] });
 const boardOf = project => project.gameTools.find(t => t.type === 'sound-board');
 const toggleOf = project => project.controls.find(c => c.action === `audio.toggle.${YIPPEE_SOUND_BOARD_TOOL_ID}`);
 
-// No board: the heal seeds the 17-pad board and mints no
+// No board: the heal seeds the 18-pad board and mints no
 // dashboard toggle (Jessica, 2026-12-19: there is no "Show Sound
 // Board" button — the sound is a small area of pad buttons on the
 // dashboard). The pads bind to the Library clips by name, so every
@@ -76,26 +77,26 @@ assert.equal(healProjectDocument(stripped), stripped, 'a second heal changes not
 // so no save-back is triggered on every load.
 assert.equal(healProjectDocument(seeded), seeded, 'second heal returns the same reference');
 
-// Converge: a seeded board missing pads is topped back up to 17,
+// Converge: a seeded board missing pads is topped back up to 18,
 // keeping the pads it already has in place.
 const partial = roundTrip(seeded);
 partial.gameTools.find(t => t.id === YIPPEE_SOUND_BOARD_TOOL_ID).config.pads =
   cleanSoundPads(board.config.pads).slice(0, 14);
 const topped = healProjectDocument(partial);
-assert.equal(cleanSoundPads(boardOf(topped).config.pads).length, 17);
+assert.equal(cleanSoundPads(boardOf(topped).config.pads).length, 18);
 assert.deepEqual(roundTrip(cleanSoundPads(boardOf(topped).config.pads).map(p => p.label)), labels);
 
 // An empty board (e.g. made via "Create sound board") is adopted
-// and filled, not duplicated — one board, 17 pads.
+// and filled, not duplicated — one board, 18 pads.
 const emptyBoard = { id: 'board-empty', type: 'sound-board', name: 'Sound Board', enabled: true, config: { title: 'Sound Board', pads: [] } };
 const withEmpty = yippee();
 withEmpty.gameTools = [emptyBoard];
 const filled = healProjectDocument(withEmpty);
 assert.equal(filled.gameTools.filter(t => t.type === 'sound-board').length, 1);
-assert.equal(cleanSoundPads(boardOf(filled).config.pads).length, 17);
+assert.equal(cleanSoundPads(boardOf(filled).config.pads).length, 18);
 assert(!filled.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'adopted board gets no toggle');
 
-// A finished board whose pads are the locked 17 is never
+// A finished board whose pads are the locked 18 is never
 // duplicated, and its pads are never touched — the creator's board
 // stands, even when it carries its own id (the Dec 17 built board).
 // (The heal still seeds the unrelated Background-only buttons, so
@@ -109,9 +110,9 @@ assert.equal(otherHealed.gameTools.filter(t => t.type === 'sound-board').length,
 assert.deepEqual(roundTrip(boardOf(otherHealed)), roundTrip(other));
 assert(!otherHealed.controls.some(c => c.action.startsWith('audio.toggle.')), 'no sound-board toggle added');
 
-// A finished board whose pads are NOT the locked 17 is a wrong
+// A finished board whose pads are NOT the locked 18 is a wrong
 // board: the heal removes it (and its toggle) and seeds the
-// canonical 17-pad board in its place — the draft can never stay
+// canonical 18-pad board in its place — the draft can never stay
 // stuck on wrong pads (2026-12-19: the draft's board carried
 // generic sound-effect pads — Cuckoo, Meow, Horse Gallop).
 const wrongLabels = ['Yippee-Ki-Yay', 'Yippee-Ki-Yay', 'Aaaaah', 'Ahh Yeah', 'Aww', 'Bam', 'Cuckoo', 'Deep Cuckoo', 'Deep Voice Cuckoo', 'Hark', 'Hee Haw', 'Horse Gallop', 'In Your Face', 'Laughter', 'Meow', 'Music', 'Noice'];
@@ -141,7 +142,7 @@ const withSnapshot = yippee();
 withSnapshot.publishedSnapshot = yippee();
 const snapHealed = healProjectDocument(withSnapshot);
 assert(boardOf(snapHealed.publishedSnapshot), 'snapshot gets the board');
-assert.equal(cleanSoundPads(boardOf(snapHealed.publishedSnapshot).config.pads).length, 17);
+assert.equal(cleanSoundPads(boardOf(snapHealed.publishedSnapshot).config.pads).length, 18);
 assert(!snapHealed.publishedSnapshot.controls.some(c => (c.action || '').startsWith('audio.toggle.')), 'snapshot gets no toggle');
 
 // The seeded board counts as finished, so the temporary "Create
@@ -163,4 +164,4 @@ assert.deepEqual(roundTrip(cleanSoundPads(boardOf(keyedHealed).config.pads).map(
 // name, title or labels.
 const haystack = JSON.stringify([board.name, board.config.title, ...cleanSoundPads(board.config.pads).map(p => p.label)]).toLowerCase();
 assert(!haystack.includes('surprise') && !haystack.includes('smoothent'), 'no surprise wording');
-console.log('PASS: Yippee Ki Yay sound board seeded with 17 pads; no Show Sound Board button — the heal mints none and strips any leftover; idempotent; snapshot healed; Create sound board leaves the add list once in place; wrong finished board replaced by the canonical board.');
+console.log('PASS: Yippee Ki Yay sound board seeded with 18 pads; no Show Sound Board button — the heal mints none and strips any leftover; idempotent; snapshot healed; Create sound board leaves the add list once in place; wrong finished board replaced by the canonical board.');

@@ -61,14 +61,14 @@ assert(availableAdditionTypes(p).map(t => t.id).includes('dj-deck'), 'finished b
 assert(!creatableFor(p).includes('sound-board'), 'finished board: Tools tab hides Create sound board');
 assert(creatableFor(p).includes('dj-deck'), 'finished board: Tools tab still offers Create dj deck');
 
-// Seventeen pads fit the board: the Yippee Ki Yay board (15 iconic
-// lines + We are in charge + Ho-ho-ho) is under the 24-pad cap, and
-// every pad keeps its label and asset binding through the cleaner the
-// editor and the runtime both read.
-const seventeen = Array.from({ length: 17 }, (_, i) => ({ id: `pad-${i + 1}`, label: `Pad ${i + 1}`, assetKey: `clip-${i + 1}.mp3` }));
-assert(17 <= MAX_SOUND_PADS, '17 pads fit under the board cap');
-assert.equal(cleanSoundPads(seventeen).length, 17);
-assert.deepEqual(roundTrip(cleanSoundPads(seventeen).map(x => x.assetKey)), seventeen.map(x => x.assetKey));
+// Eighteen pads fit the board: the Yippee Ki Yay board (15 iconic
+// lines + We are in charge + Ho-ho-ho + Double Jeopardy) is under
+// the 24-pad cap, and every pad keeps its label and asset binding
+// through the cleaner the editor and the runtime both read.
+const eighteen = Array.from({ length: 18 }, (_, i) => ({ id: `pad-${i + 1}`, label: `Pad ${i + 1}`, assetKey: `clip-${i + 1}.mp3` }));
+assert(18 <= MAX_SOUND_PADS, '18 pads fit under the board cap');
+assert.equal(cleanSoundPads(eighteen).length, 18);
+assert.deepEqual(roundTrip(cleanSoundPads(eighteen).map(x => x.assetKey)), eighteen.map(x => x.assetKey));
 
 // Create + put on the dashboard: wiring a fresh sound-board tool mints
 // exactly one Show / remove dashboard button (the Bank's model — the
@@ -91,4 +91,4 @@ for (const [type, label] of [['sound-board', 'Sound Board'], ['dj-deck', 'DJ Dec
   const again = addCreationControl(wired, 'tool', tool.id).project;
   assert.equal(again.controls.filter(c => c.action === `audio.toggle.${tool.id}`).length, 1, 'reconnecting adds no duplicate button');
 }
-console.log('PASS: sound board and DJ deck are creatable in Set the Stage without Jewel; a filled board lists as a creation; wiring mints one Show dashboard button; 17 pads fit the board.');
+console.log('PASS: sound board and DJ deck are creatable in Set the Stage without Jewel; a filled board lists as a creation; wiring mints one Show dashboard button; 18 pads fit the board.');

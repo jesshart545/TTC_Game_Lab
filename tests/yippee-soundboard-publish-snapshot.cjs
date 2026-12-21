@@ -6,8 +6,8 @@ const { cleanSoundPads } = load('lib/sound-board.ts');
 const { assetIsPublished, assetIsReferenced, originalFileName } = load('lib/published-assets.ts');
 
 const YIPPEE = 'project-1794933069810';
-const files = ['segment-01.mp3', 'segment-04.mp3', 'segment-07.mp3', 'segment-09.mp3', 'segment-15.mp3', 'segment-22.mp3', 'segment-23.mp3', 'segment-25.mp3', 'segment-30.mp3', 'segment-36.mp3', 'segment-37.mp3', 'segment-41.mp3', 'segment-42.mp3', 'segment-53.mp3', 'segment-70.mp3', 'we-are-in-charge.mp3', 'ho-ho-ho.mp3'];
-const labels = ['Yippee-ki-yay', 'Stay in your seats', "Let's rock!", 'Nice move, motorhead', 'Scream 1', 'Eat this!', "Don't shoot!", 'Officer down', 'SWAT team to the new terminal', "You're going to hell", 'ETA 90 seconds', "That's McClane!", 'Someone give me some aspirins', 'That hurt', "I've got a machine gun", 'We are in charge', 'Ho-ho-ho'];
+const files = ['segment-01.mp3', 'segment-04.mp3', 'segment-07.mp3', 'segment-09.mp3', 'segment-15.mp3', 'segment-22.mp3', 'segment-23.mp3', 'segment-25.mp3', 'segment-30.mp3', 'segment-36.mp3', 'segment-37.mp3', 'segment-41.mp3', 'segment-42.mp3', 'segment-53.mp3', 'segment-70.mp3', 'we-are-in-charge.mp3', 'ho-ho-ho.mp3', 'double_jeapordy.mp3'];
+const labels = ['Yippee-ki-yay', 'Stay in your seats', "Let's rock!", 'Nice move, motorhead', 'Scream 1', 'Eat this!', "Don't shoot!", 'Officer down', 'SWAT team to the new terminal', "You're going to hell", 'ETA 90 seconds', "That's McClane!", 'Someone give me some aspirins', 'That hurt', "I've got a machine gun", 'We are in charge', 'Ho-ho-ho', 'Double Jeopardy'];
 assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.file)), files);
 assert.deepEqual(roundTrip(YIPPEE_SOUND_BOARD_PADS.map(p => p.label)), labels);
 const uuid = i => `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`;
@@ -44,7 +44,7 @@ const snapshot = healed.publishedSnapshot;
 assert(snapshot, 'snapshot survives the heal');
 // The snapshot carries the clips: the audio is reachable from the
 // published snapshot alone, with no re-publish.
-assert.equal(snapshot.assets.filter(a => a.type === 'audio/mpeg').length, 17, 'snapshot carries all 17 clips');
+assert.equal(snapshot.assets.filter(a => a.type === 'audio/mpeg').length, 18, 'snapshot carries all 18 clips');
 for (const file of files) {
   const asset = snapshot.assets.find(a => (a.storageKey || a.name) === keyOf(file));
   assert(asset?.url, `snapshot clip ${file} resolves to a playable url`);
@@ -91,7 +91,7 @@ const renamedProject = renamed();
 renamedProject.gameTools = [boardWithKeys(files.map(keyOf))];
 renamedProject.publishedSnapshot = staleSnapshot();
 const renamedSnap = healProjectDocument(renamedProject).publishedSnapshot;
-assert.equal(renamedSnap.assets.filter(a => a.type === 'audio/mpeg').length, 17, 'renamed clips sync into the snapshot');
+assert.equal(renamedSnap.assets.filter(a => a.type === 'audio/mpeg').length, 18, 'renamed clips sync into the snapshot');
 assert.deepEqual(roundTrip(cleanSoundPads(boardOf(renamedSnap).config.pads).map(p => p.assetKey)), files.map(keyOf));
 
 // The sync is targeted, not a whole-library copy: a draft asset no
@@ -114,4 +114,4 @@ assert.equal(assetIsPublished(served, { name: 'unrelated.mp3', storageKey: `proj
 assert.equal(assetIsReferenced(served, { name: 'segment-01.mp3', storageKey: keyOf('segment-01.mp3') }), true);
 assert.equal(assetIsReferenced(served, { name: 'unrelated.mp3', storageKey: `projects/${YIPPEE}/unrelated.mp3` }), false);
 
-console.log('PASS: published snapshot carries the 17 sound-board clips and every pad resolves to a playable asset; no pad reads "Missing sound"; heal is idempotent.');
+console.log('PASS: published snapshot carries the 18 sound-board clips and every pad resolves to a playable asset; no pad reads "Missing sound"; heal is idempotent.');

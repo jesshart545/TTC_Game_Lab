@@ -118,10 +118,19 @@ export type YippeeDropTarget =
  *  the five cut scenes were never marked that way (a dashboard
  *  button is what requires inProject, and the scenes have no
  *  dashboard buttons; new scenes default to inProject: false),
- *  so requiring it would hide the clip the seed is looking for. */
+ *  so requiring it would hide the clip the seed is looking for.
+ *  The NEWEST matching asset wins: a re-uploaded clip is appended
+ *  after the old one, and the button must follow the newest copy —
+ *  taking the first match would keep pointing at the superseded
+ *  clip (Jessica, 2026-12-20: the drop clip is replaced by a new
+ *  file, and the old copy stays in the Library until she removes
+ *  it). */
 export function findYippeeDropClip(project: Project): YippeeDropTarget | null {
-  const asset = (project.assets || []).find(a => (a.url || a.storageKey) && isDropClipAsset(a));
-  if (asset) return { kind: 'asset', key: asset.storageKey || asset.name };
+  const assets = project.assets || [];
+  for (let i = assets.length - 1; i >= 0; i--) {
+    const asset = assets[i];
+    if ((asset.url || asset.storageKey) && isDropClipAsset(asset)) return { kind: 'asset', key: asset.storageKey || asset.name };
+  }
   const comp = (project.compositions || []).find(c => isDropClipComposition(c));
   if (comp) return { kind: 'composition', id: comp.id };
   return null;

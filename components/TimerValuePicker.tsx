@@ -29,10 +29,31 @@ import { TIMER_VALUE_CHOICES, type TimerVideoTarget } from "../lib/timer-control
  *  controls the Yippee heal mints; it renders only when those
  *  controls exist, so other projects never see it. The 30-second
  *  fallback stands when the host does not change the picker.
+ *
+ *  The toggle shows the timer's ACTUAL current target, not always
+ *  Question (Jessica, 2026-12-20): pressing Clip moved the video
+ *  to the clip card, but switching tabs and back showed Question
+ *  selected again while the video stayed on the clip card — the
+ *  buttons and the real timer location were out of sync. The
+ *  dashboard passes the actual target in `target` when it knows
+ *  it (staging passes the runtime timer's target), and the picker
+ *  follows it. When no target is passed (the published dashboard,
+ *  whose timer state lives on the server), the picker remembers
+ *  the host's choice in this browser, so a remount shows the
+ *  choice that was made. The passed target always wins over the
+ *  memory: the real state is the truth, the memory is only a
+ *  fallback for a dashboard that cannot see the state.
  */
-export default function TimerValuePicker({ project, tool, onTrigger }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void> }) {
+export default function TimerValuePicker({ project, tool, onTrigger, target: actualTarget }: { project: Project; tool: GameTool; onTrigger: (control: ProjectEvent) => void | Promise<void>; target?: TimerVideoTarget }) {
   const [picked, setPicked] = useState<number | null>(null);
-  const [target, setTarget] = useState<TimerVideoTarget>('question');
+  const storageKey = `yippee-timer-target:${project.id}:${tool.id}`;
+  const readStoredTarget = (): TimerVideoTarget => {
+    try {
+      const stored = typeof window !== 'undefined' ? window.localStorage.getItem(storageKey) : null;
+      return stored === 'clip' || stored === 'question' ? stored : 'question';
+    } catch { return 'question'; }
+  };
+  const [target, setTarget] = useState<TimerVideoTarget>(() => actualTarget ?? readStoredTarget());
   const [error, setError] = useState("");
   const saved = Number(tool.config.seconds) || 0;
   // The picker follows the timer's saved value: the picker sets
@@ -42,6 +63,11 @@ export default function TimerValuePicker({ project, tool, onTrigger }: { project
   // timer's value. (Hooks stay above the early return below, so
   // the effect runs on every render.)
   useEffect(() => { setPicked(null); }, [saved]);
+  // The picker follows the timer's actual target when the dashboard
+  // knows it, so the displayed toggle always matches where the
+  // timer plays — including after a remount, when the local state
+  // would otherwise reset to Question.
+  useEffect(() => { if (actualTarget) setTarget(actualTarget); }, [actualTarget]);
   const controls = (project.controls || []).filter(c => TIMER_VALUE_CHOICES.some(seconds => c.action === `timer.set.${tool.id}.${seconds}`));
   const targetControls = (project.controls || []).filter(c => c.action === `timer.target.${tool.id}.question` || c.action === `timer.target.${tool.id}.clip`);
   if (!controls.length) return null;
@@ -54,6 +80,10 @@ export default function TimerValuePicker({ project, tool, onTrigger }: { project
           if (!control) return null;
           return <button key={spot} type="button" aria-pressed={target === spot} aria-label={`Show the timer on the ${spot === 'question' ? 'question card' : 'clip card'}`} onClick={() => {
             setError(""); setTarget(spot);
+            // Remember the choice in this browser when the dashboard
+            // cannot pass the actual target (published): a remount
+            // then shows the choice that was made, not Question.
+            if (!actualTarget) { try { window.localStorage.setItem(storageKey, spot); } catch {} }
             try {
               const result = onTrigger(control);
               if (result && typeof (result as Promise<void>).catch === "function") void (result as Promise<void>).catch(e => setError(e instanceof Error ? e.message : "Could not set the timer location."));
