@@ -299,6 +299,16 @@ export async function GET(request: Request, context: Context) {
       }
     }
     const background=await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${live.project.controls.filter(c=>c.action.startsWith("background.show.")).map(c=>c.id)}) ORDER BY id DESC LIMIT 1`;
+    // A muted background replays on a fresh overlay load (Jessica,
+    // 2026-12-20): the mute is a runtime flag, and a fresh load
+    // starts unmuted — so a host who muted the background before
+    // opening the overlay would hear it again. The latest mute or
+    // unmute since the last reset replays through fire(), exactly
+    // like a live press; an unmute (or no mute event) leaves the
+    // overlay unmuted, which is the default.
+    const muteControlIds=live.project.controls.filter(c=>c.action==='overlay.background-mute'||c.action==='overlay.background-unmute').map(c=>c.id);
+    const latestMute=muteControlIds.length?await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${muteControlIds}) ORDER BY id DESC LIMIT 1`:[];
+    const muteEvent=latestMute[0]&&live.project.controls.find(c=>c.id===latestMute[0].control_id)?.action==='overlay.background-mute'?latestMute:[];
     const coinControlIds=live.project.controls.filter(control=>control.action.startsWith('coin.cycle.')).map(control=>control.id);
     const coinEvents=coinControlIds.length?await live.db`SELECT DISTINCT ON(control_id) id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${coinControlIds}) ORDER BY control_id,id DESC`:[];
     const activeCoins=coinEvents.filter(event=>Object.values(event.payload?.outcomes||{}).some((outcome:any)=>outcome.phase==='show'||outcome.phase==='flip'));
@@ -315,7 +325,7 @@ export async function GET(request: Request, context: Context) {
     // through fire(), exactly like a live press.
     const compositionControlIds=live.project.controls.filter(control=>control.compositionId && live.project.compositions?.some(comp=>comp.id===control.compositionId && comp.inProject)).map(control=>control.id);
     const latestComposition=compositionControlIds.length?await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${compositionControlIds}) ORDER BY id DESC LIMIT 1`:[];
-    const events=[...activeTimers,...activeCcss,...background,...activePolls,...activeTrivia,...youtube,...activeCoins,...latestComposition].sort((a,b)=>Number(a.id)-Number(b.id)).map(row=>({id:Number(row.id),controlId:row.control_id,type:row.event_type,payload:row.payload}));
+    const events=[...activeTimers,...activeCcss,...background,...activePolls,...activeTrivia,...youtube,...activeCoins,...latestComposition,...muteEvent].sort((a,b)=>Number(a.id)-Number(b.id)).map(row=>({id:Number(row.id),controlId:row.control_id,type:row.event_type,payload:row.payload}));
     return NextResponse.json({ cursor: Number(rows[0].cursor), events, usedTrivia }, { headers: { "Cache-Control": "no-store" } });
   }
   const rows = await live.db`SELECT id, control_id, event_type, payload FROM live_events WHERE project_id = ${live.project.id} AND id > ${since} ORDER BY id ASC LIMIT 100`;

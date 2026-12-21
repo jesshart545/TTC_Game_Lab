@@ -99,6 +99,53 @@ export function addBackgroundOnlyControl(project: Project): { project: Project; 
   }
   return { project: { ...project, controls }, controlId: button.id };
 }
+/** Mute background (Jessica, 2026-12-20 18:58 CST): a dashboard
+ *  button that mutes the sound of the looping background video.
+ *  Press 1 mutes the background video loop sound; press 2 turns
+ *  the sound back on. The video keeps looping visually either way
+ *  — only its sound is muted — and nothing else is muted (the
+ *  Yippee clip, opener clip, timer videos, soundboard and YouTube
+ *  clip card render through their own players, never the background
+ *  video). Built as a per-press sequence over two hidden
+ *  single-action controls (the same multi-press model as the
+ *  Background only button): step 1 mutes, step 2 unmutes, then it
+ *  repeats from the beginning. The mute/unmute themselves only flip
+ *  a render flag (components/RuntimeActionLayers), so the video is
+ *  never paused or stopped. Idempotent: calling it again returns
+ *  the existing button instead of adding another one. */
+export function addBackgroundMuteControl(project: Project): { project: Project; controlId: string } {
+  const muteAction = 'overlay.background-mute';
+  const unmuteAction = 'overlay.background-unmute';
+  const controls = [...project.controls];
+  let mute = controls.find(c => c.action === muteAction);
+  if (!mute) {
+    mute = { id: crypto.randomUUID(), label: 'Mute the background video sound', action: muteAction, detail: 'Mute the sound of the looping background video. The video keeps playing, only its sound is off.', sequenceOnly: true };
+    controls.push(mute);
+  }
+  let unmute = controls.find(c => c.action === unmuteAction);
+  if (!unmute) {
+    unmute = { id: crypto.randomUUID(), label: 'Turn the background video sound back on', action: unmuteAction, detail: 'Turn the sound of the looping background video back on.', sequenceOnly: true };
+    controls.push(unmute);
+  }
+  const muteControl = mute, unmuteControl = unmute;
+  let button = controls.find(c => c.action === 'sequence' && c.sequenceMode === 'per-press' && (c.chain || []).length === 2 && c.chain![0].refId === muteControl.id && c.chain![1].refId === unmuteControl.id);
+  if (!button) {
+    button = {
+      id: crypto.randomUUID(),
+      label: 'Mute background',
+      action: 'sequence',
+      detail: 'Press once to mute the background video sound. Press again to turn the sound back on.',
+      sequenceMode: 'per-press',
+      buttonMode: 'chain',
+      chain: [
+        { id: crypto.randomUUID(), kind: 'control', refId: muteControl.id, label: muteControl.label, timing: { mode: 'immediate' } },
+        { id: crypto.randomUUID(), kind: 'control', refId: unmuteControl.id, label: unmuteControl.label, timing: { mode: 'immediate' } },
+      ],
+    };
+    controls.push(button);
+  }
+  return { project: { ...project, controls }, controlId: button.id };
+}
 export function clarifyYoutubeSearch(project:Project):Project {
  const youtubeIds=new Set(project.gameTools.filter(t=>t.type==='youtube').map(t=>t.id));
  return {...project,gameTools:project.gameTools.map(t=>t.type==='youtube'&&['YouTube','YouTube Clip','YouTube clip'].includes(t.name)?{...t,name:'YouTube search'}:t),controls:project.controls.map(c=>youtubeIds.has(c.action.replace(/^tool\./,''))?{...c,label:['Open YouTube','Open YouTube Clip','Open YouTube clip','Open YouTube search'].includes(c.label)?'Open YouTube search':c.label,detail:'Open YouTube search in the host dashboard. Choose a video, then send it to the overlay when ready.'}:c)};
@@ -221,6 +268,8 @@ export function buttonFacts(control:ProjectEvent,project:Project):ButtonFacts{
  if(action.startsWith('background.show.'))return {does:'Changes the background',clicks:'One click changes it',effect:false};
  if(action==='overlay.background-only')return {does:'Shows only the looping background video',clicks:'Press once to hide everything else',effect:false};
  if(action==='overlay.background-only.restore')return {does:'Brings back what was showing',clicks:'Press once to restore',effect:false};
+ if(action==='overlay.background-mute')return {does:'Mutes the background video sound',clicks:'Press once to mute the sound',effect:false};
+ if(action==='overlay.background-unmute')return {does:'Turns the background video sound back on',clicks:'Press once to unmute the sound',effect:false};
  if(action.startsWith('tool.')&&tool){
   if(tool.type==='youtube')return {does:'Opens YouTube search',clicks:'Search stays on the dashboard',effect:false};
   if(tool.type==='dice')return {does:'Rolls the dice',clicks:'Every click rolls again',effect:true};

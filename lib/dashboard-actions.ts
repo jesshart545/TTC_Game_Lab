@@ -29,7 +29,11 @@ export function dashboardTargets(project:Project,controlId:string):DashboardTarg
  // target — hide everything except the looping background video, or
  // bring back what was showing. These are the two steps of the
  // "Background only" per-press button (lib/build-controls.ts).
- const overlay:DashboardTarget={id:'overlay:background-only',name:'Overlay background',group:'Overlay',actions:[action('overlay.background-only','Show only the background','Hide every overlay element and leave only the looping background video.'),action('overlay.background-only.restore','Bring everything back','Bring back what was showing on the overlay.')]};
+ // Mute background (Jessica, 2026-12-20 18:58 CST): the same
+ // target — mute the looping background video's sound, or turn it
+ // back on. These are the two steps of the "Mute background"
+ // per-press button.
+ const overlay:DashboardTarget={id:'overlay:background-only',name:'Overlay background',group:'Overlay',actions:[action('overlay.background-only','Show only the background','Hide every overlay element and leave only the looping background video.'),action('overlay.background-only.restore','Bring everything back','Bring back what was showing on the overlay.'),action('overlay.background-mute','Mute the background video sound','Mute the sound of the looping background video. The video keeps playing, only its sound is off.'),action('overlay.background-unmute','Turn the background video sound back on','Turn the sound of the looping background video back on.')]};
  return [...tools,...assets,...scenes,overlay];
 }
 export function currentDashboardTarget(targets:DashboardTarget[],control:ProjectEvent){return targets.find(t=>t.actions.some(a=>a.value===control.action))?.id||'';}

@@ -14,6 +14,43 @@ export function sequenceControls(project:Project,control:ProjectEvent){
  });
 }
 export type SequenceProgress = Record<string,{signature:string;next:number}>;
+/** The next step a per-press sequence will run, from the saved
+ *  progress — 0 when there is no saved position, or when the saved
+ *  signature no longer matches the resolved step actions (a heal
+ *  rewrote what a press does). Shared by runSequence and by the
+ *  dashboards that label a toggle button from what its next press
+ *  will do (the Mute background button reads "Mute background"
+ *  while the next step is the mute, "Unmute background" while the
+ *  next step is the unmute). */
+export function sequenceNextIndex(project:Project,control:ProjectEvent,progress:SequenceProgress):number{
+ const steps=sequenceControls(project,control);
+ // The progress signature is the RESOLVED step actions, not the raw
+ // chain: a heal may rewrite step ids, labels or timing without
+ // changing what a press does, and a signature over the raw chain
+ // would reset the cycle to step 1 on the next press. A reset cycle
+ // is exactly the live Trivia failure (2026-12-17): every press ran
+ // step 1 (show) again — a no-op error while a question was pending,
+ // a fresh draw once the answer was showing — instead of advancing
+ // to reveal, then hide. The actions are what a press executes, so
+ // only a change of actions resets the position.
+ const signature=JSON.stringify([project.id,control.id,steps.map(s=>s.control.action)]);
+ const saved=progress[control.id],index=saved?.signature===signature?saved.next:0;
+ return index%steps.length;
+}
+/** Whether a control is the "Mute background" per-press sequence:
+ *  exactly two steps, mute then unmute. The dashboards use this to
+ *  label the button from what its next press will do, and the
+ *  runtime uses it to resync the saved position from the overlay
+ *  (a press with no wheel showing starts at step 1, the same
+ *  resync the wheel cycle got in PR #335). */
+export function isBackgroundMuteSequence(project:Project,control:ProjectEvent):boolean{
+ if(control.action!=='sequence'||!control.chain?.length)return false;
+ try{
+  const steps=sequenceControls(project,control);
+  const actions=steps.map(s=>s.control.action);
+  return actions.length===2&&actions[0]==='overlay.background-mute'&&actions[1]==='overlay.background-unmute';
+ }catch{return false;}
+}
 /** Where a host's per-press position survives a reload, a remount or
  *  a new tab: the dashboard and the draft builder both keep their
  *  progress in this browser-storage entry (one entry per browser,
@@ -54,17 +91,8 @@ export function saveSequenceProgress(progress: SequenceProgress, storage?: Seque
 }
 export async function runSequence(project:Project,control:ProjectEvent,execute:(control:ProjectEvent)=>Promise<void>,signal:AbortSignal,progress:SequenceProgress={}){
  const steps=sequenceControls(project,control);
- // The progress signature is the RESOLVED step actions, not the raw
- // chain: a heal may rewrite step ids, labels or timing without
- // changing what a press does, and a signature over the raw chain
- // would reset the cycle to step 1 on the next press. A reset cycle
- // is exactly the live Trivia failure (2026-12-17): every press ran
- // step 1 (show) again — a no-op error while a question was pending,
- // a fresh draw once the answer was showing — instead of advancing
- // to reveal, then hide. The actions are what a press executes, so
- // only a change of actions resets the position.
  const signature=JSON.stringify([project.id,control.id,steps.map(s=>s.control.action)]);
- const saved=progress[control.id],index=saved?.signature===signature?saved.next:0;
+ const index=sequenceNextIndex(project,control,progress);
  for(const step of control.sequenceMode==='per-press'?[steps[index%steps.length]]:steps){
   if(signal.aborted)return;
   if(step.delayMs)await new Promise<void>(resolve=>{

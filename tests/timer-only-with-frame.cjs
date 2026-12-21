@@ -128,7 +128,7 @@ function compileQuestionCards() {
       react: React,
       'react/jsx-runtime': require('react/jsx-runtime'),
       './OverlayAsset': { overlayAssetStyle: () => ({}) },
-      '../lib/sequences': { runSequence: async () => {}, loadSequenceProgress: () => ({}), saveSequenceProgress: () => {} },
+      '../lib/sequences': { runSequence: async () => {}, loadSequenceProgress: () => ({}), saveSequenceProgress: () => {}, isBackgroundMuteSequence: () => false },
       '../lib/control-connections': { controlConnectionError: () => '' },
       '../lib/board-design': { mediaKind: () => 'image' },
       '../lib/build-controls': load('lib/build-controls.ts'),
