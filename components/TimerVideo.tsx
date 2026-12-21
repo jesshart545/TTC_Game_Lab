@@ -39,7 +39,17 @@ export default function TimerVideo({ src, target, running, remaining, seconds, a
   };
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    if (!running) { el.pause(); return; }
+    if (!running) {
+      // A reset timer shows its full value (Jessica, 2026-12-21): when
+      // the state says the countdown is at its chosen value — the clip
+      // card was hidden and re-shown, or a new value was picked — the
+      // video rewinds to the full-value frame instead of holding a
+      // stale partway frame from an earlier run. A mid-run pause keeps
+      // its frame: remaining is below the full value then, so no seek,
+      // and Start resumes from the paused frame.
+      if (remaining >= seconds - 0.5 && Math.abs(el.currentTime) > 0.5) applySeek(el, 0);
+      el.pause(); return;
+    }
     const fresh = remaining >= seconds - 0.5;
     const srcChanged = prevSrc.current !== src;
     prevSrc.current = src;

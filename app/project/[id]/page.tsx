@@ -888,6 +888,11 @@ export default function ProjectWorkspace() {
       if (!youtubePreview || youtubePreview.action === "stop") throw new Error("No preview clip is active.");
       next = {...youtubePreview,action:action as YouTubeState["action"],position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
     }
+    // The clip-card timer never starts on its own (Jessica, 2026-12-21):
+    // preparing, displaying or hiding the clip card stops the clip
+    // timer and returns it to its chosen value, so it sits still at
+    // the full value until the host presses Start.
+    if (action === "prepare" || action === "display" || action === "hide") runtime.resetClipTimer();
     if (action === "play") youtubeActualPosition.current = Number(command.start);
     setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it."); if(action==="prepare") setAssetStatus("Clip Card is prepared backstage on the draft overlay, ready to display. Use the Clip Card button to show it, then hide it.");
     return next;
