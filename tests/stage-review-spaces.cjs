@@ -213,6 +213,7 @@ function compile(file, deps = {}) {
       || (id.startsWith('../lib/') ? load('lib/' + path.basename(id) + '.ts')
         : id === './CompositionPlayer' ? { defaultOverlayResult: { x: 15, y: 20, width: 70, height: 60, layer: 20 } }
         : id === './RuntimeActionLayers' ? { ControlAppearancePreview: () => null }
+        : id === './YouTubeHostPanel' ? { default: () => null, YouTubeLiveControls: () => null }
         : id === './BuildOverlayPreview' ? { default: ({ children }) => React.createElement('div', { className: 'bop' }, children) }
         : id === './JewelWandScene' ? { default: ({ onEnter }) => React.createElement('button', { className: 'wand-stub', onClick: onEnter }, 'wand') }
         : id.endsWith('.css') ? {}
