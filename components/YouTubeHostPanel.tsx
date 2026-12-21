@@ -10,8 +10,142 @@ import "./youtube.css";
 const countryNames = new Intl.DisplayNames(["en"], {type:"region"});
 const playbackCountries = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ").map(code=>({code,name:countryNames.of(code)||code})).sort((a,b)=>a.name.localeCompare(b.name,"en"));
 
-export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlacement, card, onCardChange, onCommand, previewState, previewFeedback, canShow = true, hideDirectOverlayControls = false }: {
+// The live YouTube playback state, shared by the full YouTube panel
+// and the top clip Play/Pause key (Jessica, 2026-12-21 13:23 CST):
+// both read the same state, so the key never doubles the live
+// status calls while the dashboard is open. Draft dashboards follow
+// the preview state the page passes in (no polling); live
+// dashboards share one poll per slug, refcounted — the interval
+// stops when the last reader unmounts.
+type YoutubeLiveSnapshot = {
+  state: YouTubeState | null;
+  feedback: { playbackId: string; status: string; errorCode?: number } | null;
+  configured: boolean | null;
+  error: string;
+};
+const youtubeLiveFeeds = new Map<string, { listeners: Set<(snap: YoutubeLiveSnapshot) => void>; timer: ReturnType<typeof setTimeout> | null; stopped: boolean; snapshot: YoutubeLiveSnapshot }>();
+function subscribeYoutubeLive(slug: string, hostKey: string, listener: (snap: YoutubeLiveSnapshot) => void): () => void {
+  const key = slug + "\n" + hostKey;
+  let feed = youtubeLiveFeeds.get(key);
+  if (!feed) {
+    feed = { listeners: new Set(), timer: null, stopped: false, snapshot: { state: null, feedback: null, configured: null, error: "" } };
+    youtubeLiveFeeds.set(key, feed);
+    const endpoint = "/api/live/" + encodeURIComponent(slug) + "/youtube";
+    const poll = async () => {
+      if (feed!.stopped) return;
+      try {
+        const response = await fetch(endpoint + "?mode=status", { headers: { "x-host-key": hostKey }, cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Unable to check the overlay player.");
+        feed!.snapshot = { state: data.state ?? null, feedback: data.feedback ?? null, configured: data.searchConfigured ?? null, error: "" };
+      } catch (e) {
+        feed!.snapshot = { ...feed!.snapshot, error: e instanceof Error ? e.message : "Unable to check the overlay player." };
+      }
+      if (feed!.stopped) return;
+      feed!.listeners.forEach(fn => fn(feed!.snapshot));
+      feed!.timer = setTimeout(() => void poll(), 1500);
+    };
+    void poll();
+  }
+  feed.listeners.add(listener);
+  listener(feed.snapshot);
+  return () => {
+    feed!.listeners.delete(listener);
+    if (feed!.listeners.size === 0) {
+      feed!.stopped = true;
+      if (feed!.timer) clearTimeout(feed!.timer);
+      youtubeLiveFeeds.delete(key);
+    }
+  };
+}
+function applyYoutubeLiveState(slug: string, hostKey: string, next: YouTubeState) {
+  const feed = youtubeLiveFeeds.get(slug + "\n" + hostKey);
+  if (!feed) return;
+  feed.snapshot = { ...feed.snapshot, state: next, feedback: null };
+  feed.listeners.forEach(fn => fn(feed.snapshot));
+}
+function useYoutubeLiveState({ preview, slug, hostKey, previewState, previewFeedback }: {
+  preview: boolean; slug?: string; hostKey?: string;
+  previewState?: YouTubeState | null; previewFeedback?: { playbackId: string; status: string; errorCode?: number } | null;
+}): YoutubeLiveSnapshot & { applyState: (next: YouTubeState) => void } {
+  const [snapshot, setSnapshot] = useState<YoutubeLiveSnapshot>({ state: null, feedback: null, configured: null, error: "" });
+  // A draft dashboard also keeps the last state its own commands
+  // returned: a caller may pass onCommand without passing the
+  // preview state back, and the panel still has to follow what it
+  // just sent — the old local state did exactly this.
+  const [previewApplied, setPreviewApplied] = useState<YouTubeState | null>(null);
+  useEffect(() => {
+    if (preview || !slug || !hostKey) return;
+    return subscribeYoutubeLive(slug, hostKey, setSnapshot);
+  }, [preview, slug, hostKey]);
+  useEffect(() => { if (preview) setPreviewApplied(previewState ?? null); }, [preview, previewState]);
+  if (preview) return { state: previewState ?? previewApplied, feedback: previewFeedback ?? null, configured: null, error: "", applyState: (next: YouTubeState) => setPreviewApplied(next) };
+  return { ...snapshot, applyState: (next: YouTubeState) => { if (slug && hostKey) applyYoutubeLiveState(slug, hostKey, next); } };
+}
+
+// The clip Play/Pause key at the TOP of the dashboard (Jessica,
+// 2026-12-21 13:23 CST): the one control for a clip that is up —
+// the host pauses and resumes the clip video from here, next to
+// the other overlay keys, without scrolling down to the YouTube
+// search and staging area. One key only, Play/Pause: there is
+// never a Stop & Hide key up here — the Clip Card button (already
+// in the show keys) is what hides the card (Jessica, 2026-12-21
+// 13:25 CST). And it is ONLY the clip video: it never touches the
+// timer, and the timer starting or stopping never plays or pauses
+// the clip — the two are completely separate (Jessica, 2026-12-21
+// 13:28 CST). This key sends only the YouTube pause/resume
+// commands, through the same sender the full panel uses.
+export function YouTubeLiveControls({ slug, hostKey, onCommand, previewState, previewFeedback }: {
+  slug?: string; hostKey?: string;
+  onCommand?: (command: Record<string, unknown>) => Promise<YouTubeState>;
+  previewState?: YouTubeState | null; previewFeedback?: { playbackId: string; status: string; errorCode?: number } | null;
+}) {
+  const live = useYoutubeLiveState({ preview: Boolean(onCommand), slug, hostKey, previewState, previewFeedback });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const currentState = live.state, currentFeedback = live.feedback;
+  const active = currentState && currentState.action !== "stop" && !["error", "timeout", "ended"].includes(currentFeedback?.playbackId === currentState.playbackId ? currentFeedback.status : "");
+  const playerStatus = currentFeedback && currentState && currentFeedback.playbackId === currentState.playbackId ? currentFeedback.status : "";
+  // Paused is the player's own paused state: a staged package
+  // lands with action "pause", so it is covered the same way.
+  // Either way the key offers Play, which resumes the same clip
+  // — it never restarts or re-stages it.
+  const paused = currentState?.action === "pause" || playerStatus === "paused";
+  async function toggle() {
+    if (busy || !active) return;
+    const action = paused ? "resume" : "pause";
+    setBusy(true); setError("");
+    try {
+      let next: YouTubeState;
+      if (onCommand) next = await onCommand({ action });
+      else {
+        const response = await fetch("/api/live/" + encodeURIComponent(slug!), { method: "POST", headers: { "Content-Type": "application/json", ...(hostKey ? { "x-host-key": hostKey } : {}) }, body: JSON.stringify({ youtube: { action } }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not send the player command.");
+        next = data.state;
+      }
+      live.applyState(next);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not send the player command."); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <div className="youtube-live-controls" aria-label="Clip play and pause">
+      <button type="button" disabled={busy || !active} aria-label={paused ? "Play the clip on the overlay" : "Pause the clip on the overlay"} onClick={() => void toggle()}>{paused ? "▶ Play" : "⏸ Pause"}</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+  </>;
+}
+
+export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlacement, card, onCardChange, onCommand, previewState, previewFeedback, canShow = true, hideDirectOverlayControls = false, hideLiveControls = false }: {
   slug?: string; hostKey?: string; placement?: YouTubePlacement; canShow?:boolean; hideDirectOverlayControls?: boolean;
+  // Hide the panel's own Pause / Resume / Stop & hide row when the
+  // top Play/Pause key is showing instead (Jessica, 2026-12-21):
+  // Yippee passes this with hideDirectOverlayControls, because its
+  // Clip Card button is what hides the card — so there is never a
+  // Stop & Hide key anywhere on its dashboard. Other projects keep
+  // the row: they have no Clip Card button to hide with. The live
+  // Enable audio key stays in the panel either way.
+  hideLiveControls?: boolean;
   card?: YouTubeClipCard; onCardChange?: (card: YouTubeClipCard) => void;
   previewState?: YouTubeState | null; previewFeedback?: {playbackId:string;status:string;errorCode?:number}|null;
   onCommand?: (command: Record<string, unknown>) => Promise<YouTubeState>;
@@ -26,25 +160,19 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
   const [selected,setSelected] = useState<YouTubeVideo|null>(null), [start,setStart] = useState("0"), [end,setEnd] = useState("");
   const [volume,setVolume] = useState(80), [placement,setPlacement] = useState(safeYoutubePlacement(initialPlacement || youtubePlacement));
   const [sticker,setSticker] = useState<YouTubeSticker>(defaultYoutubeSticker);
-  const [busy,setBusy] = useState(false), [message,setMessage] = useState(""), [error,setError] = useState(""), [state,setState] = useState<YouTubeState|null>(null);
-  const [feedback,setFeedback] = useState<{playbackId:string;status:string;errorCode?:number}|null>(null), [configured,setConfigured] = useState<boolean|null>(null);
+  const [busy,setBusy] = useState(false), [message,setMessage] = useState(""), [error,setError] = useState("");
+  // The playback state, shared with the top Play/Pause key through
+  // the hook above: one poll per slug on a live dashboard, the
+  // preview state the page passes in on a draft one. The key and
+  // this panel always agree, because they read the same state.
+  const live = useYoutubeLiveState({ preview: Boolean(onCommand), slug, hostKey, previewState, previewFeedback });
+  const state = live.state, feedback = live.feedback, configured = live.configured;
+  // The poll's own error rides with the shared state; command and
+  // lookup errors use the local one. Either shows in the alert.
+  const shownError = error || live.error;
   useEffect(()=>{setPlacement(safeYoutubePlacement(initialPlacement || youtubePlacement));},[initialPlacement?.x,initialPlacement?.y,initialPlacement?.width,initialPlacement?.height]);
   const endpoint = slug ? "/api/live/"+encodeURIComponent(slug)+"/youtube" : "/api/youtube";
   const headers: Record<string,string> = hostKey ? { "x-host-key":hostKey } : {};
-  useEffect(() => {
-    if (!slug || !hostKey) return;
-    let cancelled = false, timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      try {
-        const response = await fetch(endpoint+"?mode=status", { headers: {"x-host-key":hostKey!}, cache:"no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Unable to check the overlay player.");
-        if (!cancelled) { setState(data.state); setFeedback(data.feedback); setConfigured(data.searchConfigured); }
-      } catch(e) { if (!cancelled) setError(e instanceof Error ? e.message : "Unable to check the overlay player."); }
-      finally { if (!cancelled) timer=setTimeout(poll,1500); }
-    }
-    void poll(); return () => { cancelled=true; clearTimeout(timer); };
-  }, [slug,hostKey,endpoint]);
   async function lookup(e: FormEvent, fromLink = false) {
     e.preventDefault(); if (busy) return;
     setBusy(true); setError(""); setMessage("");
@@ -81,7 +209,11 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
       if (!response.ok) throw new Error(data.error || "Could not send the player command.");
       next = data.state;
     }
-    setState(next); setFeedback(null);
+    // The shared state updates at once, so the top Play/Pause key
+    // follows the same command without waiting for the next poll;
+    // on a draft dashboard the page already set the preview state
+    // before this promise resolved, so this is a no-op there.
+    live.applyState(next);
     return next;
   }
   async function command(action: "play"|"pause"|"resume"|"stop"|"stage"|"unmute") {
@@ -96,8 +228,10 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
     } catch(e) { setError(e instanceof Error ? e.message : "Could not send the player command."); }
     finally { setBusy(false); }
   }
-  const currentState = onCommand ? previewState ?? state : state;
-  const currentFeedback = onCommand ? previewFeedback : feedback;
+  // The shared hook already resolved preview vs live, so the
+  // current state is the live state either way.
+  const currentState = state;
+  const currentFeedback = feedback;
   useEffect(()=>{
     if (!currentState || !currentFeedback || currentFeedback.playbackId !== currentState.playbackId || ![100,101,150].includes(currentFeedback.errorCode || 0)) return;
     const videoId=currentState.videoId;
@@ -128,8 +262,8 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
     {selected && <div className="youtube-player-controls" aria-label="Private playback controls"><button type="button" disabled={!privateReady} onClick={()=>privateControls.current?.play(volume)}>Play privately with sound</button><button type="button" disabled={!privateReady} onClick={()=>privateControls.current?.pause()}>Pause private player</button><span role="status">{privateStatus === "playing" ? "Private player is playing with sound enabled." : privateStatus === "playing-muted" ? "Private player is muted. Press Play privately with sound." : privateStatus === "buffering" ? "Private video is buffering." : privateStatus === "blocked" ? "Private playback was blocked. Click the video's own Play button." : privateStatus === "error" ? "YouTube could not play the private video." : "Private playback does not change the overlay."}</span></div>}
     {!hideDirectOverlayControls && <><div className="youtube-player-controls" aria-label="YouTube package controls"><button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("stage")}>Push package to overlay (paused)</button><button type="button" disabled={busy || !packagePaused} onClick={()=>void command("resume")}>Play package on overlay</button></div>
     <p><small>Push sends the clip in its frame with the bow sticker placed — all at once, paused. Play package on overlay starts it. The overlay has no controls of its own.</small></p></>}
-    <div className="youtube-player-controls">{!hideDirectOverlayControls && <button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("play")}>Play on overlay</button>}<button type="button" disabled={busy || !active} onClick={()=>void command("pause")}>Pause</button><button type="button" disabled={busy || !active} onClick={()=>void command("resume")}>Resume</button><button type="button" disabled={busy || !active} onClick={()=>void command("stop")}>Stop & hide</button>{!onCommand && <button type="button" disabled={busy || !active || (playerStatus !== "playing-muted" && playerStatus !== "blocked")} onClick={()=>void command("unmute")}>Enable audio on overlay</button>}</div>
+    {(!hideLiveControls || !onCommand) && <div className="youtube-player-controls">{!hideDirectOverlayControls && <button type="button" disabled={busy || !selected || !canShow || (!hostKey && !onCommand)} onClick={()=>void command("play")}>Play on overlay</button>}{!hideLiveControls && <><button type="button" disabled={busy || !active} onClick={()=>void command("pause")}>Pause</button><button type="button" disabled={busy || !active} onClick={()=>void command("resume")}>Resume</button><button type="button" disabled={busy || !active} onClick={()=>void command("stop")}>Stop & hide</button></>}{!onCommand && <button type="button" disabled={busy || !active || (playerStatus !== "playing-muted" && playerStatus !== "blocked")} onClick={()=>void command("unmute")}>Enable audio on overlay</button>}</div>}
     <YouTubeClipCardPanel card={card} placement={placement} selected={selected} region={region} connected={Boolean((slug && hostKey) || onCommand)} liveState={currentState} feedback={currentFeedback ?? null} sendCommand={sendYoutube} onCardChange={onCardChange} />
-    {busy && <p role="status">Working…</p>}{error && <p role="alert">{error}</p>}{!error && <p role="status">{statusText[playerStatus] || message}</p>}
+    {busy && <p role="status">Working…</p>}{shownError && <p role="alert">{shownError}</p>}{!shownError && <p role="status">{statusText[playerStatus] || message}</p>}
   </section>;
 }
