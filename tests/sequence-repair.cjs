@@ -448,6 +448,152 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
+// Draw-target render gate (Jessica, 2026-12-21): PR #340 fixed the
+// Pick Five chain and the deploy went live, but the card still
+// never rendered on the overlay — the Pick Five picker's
+// inOverlayBuild was false in the staging document, and
+// QuestionCards only renders tools that are enabled AND
+// inOverlayBuild. The draw still succeeded, so the status read a
+// clean "Wheel → Pick Five" with no error: a silent failure. The
+// live read (2026-12-21 04:49–05:03 CST) confirmed it: no "Pick
+// Five Challenge Draw" PickerHostPanel anywhere on the staging
+// dashboard, while Trivia renders correctly. The heal now forces
+// every wheel draw target that renders a card — the Trivia
+// question-card, the Pick Five card picker, and the Would You
+// Rather image picker — to inOverlayBuild: true when it is
+// enabled and has a valid pool. A picker that is disabled,
+// dashboard-only, or pool-less is left alone.
+// ---------------------------------------------------------------------------
+{
+  // The live shape with the render gate closed: the Pick Five
+  // picker (named "Pick Five Challenge Draw"), the Trivia card
+  // and the Would You Rather picker are all out of the overlay
+  // build, while the chain is already the canonical per-press
+  // 2-step cycle (PR #340) — so this test isolates the gate,
+  // not the chain.
+  function renderGateProject() {
+    const project = yippeeProject();
+    const picker = project.gameTools.find(t => t.id === 'pick5');
+    picker.name = 'Pick Five Challenge Draw';
+    picker.config = { source: 'cards', listId: 'list-p5' };
+    picker.inOverlayBuild = false;
+    project.gameTools.push(
+      { id: 'list-p5', type: 'card-list', name: 'Pick Five Challenges', enabled: true, inToolbox: true, config: { cards: [
+        { id: 'p5-1', text: 'Name five common fruits', design: {} },
+        { id: 'p5-2', text: 'Name five animals that live in the ocean', design: {} },
+      ] } },
+      { id: 'timer-p5', type: 'countdown', name: 'Pick Five Timer', enabled: true, inToolbox: true, inOverlayBuild: true, config: { seconds: 30 } },
+      { id: 'wyr-1', type: 'random-picker', name: 'W U Rather Draw', enabled: true, inToolbox: true, inOverlayBuild: false, config: { source: 'images', assetPoolId: 'pool-wyr' } },
+      // A dashboard-only card picker and a disabled card picker:
+      // both must be left alone by the gate repair.
+      { id: 'bonus-pick', type: 'random-picker', name: 'Bonus Cards', enabled: true, inToolbox: true, inOverlayBuild: false, config: { source: 'cards', listId: 'list-bonus', dashboardOnly: true } },
+      { id: 'list-bonus', type: 'card-list', name: 'Bonus Cards', enabled: true, inToolbox: true, config: { cards: [{ id: 'b-1', text: 'Bonus one', design: {} }] } },
+      { id: 'pick5-off', type: 'random-picker', name: 'Pick Five Old', enabled: false, inToolbox: true, inOverlayBuild: false, config: { source: 'cards', listId: 'list-p5' } },
+    );
+    project.gameTools.find(t => t.id === 'trivia-1').inOverlayBuild = false;
+    project.assetPools = [{ id: 'pool-wyr', name: 'Would You Rather images', assetKeys: ['wyr-1.png'] }];
+    project.assets = [{ name: 'wyr-1.png', storageKey: 'wyr-1.png', url: 'https://example.com/wyr-1.png', type: 'image/png' }];
+    project.controls.push(
+      { id: 'btn-draw', label: 'Draw Pick Five Challenge', action: 'cards.toggle.pick5', detail: '', toolIds: ['pick5'], sequenceOnly: true },
+    );
+    const seq = project.controls.find(c => c.id === 'seq-pick5');
+    seq.toolIds = ['pick5'];
+    seq.chain = [
+      { id: 's-p1', kind: 'control', refId: 'btn-draw', label: 'Pick Five · Draw topic', timing: { mode: 'immediate' } },
+      { id: 's-p2', kind: 'control', refId: 'btn-draw', label: 'Pick Five · Hide topic', timing: { mode: 'immediate' } },
+    ];
+    return project;
+  }
+  // The QuestionCards render gate, as components/QuestionCards.tsx
+  // filters it: a tool renders only when it is enabled, in the
+  // overlay build, and a card-rendering type.
+  function rendersOnOverlay(project, toolId) {
+    return project.gameTools.some(t => t.id === toolId && t.enabled && t.inOverlayBuild && (t.type === 'question-card' || t.type === 'random-picker'));
+  }
+  // (i) The gate opens for every draw target with a valid pool —
+  // and stays shut for a dashboard-only picker and a disabled one.
+  {
+    const broken = renderGateProject();
+    assert.equal(rendersOnOverlay(broken, 'pick5'), false, 'before the heal the Pick Five picker fails the render gate');
+    assert.equal(rendersOnOverlay(broken, 'wyr-1'), false, 'before the heal the Would You Rather picker fails the render gate');
+    assert.equal(rendersOnOverlay(broken, 'trivia-1'), false, 'before the heal the Trivia card fails the render gate');
+    const healed = healProjectDocument(broken);
+    assert.equal(healed.gameTools.find(t => t.id === 'pick5').inOverlayBuild, true, 'the heal puts the Pick Five picker in the overlay build');
+    assert.equal(healed.gameTools.find(t => t.id === 'wyr-1').inOverlayBuild, true, 'the heal puts the Would You Rather picker in the overlay build');
+    assert.equal(healed.gameTools.find(t => t.id === 'trivia-1').inOverlayBuild, true, 'the heal puts the Trivia card in the overlay build');
+    assert.equal(healed.gameTools.find(t => t.id === 'pick5').name, 'Pick Five Challenge Draw', 'the picker is not renamed by the gate repair');
+    assert.equal(rendersOnOverlay(healed, 'pick5'), true, 'after the heal the Pick Five picker passes the render gate');
+    assert.equal(rendersOnOverlay(healed, 'wyr-1'), true, 'after the heal the Would You Rather picker passes the render gate');
+    assert.equal(rendersOnOverlay(healed, 'trivia-1'), true, 'after the heal the Trivia card passes the render gate');
+    assert.equal(healed.gameTools.find(t => t.id === 'bonus-pick').inOverlayBuild, false, 'a dashboard-only picker is left out of the overlay build');
+    assert.equal(healed.gameTools.find(t => t.id === 'pick5-off').inOverlayBuild, false, 'a disabled picker is left out of the overlay build');
+    assert.equal(healProjectDocument(healed), healed, 'healing the healed gate returns the same reference');
+  }
+  // (ii) A picker with no valid pool stays shut: a list that is
+  // disabled, and an image pool with no matching assets.
+  {
+    const noList = renderGateProject();
+    noList.gameTools.find(t => t.id === 'list-p5').enabled = false;
+    const healedList = healProjectDocument(noList);
+    assert.equal(healedList.gameTools.find(t => t.id === 'pick5').inOverlayBuild, false, 'a Pick Five picker whose card list is disabled stays out of the overlay build');
+    assert.equal(healedList.gameTools.find(t => t.id === 'wyr-1').inOverlayBuild, true, 'the Would You Rather picker still heals when only the Pick Five pool is broken');
+    const noImages = renderGateProject();
+    noImages.assetPools = [{ id: 'pool-wyr', name: 'Would You Rather images', assetKeys: ['gone.png'] }];
+    const healedImages = healProjectDocument(noImages);
+    assert.equal(healedImages.gameTools.find(t => t.id === 'wyr-1').inOverlayBuild, false, 'a Would You Rather picker whose image pool resolves nothing stays out of the overlay build');
+    assert.equal(healedImages.gameTools.find(t => t.id === 'pick5').inOverlayBuild, true, 'the Pick Five picker still heals when only the image pool is broken');
+  }
+  // (iii) The published snapshot is repaired too: the live game
+  // renders the snapshot, so a gate left shut there would still
+  // show nothing.
+  {
+    const broken = renderGateProject();
+    broken.publishedSnapshot = JSON.parse(JSON.stringify(broken));
+    const healed = healProjectDocument(broken);
+    assert.equal(healed.publishedSnapshot.gameTools.find(t => t.id === 'pick5').inOverlayBuild, true, 'the snapshot Pick Five picker is in the overlay build too');
+    assert.equal(healed.publishedSnapshot.gameTools.find(t => t.id === 'wyr-1').inOverlayBuild, true, 'the snapshot Would You Rather picker is in the overlay build too');
+    assert.equal(healed.publishedSnapshot.gameTools.find(t => t.id === 'bonus-pick').inOverlayBuild, false, 'the snapshot dashboard-only picker stays out');
+  }
+  // (iv) End to end: the wheel stages a topic, press 1 shows it
+  // on the black card with the timer still — and this time the
+  // picker passes the render gate, so the overlay would show it.
+  {
+    const { cardTransition, freshCardState, cardPhase, isAnyCardShowing } = load('lib/question-cards.ts');
+    const { timerAction, timerTransition } = load('lib/timer-controls.ts');
+    const { sequenceNextIndex } = load('lib/sequences.ts');
+    const broken = renderGateProject();
+    const healed = healProjectDocument(broken);
+    const fixed = healed.controls.find(c => c.id === 'seq-pick5');
+    const picker = healed.gameTools.find(t => t.id === 'pick5');
+    const now = Date.now();
+    let state = cardTransition(healed, picker, freshCardState(), 'draw-private', now, () => 0);
+    assert.equal(state.question.question, 'Name five common fruits', 'the wheel draw stages the first unused topic');
+    assert.equal(cardPhase(healed, picker, state, now), 'hidden', 'the staged topic is hidden until the button calls it');
+    const progress = {};
+    const timerStates = {};
+    function press() {
+      const steps = sequenceControls(healed, fixed);
+      const index = sequenceNextIndex(healed, fixed, progress);
+      const step = steps[index % steps.length];
+      progress[fixed.id] = { signature: JSON.stringify([healed.id, fixed.id, steps.map(s => s.control.action)]), next: (index + 1) % steps.length };
+      const parsed = timerAction(step.control.action || '');
+      if (parsed) timerStates[parsed.toolId] = timerTransition(timerStates[parsed.toolId], parsed.operation, parsed.seconds ?? 30, Date.now(), parsed.target);
+      return step.control.action;
+    }
+    assert.equal(press(), 'cards.toggle.pick5', 'Pick Five press 1 fires only the card toggle');
+    state = cardTransition(healed, picker, state, 'toggle', now);
+    assert.equal(cardPhase(healed, picker, state, now), 'question', 'press 1 shows the staged topic on the card');
+    assert.equal(isAnyCardShowing(healed, { pick5: state }, now), true, 'the card counts as showing after press 1');
+    assert.equal(rendersOnOverlay(healed, 'pick5'), true, 'the picker passes the render gate after press 1 — the overlay would show the card');
+    assert.equal((timerStates['timer-p5'] || { running: false }).running, false, 'the timer is still after press 1 — only the Start/Pause Timer button may start it');
+    assert.equal(press(), 'cards.toggle.pick5', 'Pick Five press 2 fires only the card toggle');
+    state = cardTransition(healed, picker, state, 'toggle', now);
+    assert.equal(cardPhase(healed, picker, state, now), 'hidden', 'press 2 hides the card');
+  }
+  console.log('PASS: the draw-target render gate heals Pick Five, Would You Rather and Trivia into the overlay build (and the published snapshot), leaves a disabled, dashboard-only or pool-less picker alone, and the wheel draw → press 1 shows the staged topic with the timer still and the picker passing the render gate.');
+}
+
+// ---------------------------------------------------------------------------
 // Wheel cycle seed (Jessica, 2026-12-20 06:52 CST): press 1 the wheel
 // APPEARS on the overlay, press 2 it SPINS, press 3 it HIDES. The
 // live test stopped at the Wheel button — one press ran all 3 steps

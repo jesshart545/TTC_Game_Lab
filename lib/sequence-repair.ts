@@ -3,6 +3,7 @@ import { singleTimerTool } from './timer-controls';
 import { assignControlAction } from './control-connections';
 import { repairWheelSegments, repairWheelStyle } from './wheel-segments';
 import { scrubCardState, questionCardFrameKey, withQuestionCardFrameIfMissing, type CardState } from './question-cards';
+import { pickerCards } from './card-lists';
 import { seedYippeeSoundBoard } from './yippee-sound-board';
 import { seedYippeeScoreboard } from './yippee-scoreboard';
 import { seedYippeeDropButton } from './yippee-drop-button';
@@ -946,6 +947,88 @@ function seedPickFiveCycle(project: Project): Project {
   }
   if (!changed) return project;
   return { ...project, controls };
+}
+
+/** The Yippee draw-target render gate (Jessica, 2026-12-21): PR
+ *  #340 fixed the Pick Five chain, the deploy went live, the heal
+ *  ran, and the card IS drawn and staged — but the card never
+ *  renders on the overlay. The Pick Five picker's `inOverlayBuild`
+ *  is false in the staging document, and QuestionCards only renders
+ *  tools that are enabled AND inOverlayBuild — so a false picker
+ *  never renders, and its timer never shows either. The draw still
+ *  succeeds, so the status reads a clean "Wheel → Pick Five" with
+ *  no error: a silent failure. The heal never touched
+ *  inOverlayBuild, so no heal could fix it (diagnosed live
+ *  2026-12-21 04:49–05:03 CST: no "Pick Five Challenge Draw"
+ *  PickerHostPanel anywhere on the staging dashboard, while Trivia
+ *  renders correctly — so the frame is present and the cause is
+ *  the render gate, not the chain or the frame).
+ *
+ *  This repair forces every wheel draw target that renders a card
+ *  — the Trivia question-card, the Pick Five card picker, and the
+ *  Would You Rather image picker — to inOverlayBuild: true when
+ *  it is enabled and has a valid pool. The targets are found by
+ *  tool, the same structural lookup as the wheel draw itself
+ *  (lib/yippee-wheel-draw): the one enabled question-card, the
+ *  card-source random-picker that is not dashboard-only, and the
+ *  image-source random-picker — never by picker name. A picker
+ *  that is disabled, dashboard-only, or pool-less is left alone:
+ *  forcing it into the overlay build would surface a broken tool
+ *  on the overlay. The clip pickers are dashboard-only by design
+ *  and are never touched here (seedYippeeClipLists owns them). No
+ *  picker is renamed and no chain is changed — this repairs the
+ *  render-gate fields only.
+ *
+ *  "Valid pool" is the draw's own test, via pickerCards
+ *  (lib/card-lists): a card picker whose listId resolves to an
+ *  enabled card-list with at least one card, an image picker
+ *  whose asset pool resolves to at least one image, and a
+ *  question-card whose poolId points at an enabled trivia-list.
+ *  A pool-less picker is left alone because its draw throws —
+ *  that failure carries an error in the status line, not a
+ *  silent render miss, and belongs to the pool, not the gate.
+ *
+ *  Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds every target already in the
+ *  overlay build and returns the same project reference. */
+function repairYippeeDrawTargetRenderGate(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const tools = project.gameTools || [];
+  const targets: GameTool[] = [];
+  // Trivia: the question-card the wheel draw stages on
+  // (draw-stage). The Trivia seed already repairs this card's
+  // overlay flag; this is the same rule stated once for every
+  // draw target, so a card the seed missed is still caught.
+  // Valid pool: poolId points at an enabled trivia-list.
+  const trivia = tools.find(t => t.type === 'question-card' && norm(t.name) === 'trivia')
+    || tools.find(t => t.type === 'question-card' && t.enabled)
+    || tools.find(t => t.type === 'question-card');
+  if (trivia && trivia.enabled === true) {
+    const pool = tools.find(t => t.id === (trivia.config || {}).poolId && t.type === 'trivia-list' && t.enabled === true);
+    if (pool) targets.push(trivia);
+  }
+  // Pick Five: every card-source random-picker that is not
+  // dashboard-only (exactly one exists on Yippee; the clip
+  // pickers are dashboard-only). Valid pool: pickerCards
+  // resolves at least one card from its list.
+  for (const picker of tools.filter(t => t.type === 'random-picker' && t.enabled === true && (t.config || {}).source === 'cards' && (t.config || {}).dashboardOnly !== true)) {
+    if (pickerCards(project, picker).length > 0) targets.push(picker);
+  }
+  // Would You Rather: every image-source random-picker. Valid
+  // pool: pickerCards resolves at least one image from its
+  // asset pool.
+  for (const picker of tools.filter(t => t.type === 'random-picker' && t.enabled === true && (t.config || {}).source === 'images')) {
+    if (pickerCards(project, picker).length > 0) targets.push(picker);
+  }
+  let gameTools = tools;
+  let changed = false;
+  for (const target of targets) {
+    if (target.inOverlayBuild === true) continue;
+    gameTools = gameTools.map(t => t.id === target.id ? { ...t, inOverlayBuild: true } : t);
+    changed = true;
+  }
+  if (!changed) return project;
+  return { ...project, gameTools };
 }
 
 /** The Wheel cycle for Yippee Ki Yay (Jessica, 2026-12-20 06:52
@@ -1971,6 +2054,7 @@ export function healProjectDocument(project: Project): Project {
   healed = seedWyrCycle(healed);
   healed = seedClipCardCycle(healed);
   healed = seedYippeeClipLists(healed);
+  healed = repairYippeeDrawTargetRenderGate(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
@@ -1999,6 +2083,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = seedWyrCycle(healedSnapshot);
     healedSnapshot = seedClipCardCycle(healedSnapshot);
     healedSnapshot = seedYippeeClipLists(healedSnapshot);
+    healedSnapshot = repairYippeeDrawTargetRenderGate(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);
