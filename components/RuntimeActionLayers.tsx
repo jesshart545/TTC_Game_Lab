@@ -522,6 +522,21 @@ export function ControlAppearancePreview({control,project,state,states}:{control
  const asset=control.action.startsWith('asset.show.')?project.assets.find(a=>(a.storageKey||a.name)===control.action.slice(11)):undefined;
  if(asset){const r=control.overlayResult||defaultOverlayResult;return <div aria-label="Appearance preview only" style={{position:'absolute',left:r.x+'%',top:r.y+'%',width:r.width+'%',height:r.height+'%',pointerEvents:'none'}}>{mediaKind(asset)==='video'?<video src={asset.url} muted style={{width:'100%',height:'100%',objectFit:'contain'}}/>:mediaKind(asset)==='audio'?<p>{asset.name} · audio</p>:<img src={asset.url} alt={asset.name} style={{width:'100%',height:'100%',objectFit:'contain'}}/>}</div>;}
  if(!tool)return null;
+ // No countdown preview on Yippee Ki Yay (Jessica, 2026-12-20):
+ // the timer's display IS the countdown video (TimerVideo), which
+ // is already on the overlay — standing at the full value when
+ // paused, counting when running. A static StyledTimer preview at
+ // the dynamite spot would sit on top of the live video at the
+ // same z-index and hide it: pressing Start with a card already up
+ // showed only a frozen "00:30" while the video counted behind it,
+ // and the video only became visible when another button changed
+ // the selection. The preview adds nothing here — the video is the
+ // display — so for this project a countdown gets no preview.
+ // Other projects keep their code-countdown preview. The id must
+ // be a real id: a project with no id is not Yippee (and a stubbed
+ // import would make the constant undefined, which would otherwise
+ // match an id-less project).
+ if(tool.type==="countdown"&&project.id&&project.id===YIPPEE_KI_YAY_PROJECT_ID)return null;
  // The scoreboard marks always land in the frame's four corner
  // boards (Jessica, 2026-12-17). The preview shows the tool's
  // appearance in the editor, so the marks always render here —

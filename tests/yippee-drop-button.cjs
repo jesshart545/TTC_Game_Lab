@@ -131,6 +131,23 @@ assert.equal(repointed.controls[0].id, 'old-drop');
 assert.equal(repointed.controls[0].action, `asset.show.${DROP_FILE}`);
 assert.equal(repointed.controls[0].titleOnly, true);
 
+// The replacement (Jessica, 2026-12-20): the new drop clip is
+// uploaded under a new name while the old clip is still in the
+// Library, and the button must follow the NEWEST matching asset —
+// the first match would keep pointing at the superseded clip.
+// A button wired to the old clip is re-pointed at the new one.
+const NEW_DROP_FILE = 'yippee-ki-yay-drop-merged-1920x1080.mp4';
+const newDropAsset = { name: NEW_DROP_FILE, type: 'video/mp4', storageKey: `projects/${YIPPEE}/a1b2c3d4-e5f6-4789-abcd-ef0123456789-${NEW_DROP_FILE}`, url: `https://example.test/${NEW_DROP_FILE}` };
+assert.deepEqual(roundTrip(findYippeeDropClip(yippee([dropAsset, newDropAsset]))), { kind: 'asset', key: newDropAsset.storageKey });
+const oldButton = { id: 'drop-btn', label: YIPPEE_DROP_BUTTON_LABEL, action: `asset.show.${DROP_FILE}`, detail: YIPPEE_DROP_BUTTON_LABEL, titleOnly: true, toolIds: [] };
+const replaced = seedYippeeDropButton(yippee([dropAsset, newDropAsset], [oldButton]));
+assert.equal(replaced.controls.length, 1, 'one drop button, not two');
+assert.equal(replaced.controls[0].id, 'drop-btn', 'the same button is re-pointed, not re-minted');
+assert.equal(replaced.controls[0].action, `asset.show.${newDropAsset.storageKey}`, 'the button now plays the new clip');
+// The new file must match by content ('drop' together with
+// 'yippee'): a hash-named upload would not be found at all.
+assert.equal(findYippeeDropClip(yippee([{ name: '0a8307a66a508e5a4d7e31b94563ab153def5932e777f44998379ea746497c0b.mp4', type: 'video/mp4', url: 'https://example.test/0a8307a66a508e5a4d7e31b94563ab153def5932e777f44998379ea746497c0b.mp4' }])), null, 'a hash-named file is not the drop clip — the upload must be named so the matcher finds it');
+
 // A composition-wrapped clip gets a composition.play control with
 // the composition id and an explicit full-screen placement — a
 // composition defaults to 70x60, so without it the clip would not

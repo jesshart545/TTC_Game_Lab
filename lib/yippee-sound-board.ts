@@ -1,10 +1,11 @@
-// The Yippee Ki Yay sound board — 17 pads, seeded by code.
+// The Yippee Ki Yay sound board — 18 pads, seeded by code.
 //
 // Jessica locked this board (2026-12-17): 15 iconic lines she kept
 // plus 2 short clips cut from the video she sent 2026-12-17 06:10
 // ("we are in charge" and "and now I've got a machine gun
 // ho-ho-ho"). The earlier 24-pad plan and the proposed 9
-// sound-effects pads are superseded — it is 17 pads. The clips are
+// sound-effects pads are superseded. Jessica added an 18th pad,
+// "Double Jeopardy", on 2026-12-20 — it is 18 pads. The clips are
 // cut and uploaded to the Library; this module is the one place
 // that names them, in the manifest's order, so the board, the heal
 // and the test all read the same list.
@@ -18,13 +19,13 @@
 //
 // Seeding follows the Background-only pattern (lib/sequence-repair):
 // the heal adds the board when Yippee has none, converges it to
-// the 17 pads when it is missing any, and removes any "Show Sound
+// the 18 pads when it is missing any, and removes any "Show Sound
 // Board" toggle button. The sound is a small area of pad buttons
 // on the dashboard, always accessible — the host presses a pad and
 // its sound plays on the overlay; there is no button to show the
 // board's face (Jessica, 2026-12-19). A finished board whose pads
-// are the locked 17 is the creator's board and stands — it is never
-// duplicated. A finished board whose pads are NOT the locked 17 is
+// are the locked 18 is the creator's board and stands — it is never
+// duplicated. A finished board whose pads are NOT the locked 18 is
 // a wrong board: the heal removes it (and its toggle) and seeds the
 // canonical board in its place, so the draft can never stay stuck
 // on wrong pads (2026-12-19: the draft's board carried generic
@@ -33,7 +34,7 @@
 // Gated on the Yippee project only — any other project is left
 // untouched, because nothing appears on a dashboard or overlay
 // until the user puts it there from the Library. Idempotent: a
-// board that already has the 17 pads comes back unchanged.
+// board that already has the 18 pads comes back unchanged.
 
 import { cleanSoundPads, type SoundPad } from './sound-board';
 import { originalFileName } from './published-assets';
@@ -45,11 +46,12 @@ import type { GameTool, Project } from './project';
  *  churn across saves. */
 export const YIPPEE_SOUND_BOARD_TOOL_ID = 'yippee-sound-board';
 
-/** The 17 pads, in the manifest's order
+/** The 18 pads, in the manifest's order
  *  (~/workspace/yippee-soundboard/manifest.json, entries with
- *  soundboard: true). `file` is the clip's file name as uploaded
- *  to the Library; the seed resolves it against the project's
- *  assets (storageKey or name) at heal time. */
+ *  soundboard: true), plus the Double Jeopardy clip Jessica added
+ *  2026-12-20 as the 18th pad. `file` is the clip's file name as
+ *  uploaded to the Library; the seed resolves it against the
+ *  project's assets (storageKey or name) at heal time. */
 export const YIPPEE_SOUND_BOARD_PADS: { id: string; label: string; file: string }[] = [
   { id: 'yippee-pad-01', label: 'Yippee-ki-yay', file: 'segment-01.mp3' },
   { id: 'yippee-pad-02', label: 'Stay in your seats', file: 'segment-04.mp3' },
@@ -68,6 +70,7 @@ export const YIPPEE_SOUND_BOARD_PADS: { id: string; label: string; file: string 
   { id: 'yippee-pad-15', label: "I've got a machine gun", file: 'segment-70.mp3' },
   { id: 'yippee-pad-16', label: 'We are in charge', file: 'we-are-in-charge.mp3' },
   { id: 'yippee-pad-17', label: 'Ho-ho-ho', file: 'ho-ho-ho.mp3' },
+  { id: 'yippee-pad-18', label: 'Double Jeopardy', file: 'double_jeapordy.mp3' },
 ];
 
 /** The asset key a pad binds to: the project's own audio asset,
@@ -94,7 +97,7 @@ export function yippeeSoundBoardAssetKey(project: Project, file: string): string
   return file;
 }
 
-/** The 17 pads as the board stores them, bound to this project's
+/** The 18 pads as the board stores them, bound to this project's
  *  assets. An existing pad keeps its own label (a host edit is
  *  never reverted) unless its key names no asset while the file
  *  does resolve — then the key is repaired, never the label. */
@@ -127,12 +130,12 @@ function convergedPads(project: Project, existing: SoundPad[]): SoundPad[] {
 
 const samePads = (a: SoundPad[], b: SoundPad[]): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** Whether a board's pads are the locked 17, in the manifest's
+/** Whether a board's pads are the locked 18, in the manifest's
  *  order. Only an exact label match counts: a board carrying any
  *  other labels — however many pads it has — is not the locked
  *  board. Labels are compared after cleanSoundPads, the same
  *  cleaning every reader applies. */
-function padsMatchLocked17(pads: unknown): boolean {
+function padsMatchLocked18(pads: unknown): boolean {
   const cleaned = cleanSoundPads(pads);
   if (cleaned.length !== YIPPEE_SOUND_BOARD_PADS.length) return false;
   return cleaned.every((p, i) => p.label === YIPPEE_SOUND_BOARD_PADS[i].label);
@@ -172,7 +175,7 @@ export function seedYippeeSoundBoard(project: Project): Project {
     const empty = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length === 0);
     const finished = tools.find(t => t.type === 'sound-board' && t.enabled && cleanSoundPads((t.config as Record<string, unknown> | undefined)?.pads).length > 0);
     if (finished) {
-      if (padsMatchLocked17((finished.config as Record<string, unknown> | undefined)?.pads)) {
+      if (padsMatchLocked18((finished.config as Record<string, unknown> | undefined)?.pads)) {
         // The finished board stands — but a toggle stripped above
         // still comes out, so the early return must carry it.
         return changed ? { ...project, gameTools: tools, controls } : project;
