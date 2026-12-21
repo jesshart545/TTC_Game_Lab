@@ -540,6 +540,61 @@ function seedBackgroundOnly(project: Project): Project {
   return { ...project, controls };
 }
 
+/** The "Mute background" button for Yippee Ki Yay, as project data.
+ *
+ * There is no button editor in the project UI — Jewel is the only
+ * editor, and she failed on every attempt to add it (in-app Jewel
+ * has been down since 2026-12-17 ~03:04 CST). The button therefore
+ * has to be seeded by code, the way the Background only button is
+ * seeded (seedBackgroundOnly above).
+ *
+ * The runtime already handles both actions (components/
+ * RuntimeActionLayers.tsx fire(): 'overlay.background-mute' mutes
+ * the background video loop sound, 'overlay.background-unmute'
+ * turns it back on), and the dashboard already lists the target
+ * (lib/dashboard-actions.ts "Overlay background"). So the seed is
+ * two hidden single-action buttons plus the visible per-press
+ * 2-step sequence Jessica locked ("Mute the background video
+ * sound" then "Turn the background video sound back on"). Gated on
+ * the Yippee project only — any other project is left untouched,
+ * because nothing appears on a dashboard or overlay until the user
+ * puts it there from the Library. Idempotent: existing buttons are
+ * reused by action, and a sequence named "Mute background" is never
+ * duplicated. */
+function seedBackgroundMute(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const controls = [...(project.controls || [])];
+  const ensureButton = (action: string, label: string, detail: string): ProjectEvent => {
+    const existing = controls.find(c => c.action === action);
+    if (existing) return existing;
+    const button: ProjectEvent = {
+      ...assignControlAction(project, { id: crypto.randomUUID(), label, action: '', detail: '', sequenceOnly: true }, action),
+      detail,
+    };
+    controls.push(button);
+    return button;
+  };
+  const mute = ensureButton('overlay.background-mute', 'Mute the background video sound', 'Mute the sound of the looping background video. The video keeps playing, only its sound is off.');
+  const unmute = ensureButton('overlay.background-unmute', 'Turn the background video sound back on', 'Turn the sound of the looping background video back on.');
+  const hasSequence = controls.some(c => c.action === 'sequence' && (c.label === 'Mute background' || (c.chain || []).some(s => s.refId === mute.id && s.kind === 'control')));
+  if (!hasSequence) {
+    controls.push({
+      id: crypto.randomUUID(),
+      label: 'Mute background',
+      action: 'sequence',
+      detail: 'Press once to mute the background video sound; press again to turn the sound back on.',
+      buttonMode: 'chain',
+      sequenceMode: 'per-press',
+      chain: [
+        { id: crypto.randomUUID(), kind: 'control', refId: mute.id, label: 'Mute the background video sound', timing: { mode: 'immediate' } },
+        { id: crypto.randomUUID(), kind: 'control', refId: unmute.id, label: 'Turn the background video sound back on', timing: { mode: 'immediate' } },
+      ],
+    });
+  }
+  if (controls.length === (project.controls || []).length) return project;
+  return { ...project, controls };
+}
+
 /** Whether two Clip Cards carry the same saved card (same permanent
  *  frame/video-frame/bow and same current clip). Only the fields the
  *  sanitizer keeps are compared, so a second heal of an already-good
@@ -1839,6 +1894,7 @@ export function healProjectDocument(project: Project): Project {
   healed = scrubBlankCardStates(healed);
   healed = unhideScoredScoreboardState(healed);
   healed = seedBackgroundOnly(healed);
+  healed = seedBackgroundMute(healed);
   healed = seedYippeeClipCard(healed);
   healed = seedYippeeSoundBoard(healed);
   healed = seedYippeeScoreboard(healed);
@@ -1866,6 +1922,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = scrubBlankCardStates(healedSnapshot);
     healedSnapshot = unhideScoredScoreboardState(healedSnapshot);
     healedSnapshot = seedBackgroundOnly(healedSnapshot);
+    healedSnapshot = seedBackgroundMute(healedSnapshot);
     healedSnapshot = seedYippeeClipCard(healedSnapshot);
     healedSnapshot = seedYippeeSoundBoard(healedSnapshot);
     healedSnapshot = seedYippeeScoreboard(healedSnapshot);

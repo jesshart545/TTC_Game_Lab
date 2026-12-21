@@ -6,7 +6,7 @@ export function overlayAssetStyle(asset: ProjectAsset, background=false): CSSPro
  const e=asset.edits || {}, placement=e.placement;
  return { ...(background ? {position:"absolute",left:0,top:0,width:"100%",height:"100%",pointerEvents:"none"} : {}), objectFit:e.fit || "contain", ...(placement ? {position:"absolute",left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxWidth:"none",maxHeight:"none",right:"auto",bottom:"auto"} : {}), transform:`translate(${e.offsetX||0}px,${e.offsetY||0}px) scale(${e.zoom||1}) rotate(${e.rotation||0}deg) scaleX(${e.flipX?-1:1}) scaleY(${e.flipY?-1:1})`,opacity:e.opacity??1,filter:`brightness(${e.brightness??100}%) contrast(${e.contrast??100}%) saturate(${e.saturation??100}%) blur(${e.blur??0}px)` };
 }
-export default function OverlayAsset({asset,background=false,className,playing=false}:{asset:ProjectAsset;background?:boolean;className?:string;playing?:boolean}) {
+export default function OverlayAsset({asset,background=false,className,playing=false,forceMuted=false}:{asset:ProjectAsset;background?:boolean;className?:string;playing?:boolean;forceMuted?:boolean}) {
  const [blocked,setBlocked]=useState(false),[failed,setFailed]=useState(false);
  // A stored URL stripped on save (the site keeps the storage key
  // and fetches a fresh URL on load) must not blank the media: a
@@ -51,7 +51,12 @@ export default function OverlayAsset({asset,background=false,className,playing=f
   // A new asset starts fresh: sound on, no fallback, no gesture.
   if(lastUrl.current!==src){lastUrl.current=src;setMutedFallback(false);userEnabledAudio.current=false;}
   element.volume=Math.max(0,Math.min(100,e.volume??80))/100;
-  element.muted=!(e.sound??true)||mutedFallback;
+  // forceMuted (Jessica, 2026-12-20 18:58 CST): the host muted the
+  // background video loop from the dashboard. It mutes ONLY this
+  // asset's sound — the video keeps playing visually — and it wins
+  // over the asset's own sound flag and the muted fallback, so a
+  // muted background stays muted until the host unmutes it.
+  element.muted=!(e.sound??true)||mutedFallback||forceMuted;
   setFailed(false);
   if(shouldPlay){
    void element.play().then(()=>setBlocked(false)).catch(()=>{
@@ -66,8 +71,8 @@ export default function OverlayAsset({asset,background=false,className,playing=f
    try{element.currentTime=0;}catch{}
    setBlocked(false);
   }
- },[e.volume,e.sound,src,shouldPlay,mutedFallback]);
- const enable=()=>{userEnabledAudio.current=true;setMutedFallback(false);const el=media.current;if(!el)return;el.muted=!(e.sound??true);void el.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true));};
+ },[e.volume,e.sound,src,shouldPlay,mutedFallback,forceMuted]);
+ const enable=()=>{userEnabledAudio.current=true;setMutedFallback(false);const el=media.current;if(!el)return;el.muted=!(e.sound??true)||forceMuted;void el.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true));};
  // Sound on the overlay (Jessica, 2026-12-17 20:26): the audio must
  // PLAY — it must never sit behind an "Enable audio" button on the
  // audience overlay. The button is gone: it was UI the user never
@@ -87,7 +92,7 @@ export default function OverlayAsset({asset,background=false,className,playing=f
  const notice=<>{failed&&<p role="alert">Unable to load {asset.name}. Check this media in Workshop.</p>}</>;
 
  const style=overlayAssetStyle(asset,background);
- if(video)return <><video ref={media} aria-label={asset.name} src={src} className={className} style={style} autoPlay={shouldPlay} playsInline loop={e.loop??background} muted={!(e.sound??true)||mutedFallback} preload={shouldPlay?"auto":"metadata"} onError={handleError}/>{notice}</>;
- if(audio)return <><audio ref={media} aria-label={asset.name} src={src} autoPlay={shouldPlay} loop={e.loop??false} muted={!(e.sound??true)||mutedFallback} preload={shouldPlay?"auto":"metadata"} onError={handleError}/>{notice}</>;
+ if(video)return <><video ref={media} aria-label={asset.name} src={src} className={className} style={style} autoPlay={shouldPlay} playsInline loop={e.loop??background} muted={!(e.sound??true)||mutedFallback||forceMuted} preload={shouldPlay?"auto":"metadata"} onError={handleError}/>{notice}</>;
+ if(audio)return <><audio ref={media} aria-label={asset.name} src={src} autoPlay={shouldPlay} loop={e.loop??false} muted={!(e.sound??true)||mutedFallback||forceMuted} preload={shouldPlay?"auto":"metadata"} onError={handleError}/>{notice}</>;
  return <img src={src} alt={asset.name} className={className} style={style} onError={handleError}/>;
 }

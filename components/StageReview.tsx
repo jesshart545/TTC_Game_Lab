@@ -6,6 +6,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useMemo, type ReactNode, 
 import type { Project, ProjectEvent, ProjectAsset, GameTool } from "../lib/project";
 import { titleFromToolSave, YIPPEE_KI_YAY_PROJECT_ID } from "../lib/project";
 import { controlLabel, controlButtonStyle, infoTypes } from "../lib/game-tools";
+import { isBackgroundMuteSequence } from "../lib/sequences";
 import type { CardState } from "../lib/question-cards";
 import { cardControl, cardDesign, cardDesignPlacement, cardImagePlacement, cardPhase, isCardTool, withCardDesignPlacement, withCardImagePlacement, yippeeWyrImageBox } from "../lib/question-cards";
 import type { YouTubeClipCard, YouTubeState } from "../lib/youtube";
@@ -142,6 +143,12 @@ type Props = {
   onStopSequence: () => void;
   onResetGame?: () => void;
   cardStates: Record<string, CardState>;
+  // Whether the looping background video's sound is muted right
+  // now (Jessica, 2026-12-20 18:58 CST). The "Mute background"
+  // button reads its state from this — "Mute background" while the
+  // sound is on, "Unmute background" while it is muted — so the
+  // host can tell at a glance.
+  backgroundMuted?: boolean;
   // Ids of controls with a live run on the overlay right now. While
   // a control's own run is showing, its appearance preview stands
   // down: the run IS the appearance, and rendering both left a
@@ -165,7 +172,7 @@ type Props = {
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, backgroundMuted = false, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -539,7 +546,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       onTrigger(c);
                     }}>
                     {glyph && <span className="dash-glyph" aria-hidden="true">{glyph}</span>}
-                    <span className="dash-key-text">{controlLabel(project, c, cardStates)}</span>
+                    <span className="dash-key-text">{isBackgroundMuteSequence(project, c) ? (backgroundMuted ? "Unmute background" : "Mute background") : controlLabel(project, c, cardStates)}</span>
                   </button>
                 </div>
                 );

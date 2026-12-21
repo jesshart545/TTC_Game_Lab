@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {overlayAssetStyle} from "./OverlayAsset";
-import {runSequence,loadSequenceProgress,saveSequenceProgress,type SequenceProgress} from "../lib/sequences";
+import {runSequence,loadSequenceProgress,saveSequenceProgress,isBackgroundMuteSequence,type SequenceProgress} from "../lib/sequences";
 import type { Project, ProjectEvent, GameTool, ProjectAsset } from "../lib/project";
 import {controlConnectionError} from "../lib/control-connections";
 import {mediaKind} from "../lib/board-design";
@@ -78,7 +78,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const [sequenceProgress]=useState<SequenceProgress>(()=>loadSequenceProgress());
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
-  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now()));}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false,volume:soundVolume(soundRef.current[tool.id])};}soundRef.current=sounds;setSoundStates(sounds);},[]);
+  const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setBackgroundMuted(false);for(const c of p.controls){if(isBackgroundMuteSequence(p,c)){delete sequenceProgress[c.id];}}saveSequenceProgress(sequenceProgress);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now()));}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false,volume:soundVolume(soundRef.current[tool.id])};}soundRef.current=sounds;setSoundStates(sounds);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
@@ -112,6 +112,16 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   // so turning it off brings back exactly what was showing. It is a
   // hide-only view, never a clear-all: nothing is deleted.
   const [backgroundOnly, setBackgroundOnly] = useState(false);
+  // Mute background (Jessica, 2026-12-20 18:58 CST): when true, the
+  // looping background video's sound is muted on the overlay — the
+  // video keeps playing visually, only its sound is off. It mutes
+  // ONLY the background video loop: the Yippee clip, opener clip,
+  // timer videos, soundboard and YouTube clip card are untouched
+  // (they render through their own players, never the background
+  // OverlayAsset). The flag only flips the background video's
+  // muted property, so unmuting restores the sound at once.
+  const [backgroundMuted, setBackgroundMuted] = useState(false);
+  const backgroundMutedRef = useRef(false); backgroundMutedRef.current = backgroundMuted;
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const remove = useCallback((id: number) => setRuns(items => items.filter(item => item.id !== id)), []);
   const fire = useCallback(function fire(control: ProjectEvent,outcomes?:Record<string,{result:string;segments?:string[];phase?:CoinPhase;timer?:TimerState;bank?:BankState;audio?:DjState|SoundBoardState}>) {
@@ -139,6 +149,20 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
           && !runsRef.current.some(r => r.tool?.id === wheel.id)) {
           delete sequenceProgress[control.id];
         }
+      }
+      // The Mute background cycle resyncs from the overlay (the
+      // same one-press-late failure PR #335 fixed for the wheel):
+      // the per-press position is saved in the browser and survives
+      // a reload, a remount and a Reset — but the muted flag does
+      // not. After a reload the overlay is unmuted while the saved
+      // position can still point at the unmute step, so the next
+      // press runs unmute (a silent no-op) and the button looks
+      // dead. When the background is NOT muted, drop the saved
+      // position so this press starts at step 1 (mute). When it IS
+      // muted, the saved position is kept — the next press is the
+      // unmute.
+      if (isBackgroundMuteSequence(p, control) && !backgroundMutedRef.current) {
+        delete sequenceProgress[control.id];
       }
       // The press reports its own outcome (Jessica, 2026-12-20): the
       // caller learns whether the sequence ran or failed, instead of
@@ -179,6 +203,12 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     // state is cleared, so restore shows exactly what was showing.
     if(control.action==='overlay.background-only'){setBackgroundOnly(true);return;}
     if(control.action==='overlay.background-only.restore'){setBackgroundOnly(false);return;}
+    // Mute background (Jessica, 2026-12-20 18:58 CST): mute or
+    // unmute the looping background video's sound on the overlay.
+    // These only flip the muted flag on the background video — the
+    // video keeps looping visually, and nothing else is muted.
+    if(control.action==='overlay.background-mute'){setBackgroundMuted(true);return;}
+    if(control.action==='overlay.background-unmute'){setBackgroundMuted(false);return;}
     const connectionError=controlConnectionError(p,control);if(connectionError)throw new Error(connectionError);
     const legacyPicker=p.gameTools.find(t=>t.type==='random-picker'&&control.action===`tool.${t.id}`);if(legacyPicker){cardCommand(legacyPicker.id,'draw');return;}
     const card=cardControl(control.action);if(card){cardCommand(card.toolId,card.action,String(p.gameTools.find(t=>t.id===card.toolId)?.config.text||""));return;}
@@ -370,7 +400,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     visible: timerToolState?.visible ?? false,
     src: timerVideoSrc(timerToolState?.target ?? 'question', (timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30),
   } : null;
-  return { runs, backgroundKey, backgroundOnly, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
+  return { runs, backgroundKey, backgroundOnly, backgroundMuted, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
 }
 
 
