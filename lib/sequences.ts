@@ -43,6 +43,16 @@ export function sequenceNextIndex(project:Project,control:ProjectEvent,progress:
  *  runtime uses it to resync the saved position from the overlay
  *  (a press with no wheel showing starts at step 1, the same
  *  resync the wheel cycle got in PR #335). */
+// Whether a per-press sequence drives a card (Jessica,
+// 2026-12-21): Reset Turn drops the saved step of every card
+// button, so the next press starts at step 1 — a stale step-3
+// position carried over from an unfinished round is the Trivia
+// off-by-one. Wheel and mute sequences keep their positions:
+// both already resync from the overlay on their next press.
+export function sequenceDrivesCard(project:Project,control:ProjectEvent):boolean{
+ if(control.action!=='sequence'||!control.chain?.length)return false;
+ try{return sequenceControls(project,control).some(s=>s.control.action.startsWith('cards.'));}catch{return false;}
+}
 export function isBackgroundMuteSequence(project:Project,control:ProjectEvent):boolean{
  if(control.action!=='sequence'||!control.chain?.length)return false;
  try{

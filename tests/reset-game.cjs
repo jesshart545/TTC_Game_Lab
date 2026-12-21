@@ -49,7 +49,15 @@ const route = read('app/api/live/[slug]/route.ts');
 assert(route.includes('if(body.resetGame){'), 'live route handles resetGame posts');
 assert(route.includes("changeCard(live.db,live.project,tool.id,'new-game')"), 'reset restarts published card tools server-side');
 assert(route.includes("'reset-game','reset'"), 'reset records a reset event');
-assert((route.match(/id > \$\{resetId\}/g) || []).length >= 8, 'init snapshot filters every event family to after the latest reset');
+// The init snapshot filters every event family to after the latest
+// reset — turn-scoped families (timers, clips, trivia questions,
+// polls, coins) to after the latest turn reset, which is never
+// earlier than the latest full reset, and game progress (used
+// trivia, background, mute, opener) to after the latest full reset
+// (Reset Turn, Jessica 2026-12-21: a stale timer or clip from
+// before the turn must not replay on a fresh overlay load).
+assert((route.match(/id > \$\{(resetId|turnId)\}/g) || []).length >= 8, 'init snapshot filters every event family to after the latest reset or turn reset');
+assert(route.includes("event_type IN ('reset', 'reset-turn')"), 'the turn boundary covers resets and turn resets');
 assert(route.includes('DELETE FROM live_cards WHERE project_id='), 'reset deletes every stored card row, not just the tools its loop reaches');
 assert(route.includes('DELETE FROM live_timer_states WHERE project_id='), 'reset deletes every stored timer row');
 assert(!route.includes("payload->>'wipe'"), 'no reset boundary anywhere reads a wheel wipe');
