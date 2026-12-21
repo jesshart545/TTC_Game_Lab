@@ -447,12 +447,16 @@ export async function POST(request: Request, context: Context) {
         // bow cannot be swapped mid-show. Both keep the prepared
         // player's playbackId (no reload, no reposition) and reset
         // the position to the clip's start. Display requires a
-        // backstage card; hide requires a displayed one.
+        // backstage card; hide requires a displayed one. Display
+        // PLAYS the clip the moment the card appears (Jessica,
+        // 2026-12-20 16:03 CST: press 1 shows the card full screen,
+        // press 2 hides it — there is no separate play press); hide
+        // leaves the prepared player paused backstage.
         if (!previous?.card || previous.card.cardId !== YOUTUBE_CLIP_CARD_ID) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
         if (body.youtube.cardId && body.youtube.cardId !== YOUTUBE_CLIP_CARD_ID) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
         if (action === "display" && !previous.backstage) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
         if (action === "hide" && previous.backstage) return NextResponse.json({ error: "Card is not ready." }, { status: 400 });
-        state = { ...previous, action: "pause", backstage: action === "hide", position: previous.start, at: Date.now() };
+        state = { ...previous, action: action === "display" ? "play" : "pause", backstage: action === "hide", position: previous.start, at: Date.now() };
       } else if (action === "play" || action === "stage") {
         const id = youtubeId(body.youtube.videoId);
         const start = Number(body.youtube.start ?? 0);

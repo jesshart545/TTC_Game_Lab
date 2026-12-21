@@ -874,7 +874,7 @@ export default function ProjectWorkspace() {
       if (!youtubePreview?.card || youtubePreview.card.cardId !== YOUTUBE_CLIP_CARD_ID) throw new Error("Card is not ready.");
       if (action === "display" && !youtubePreview.backstage) throw new Error("Card is not ready.");
       if (action === "hide" && youtubePreview.backstage) throw new Error("Card is not ready.");
-      next = {...youtubePreview,action:"pause",backstage:action === "hide",position:youtubePreview.start,at:Date.now()};
+      next = {...youtubePreview,action:action === "display" ? "play" : "pause",backstage:action === "hide",position:youtubePreview.start,at:Date.now()};
       youtubeActualPosition.current = youtubePreview.start;
     } else if (action === "play" || action === "stage") {
       const response = await fetch("/api/youtube?" + new URLSearchParams({video:String(command.videoId),region:String(command.region || "US")}), {cache:"no-store"});
@@ -889,7 +889,7 @@ export default function ProjectWorkspace() {
       next = {...youtubePreview,action:action as YouTubeState["action"],position:youtubeActualPosition.current ?? youtubePosition(youtubePreview),at:Date.now()};
     }
     if (action === "play") youtubeActualPosition.current = Number(command.start);
-    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it."); if(action==="prepare") setAssetStatus("Clip Card is prepared backstage on the draft overlay, ready to display. Use the Clip Card button to show it, play it, then hide it.");
+    setYoutubeFeedback(null); setYoutubePreview(next); if(action==="play") setAssetStatus("Testing YouTube in the audience preview. Use the controls below to pause, resume or hide it before publishing."); if(action==="stage") setAssetStatus("YouTube package is on the draft overlay, paused in its frame with the bow sticker placed. Press Play package on overlay to start it."); if(action==="prepare") setAssetStatus("Clip Card is prepared backstage on the draft overlay, ready to display. Use the Clip Card button to show it, then hide it.");
     return next;
   }
   // A reset returns the practice overlay to its opening — and never
@@ -2549,16 +2549,16 @@ export default function ProjectWorkspace() {
     recordWorkflowFact({ rehearsed: true });
     // The Clip Card button (Jessica, 2026-12-20 15:56–16:03 CST): it
     // calls the staged clip card to the staging overlay — display
-    // paused, play, hide — driven by the LIVE card state, never by a
-    // fixed chain position. The old chain played the Yippee drop
-    // video instead of the card. The card appears full screen over
-    // the background and stays up until the hide press; it never
-    // hides on its own.
+    // and play, then hide — driven by the LIVE card state, never
+    // by a fixed chain position. The old chain played the Yippee
+    // drop video instead of the card. The card appears full screen
+    // over the background and stays up until the hide press; it
+    // never hides on its own.
     if (project.id === YIPPEE_KI_YAY_PROJECT_ID && control.action === 'sequence' && !control.sequenceOnly && (control.label || '').trim().toLowerCase() === 'clip card') {
       const command = clipCardCycleCommand(youtubePreview, "US");
       if (!command) { setEventLog(v => ["Stage a clip on the Clip Card first.", ...v].slice(0, 4)); return; }
       setPreviewMode("overlay");
-      const line = command.action === "display" ? "Clip Card displayed on the overlay." : command.action === "resume" ? "Clip Card playing on the overlay." : "Clip Card hidden from the overlay.";
+      const line = command.action === "display" ? "Clip Card displayed and playing on the overlay." : "Clip Card hidden from the overlay.";
       previewYoutube(command).then(() => setEventLog(v => [line, ...v].slice(0, 4))).catch(e => setEventLog(v => [e instanceof Error ? e.message : "Action failed", ...v].slice(0, 4)));
       return;
     }

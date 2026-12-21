@@ -86,9 +86,10 @@ export default function PublishedDashboard() {
   }
   // The Clip Card button's next step, from the LIVE YouTube state
   // (Jessica, 2026-12-20): the host stages a clip on the Clip Card,
-  // then the button displays it paused, plays it, and hides it — the
-  // next step is whatever the live card state says, so it survives
-  // reloads and new tabs. Nothing staged means no next step.
+  // then the button displays and plays it, and the next press hides
+  // it — the next step is whatever the live card state says, so
+  // it survives reloads and new tabs. Nothing staged means no next
+  // step.
   async function clipCardNextCommand(): Promise<Record<string, unknown> | null> {
     if (!hostKey) throw new Error("Open the private dashboard link from your builder to enable controls.");
     const response = await fetch(`/api/live/${encodeURIComponent(slug)}/youtube?mode=status`, { headers: { "x-host-key": hostKey }, cache: "no-store" });
@@ -132,16 +133,16 @@ export default function PublishedDashboard() {
     try{
       // The Clip Card button (Jessica, 2026-12-20 15:56–16:03 CST): it
       // calls the staged clip card to the published overlay — display
-      // paused, play, hide — driven by the LIVE card state, never by
-      // a fixed chain position. The old chain played the Yippee drop
-      // video instead of the card. The card appears full screen over
-      // the background and stays up until the hide press; it never
-      // hides on its own.
+      // and play, then hide — driven by the LIVE card state, never
+      // by a fixed chain position. The old chain played the Yippee
+      // drop video instead of the card. The card appears full screen
+      // over the background and stays up until the hide press; it
+      // never hides on its own.
       if (project.id === YIPPEE_KI_YAY_PROJECT_ID && control.action === 'sequence' && !control.sequenceOnly && (control.label || '').trim().toLowerCase() === 'clip card') {
         const command = await clipCardNextCommand();
         if (!command) { setStatus("Stage a clip on the Clip Card first."); return; }
         await post({ youtube: command });
-        setStatus(command.action === "display" ? "Clip Card displayed on the overlay." : command.action === "resume" ? "Clip Card playing on the overlay." : "Clip Card hidden from the overlay.");
+        setStatus(command.action === "display" ? "Clip Card displayed and playing on the overlay." : "Clip Card hidden from the overlay.");
         return;
       }
       if(control.action==='sequence'){

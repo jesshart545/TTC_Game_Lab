@@ -7,7 +7,8 @@ const { healProjectDocument } = load('lib/sequence-repair.ts');
 // card/template — frame, video frame, red bow sticker, button — with
 // one replaceable video. The dashboard prepares it backstage; the
 // overlay shows only the completed card. The card button runs a
-// three-press cycle: display paused, play, hide and restore.
+// two-press cycle: display (and play) then hide and restore — there
+// is no separate play press (Jessica, 2026-12-20 16:03 CST).
 const ID = 'dQw4w9WgXcQ';
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -152,11 +153,12 @@ const plain = v => JSON.parse(JSON.stringify(v));
   assert.equal(youtubeClipShowing({ ...base, action: 'play', position: 50 }), false, 'a plain clip at its end shows nothing');
   assert.equal(youtubeClipShowing({ ...base, action: 'pause', card, backstage: true }), false, 'a card prepared backstage does NOT hide the live content');
   assert.equal(youtubeClipShowing({ ...base, action: 'pause', card, backstage: false }), true, 'a displayed card hides the live content');
+  assert.equal(youtubeClipShowing({ ...base, action: 'play', card, backstage: false }), true, 'a displayed PLAYING card hides the live content too — display plays, so this is the state press 1 produces');
   assert.equal(youtubeClipShowing({ ...base, action: 'pause', card, backstage: false, position: 50 }), true, 'a displayed card still hides the live content once its duration has elapsed');
   console.log('PASS: backstage preparation leaves the live overlay unchanged; a displayed card hides it, even held paused at its end.');
 }
 
-// 6. The three-press cycle is derived from the live card state alone
+// 6. The two-press cycle is derived from the live card state alone
 // — no local counter, so it survives reloads and new tabs.
 {
   const card = defaultYoutubeClipCard();
@@ -165,16 +167,16 @@ const plain = v => JSON.parse(JSON.stringify(v));
   assert.equal(clipCardRuntime(state({ action: 'play' })), 'empty', 'a plain clip is not a card');
   assert.equal(clipCardRuntime(state({ action: 'stop', card })), 'empty', 'a stopped card is empty');
   assert.equal(clipCardRuntime(state({ action: 'pause', card, backstage: true })), 'staged', 'a backstage card is staged');
-  assert.equal(clipCardNextAction('staged'), 'display', 'press 1 displays the staged card');
+  assert.equal(clipCardNextAction('staged'), 'display', 'press 1 displays the staged card — and the display plays it');
   assert.equal(clipCardRuntime(state({ action: 'pause', card, backstage: false })), 'displayed', 'a displayed card is paused');
-  assert.equal(clipCardNextAction('displayed'), 'play', 'press 2 plays the displayed card');
+  assert.equal(clipCardNextAction('displayed'), 'hide', 'press 2 hides the displayed card — there is no separate play press');
   assert.equal(clipCardRuntime(state({ action: 'resume', card, backstage: false })), 'playing', 'a resumed card is playing');
   assert.equal(clipCardRuntime(state({ action: 'play', card, backstage: false })), 'playing', 'a playing card is playing');
-  assert.equal(clipCardNextAction('playing'), 'hide', 'press 3 hides the playing card');
+  assert.equal(clipCardNextAction('playing'), 'hide', 'press 2 hides the playing card');
   assert.equal(clipCardRuntime(state({ action: 'pause', card, backstage: false, position: 50 })), 'held', 'a card held paused at its end is held');
   assert.equal(clipCardNextAction('held'), 'hide', 'a held card hides on the next press');
   assert.equal(clipCardNextAction('empty'), null, 'an empty card has no next press — it must be staged first');
-  console.log('PASS: staged → display, displayed → play, playing/held → hide, empty → nothing; derived from the live state alone.');
+  console.log('PASS: staged → display, displayed/playing/held → hide, empty → nothing; derived from the live state alone.');
 }
 
 // 7. The wire carries the card: the live route handles prepare,
@@ -194,6 +196,8 @@ const plain = v => JSON.parse(JSON.stringify(v));
   assert.ok(player.includes('autoplay: latest.current?.backstage ? 0 : 1'), 'a backstage card does not autoplay while it loads invisibly');
   assert.ok(player.includes('visibility: state.backstage ? "hidden" : "visible"'), 'a backstage card stays invisible until the host displays it');
   assert.ok(player.includes('durationHeld'), 'a card holds paused at its configured duration instead of hiding itself');
+  assert.ok(route.includes('=== "display" ? "play" : "pause"'), 'the live route plays the clip the moment the card is displayed');
+  assert.ok(page.includes('=== "display" ? "play" : "pause"'), 'the draft preview plays the clip the moment the card is displayed');
   console.log('PASS: prepare/display/hide ride the existing live route and draft preview; the backstage card loads invisibly without autoplaying and holds at its duration.');
 }
 

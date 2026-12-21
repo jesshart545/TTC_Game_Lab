@@ -9,7 +9,7 @@ import { seedYippeeDropButton } from './yippee-drop-button';
 import { seedYippeeBackground } from './yippee-background';
 import { YIPPEE_MOVIE_TITLES, YIPPEE_TV_THEME_SONGS, YIPPEE_NAME_THAT_ARTIST_SONGS } from './yippee-clip-lists';
 import { assetIsReferenced } from './published-assets';
-import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_PLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION, type YouTubeClipCard, type YouTubePlacement } from './youtube';
+import { defaultYoutubeClipCard, safeYoutubeClipCard, YOUTUBE_CLIP_CARD_ID, YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION, type YouTubeClipCard, type YouTubePlacement } from './youtube';
 import type { ChainStep, GameTool, Project, ProjectEvent } from './project';
 
 /** Repair for cycle buttons whose single-action targets were deleted.
@@ -1038,8 +1038,9 @@ function seedWyrCycle(project: Project): Project {
 }
 
 /** The Clip Card cycle for Yippee Ki Yay (Jessica, 2026-12-20):
- *  the Clip Card button is a 3-press sequence — display the staged
- *  card paused → play it → hide it — and NO code enforced its shape:
+ *  the Clip Card button is a 2-press sequence — display the staged
+ *  card (and play it: the clip starts the moment the card appears)
+ *  → hide it — and NO code enforced its shape:
  *  seedYippeeClipCard only seeds the clip-card config data, not the
  *  button sequence, and the generic repairCycleSequenceModes only
  *  covers question-card 3-step, random-picker 2-step and wheel
@@ -1056,12 +1057,22 @@ function seedWyrCycle(project: Project): Project {
  *  old seed deliberately preserved the chain on the assumption that
  *  "the steps' existing targets are the live wiring" — they were
  *  not. This seed now rewrites the chain to the canonical shape:
- *  three hidden step controls carrying the clip-card actions
- *  (youtube.clip.display / play / hide, lib/youtube.ts), which the
- *  dashboards translate into the YouTube display/resume/hide
- *  command for the live card state. The drop-video steps are gone
- *  — the button can never play the drop video again — and the
- *  separate "Play Yippee-Ki-Yay Drop" button is untouched.
+ *  two hidden step controls carrying the clip-card actions
+ *  (youtube.clip.display / hide, lib/youtube.ts), which the
+ *  dashboards translate into the YouTube display/hide command for
+ *  the live card state. The drop-video steps are gone — the
+ *  button can never play the drop video again — and the
+ *  separate "Play Yippee-Ki-Yay Drop" button is untouched. A
+ *  third step used to play the displayed card; the 2026-12-20
+ *  17:35 deploy re-check found press 2 starting playback instead
+ *  of hiding the card, which is not the spec (Jessica, 2026-12-20
+ *  16:03 CST: the card appears full screen and the next press
+ *  hides it) — so display now plays, and there is no play step.
+ *  A stale play step control from the old three-step chain is left
+ *  in place, hidden and unreferenced — the seed never deletes
+ *  controls, like the old placeholder steps it also leaves behind
+ *  — and the play command translation is kept so such a step
+ *  would resume, never error.
  *
  *  The card appears full screen over the background and stays up
  *  until the hide press (Jessica, 2026-12-20 16:03 CST); it never
@@ -1090,8 +1101,7 @@ function seedClipCardCycle(project: Project): Project {
   // editor and the repair do; minted sequenceOnly if missing.
   const workingForButtons: Project = { ...project, controls };
   const stepDefs = [
-    { action: YOUTUBE_CLIP_CARD_DISPLAY_ACTION, label: 'Show Clip Card', detail: 'Display the staged Clip Card on the overlay, paused.' },
-    { action: YOUTUBE_CLIP_CARD_PLAY_ACTION, label: 'Play Clip Card', detail: 'Play the displayed Clip Card.' },
+    { action: YOUTUBE_CLIP_CARD_DISPLAY_ACTION, label: 'Show Clip Card', detail: 'Display the staged Clip Card on the overlay and play it.' },
     { action: YOUTUBE_CLIP_CARD_HIDE_ACTION, label: 'Hide Clip Card', detail: 'Hide the Clip Card from the overlay and restore the background.' },
   ] as const;
   const stepButtons: ProjectEvent[] = stepDefs.map(def => {
@@ -1106,22 +1116,24 @@ function seedClipCardCycle(project: Project): Project {
     }
     return button;
   });
-  // The ONE "Clip Card" cycle: 3 steps, display → play → hide, one
-  // press per step. Any sequence called "Clip Card" is rewritten to
-  // this shape in place (same id, so dashboard references survive).
-  // Other sequences are untouched — the Drop button is a single
-  // asset.show control, and Play Opener is its own sequence.
+  // The ONE "Clip Card" cycle: 2 steps, display (and play) → hide,
+  // one press per step. Any sequence called "Clip Card" is rewritten
+  // to this shape in place (same id, so dashboard references
+  // survive). Other sequences are untouched — the Drop button is
+  // a single asset.show control, and Play Opener is its own
+  // sequence. The hide step reuses the old hide step's id when the
+  // old chain had one (a three-step chain healed to two), so the
+  // step keeps its identity across the migration.
   const chainOk = (seq: ProjectEvent): boolean => {
     const chain = seq.chain || [];
     return seq.buttonMode === 'chain' && seq.sequenceMode === 'per-press'
       && (seq.toolIds || []).length === 0
-      && chain.length === 3
+      && chain.length === 2
       && chain.every((step, i) => step?.kind === 'control' && step?.refId === stepButtons[i].id);
   };
   const canonicalChain = (oldChain: ChainStep[]): ChainStep[] => ([
     { id: oldChain[0]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[0].id, label: 'Clip Card · Display staged card', timing: { mode: 'immediate' } },
-    { id: oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[1].id, label: 'Clip Card · Play card', timing: { mode: 'immediate' } },
-    { id: oldChain[2]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[2].id, label: 'Clip Card · Hide card', timing: { mode: 'immediate' } },
+    { id: oldChain[2]?.id || oldChain[1]?.id || crypto.randomUUID(), kind: 'control', refId: stepButtons[1].id, label: 'Clip Card · Hide card', timing: { mode: 'immediate' } },
   ]);
   controls = controls.map((c): ProjectEvent => {
     if (!isClipCardSequence(c)) return c;

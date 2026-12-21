@@ -67,9 +67,9 @@ export default function YouTubeHostPanel({ slug, hostKey, placement: initialPlac
   // broadcast version of the package stacked here.
   // Yippee Ki Yay hides these direct controls (hideDirectOverlayControls):
   // its clips reach the overlay only through the reusable Clip Card
-  // button — stage the card, then show it paused, play it, hide it.
+  // button — stage the card, then show it (and play it), hide it.
   // The shared sender for YouTube commands — the plain package actions
-  // below and the reusable Clip Card's prepare/display/play/hide cycle
+  // below and the reusable Clip Card's prepare/display/hide cycle
   // both go through it, live (POST) or draft (onCommand). It stores
   // the new live state so the dashboard status follows at once.
   async function sendYoutube(body: Record<string, unknown>): Promise<YouTubeState> {
