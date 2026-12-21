@@ -203,9 +203,9 @@ function yippeeProject() {
 // The guard sits before the standing branch emits its wrapper div,
 // so no empty dark panel is left standing in the picker's place.
 const standingSrc = fs.readFileSync('components/StandingToolFace.tsx', 'utf8');
-assert(standingSrc.includes('if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true && tool.config?.source !== "images";'), 'standsOnOverlay refuses a dashboard-only random-picker — the draft overlay never stands it');
+assert(standingSrc.includes('if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true && tool.config?.source !== "images" && tool.config?.triggerOnly !== true;'), 'standsOnOverlay refuses a dashboard-only random-picker — the draft overlay never stands it');
 const publishedOverlaySrc = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-assert(publishedOverlaySrc.includes('if(activeTool.type==="random-picker"&&(activeTool.config?.dashboardOnly===true||activeTool.config?.source==="images"))return null;'), 'the published overlay returns null for a dashboard-only random-picker before its standing branch');
+assert(publishedOverlaySrc.includes('if(activeTool.type==="random-picker"&&(activeTool.config?.dashboardOnly===true||activeTool.config?.source==="images"||activeTool.config?.triggerOnly===true))return null;'), 'the published overlay returns null for a dashboard-only random-picker before its standing branch');
 // An image-source picker never stands either (Jessica, 2026-12-20):
 // the "W U Rather Draw" pill — an image-source picker has no text
 // pool, so its standing face is only its bare title label on the

@@ -1031,6 +1031,76 @@ function repairYippeeDrawTargetRenderGate(project: Project): Project {
   return { ...project, gameTools };
 }
 
+/** The Pick Five topics as individual black cards (Jessica,
+ *  2026-12-21 05:19 and 06:25 CST): the 298 topics sit in the pool
+ *  as one single list of plain words ({id, text, design:{}}), never
+ *  separated into their own individual cards — so the overlay
+ *  shows the "Pick Five Challenge Draw" box pulling the ENTIRE
+ *  list at once, and the drawn topic never lands on a card of its
+ *  own. Her locked spec: each topic exists in its pool already
+ *  written out on its own black background card, and the randomly
+ *  drawn topic lands on the question card just like the Trivia
+ *  question, with the timer and the scores appearing the same way
+ *  every time the question card appears.
+ *
+ *  This repair stamps the black-card design into every entry of
+ *  the Pick Five list — backgroundColor black, textColor white —
+ *  so each topic IS its own black card in the data, matching the
+ *  spec literally. The draw already returns the entry's design as
+ *  selectedDesign (lib/question-cards cardTransition), and
+ *  QuestionCards merges it over the picker tool's design
+ *  (components/QuestionCards.tsx: the picked card's own design
+ *  wins, except the frame backgroundKey, which the tool keeps) —
+ *  so a stamped entry renders white text on its own black card,
+ *  and the frame art is untouched. An entry that already carries
+ *  the black-card design is left alone, and any other design
+ *  fields an entry already has are preserved — only the two
+ *  black-card fields are set. A malformed entry (no id, no text)
+ *  is skipped: the draw never sees it (lib/card-lists listCards),
+ *  so stamping it would be inventing data. The list, the picker,
+ *  the pool and the draw path are untouched — only the entries'
+ *  designs change — and Trivia's entries are never touched.
+ *
+ *  The picker is found by TOOL, the same structural lookup as
+ *  seedPickFiveCycle (the name "Pick Five" wins; else the one
+ *  card-source random-picker that is not dashboard-only; else a
+ *  "Pick Five …" name prefix) — never by the live name "Pick Five
+ *  Challenge Draw" alone. The list is the picker's own listId:
+ *  a picker with no list, or a list that is missing or disabled,
+ *  is left alone rather than guessed at.
+ *
+ *  Gated on the Yippee project only, like the other seeds.
+ *  Idempotent: a second run finds every entry already stamped
+ *  and returns the same project reference. */
+export const PICK_FIVE_ENTRY_CARD_DESIGN: Record<string, string> = { backgroundColor: '#000000', textColor: '#ffffff' };
+
+function stampPickFiveEntryCardDesigns(project: Project): Project {
+  if (project.id !== YIPPEE_PROJECT_ID) return project;
+  const pickers = (project.gameTools || []).filter(t => t.type === 'random-picker' && t.enabled);
+  const picker = pickers.find(t => norm(t.name) === 'pick five')
+    || (() => {
+      const cardSource = pickers.filter(t => (t.config || {}).source === 'cards' && (t.config || {}).dashboardOnly !== true);
+      if (cardSource.length === 1) return cardSource[0];
+      return cardSource.find(t => norm(t.name).startsWith('pick five')) || null;
+    })();
+  if (!picker) return project;
+  const list = (project.gameTools || []).find(t => t.type === 'card-list' && t.id === (picker.config || {}).listId);
+  if (!list || list.enabled !== true) return project;
+  const cards = Array.isArray((list.config || {}).cards) ? (list.config as { cards: unknown[] }).cards : [];
+  let changed = false;
+  const stamped = cards.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const card = entry as { id?: unknown; text?: unknown; design?: unknown };
+    if (typeof card.id !== 'string' || typeof card.text !== 'string' || !card.text.trim()) return entry;
+    const design = (card.design && typeof card.design === 'object' ? card.design : {}) as Record<string, unknown>;
+    if (design.backgroundColor === PICK_FIVE_ENTRY_CARD_DESIGN.backgroundColor && design.textColor === PICK_FIVE_ENTRY_CARD_DESIGN.textColor) return entry;
+    changed = true;
+    return { ...card, design: { ...design, ...PICK_FIVE_ENTRY_CARD_DESIGN } };
+  });
+  if (!changed) return project;
+  return { ...project, gameTools: (project.gameTools || []).map(t => t.id === list.id ? { ...list, config: { ...list.config, cards: stamped } } : t) };
+}
+
 /** The Wheel cycle for Yippee Ki Yay (Jessica, 2026-12-20 06:52
  *  CST): press 1 the wheel APPEARS on the overlay, press 2 it
  *  SPINS, press 3 it HIDES. The wheel is the entry point for the
@@ -2055,6 +2125,7 @@ export function healProjectDocument(project: Project): Project {
   healed = seedClipCardCycle(healed);
   healed = seedYippeeClipLists(healed);
   healed = repairYippeeDrawTargetRenderGate(healed);
+  healed = stampPickFiveEntryCardDesigns(healed);
   const { project: repaired } = repairSequenceTargets(healed);
   healed = repaired;
   healed = repairCycleSequenceModes(healed);
@@ -2084,6 +2155,7 @@ export function healProjectDocument(project: Project): Project {
     healedSnapshot = seedClipCardCycle(healedSnapshot);
     healedSnapshot = seedYippeeClipLists(healedSnapshot);
     healedSnapshot = repairYippeeDrawTargetRenderGate(healedSnapshot);
+    healedSnapshot = stampPickFiveEntryCardDesigns(healedSnapshot);
     const { project: repairedSnapshot } = repairSequenceTargets(healedSnapshot);
     healedSnapshot = repairedSnapshot;
     healedSnapshot = repairCycleSequenceModes(healedSnapshot);

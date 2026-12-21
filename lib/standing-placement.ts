@@ -70,13 +70,15 @@ function partialPlacementOf(tool:GameTool):Partial<PlacementRect>{
  *  opt-in. A fire-only chance game (no opt-in) gets no placement
  *  completion and no drag frame: it is a show tool the host brings
  *  up from the dashboard, not a standing piece of the overlay. The
- *  random picker stands regardless of triggerOnly, as it does on
- *  the overlay. Exported for surfaces that must decide standing
+ *  random picker stands unless it is triggerOnly — a triggerOnly
+ *  picker appears only when fired, so it gets no placement and no
+ *  drag frame either (Jessica, 2026-12-21: the "Pick Five Challenge
+ *  Draw" box). Exported for surfaces that must decide standing
  *  without importing the client component module (Set the Stage's
  *  drag set). */
 export function standsPlaced(tool:GameTool):boolean{
  if(!standingPlacementTypes.includes(tool.type)||!tool.enabled||!tool.inOverlayBuild)return false;
- if(tool.type==='random-picker')return true;
+ if(tool.type==='random-picker')return tool.config?.triggerOnly!==true;
  return tool.config?.alwaysVisible===true;
 }
 

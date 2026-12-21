@@ -50,18 +50,24 @@ export const chanceToolTypes = ["plinko", "higher-lower", "cliffhanger"];
  *  image-source picker has no text pool, so its standing face is
  *  only its bare title label sitting on the overlay from page load,
  *  with no audience purpose; the drawn image itself is rendered by
- *  QuestionCards when the host draws). The gift guide follows the
- *  blank-board/trivia precedent — a triggerOnly tool appears only
- *  when fired; the chance games stand only on the creator's explicit
- *  alwaysVisible opt-in. A countdown never stands: its standing copy
- *  was a frozen StyledTimer at the full total, rendered alongside
- *  the live fired copy (Yippee Ki Yay fix pass, 2026-12-17) — the
- *  fired run in RuntimeActionLayers is the timer's single owner, so
- *  a countdown appears only when a timer.show/timer.toggle control
- *  fires it. */
+ *  QuestionCards when the host draws); and a triggerOnly picker
+ *  never stands either (Jessica, 2026-12-21: the "Pick Five
+ *  Challenge Draw" box — a triggerOnly picker appears only when
+ *  fired, the blank-board/trivia precedent, so its standing face
+ *  listing the ENTIRE pool in yellow text sat on the overlay from
+ *  page load, and the whole list was never separated into
+ *  individual cards the draw could place one at a time). The gift
+ *  guide follows the blank-board/trivia precedent — a triggerOnly
+ *  tool appears only when fired; the chance games stand only on the
+ *  creator's explicit alwaysVisible opt-in. A countdown never
+ *  stands: its standing copy was a frozen StyledTimer at the full
+ *  total, rendered alongside the live fired copy (Yippee Ki Yay fix
+ *  pass, 2026-12-17) — the fired run in RuntimeActionLayers is the
+ *  timer's single owner, so a countdown appears only when a
+ *  timer.show/timer.toggle control fires it. */
 export function standsOnOverlay(tool: GameTool | undefined): boolean {
   if (!tool || !tool.enabled || !tool.inOverlayBuild || !standingToolTypes.includes(tool.type)) return false;
-  if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true && tool.config?.source !== "images";
+  if (tool.type === "random-picker") return tool.config?.dashboardOnly !== true && tool.config?.source !== "images" && tool.config?.triggerOnly !== true;
   // A placed Bank is a standing candidate; whether its
   // face actually shows is the shared bank state's visible flag, flipped
   // by the host's Show button (the scoreboard's show/remove model).

@@ -99,6 +99,31 @@ imagePickerProject.gameTools[0].id='picker-1';
 const imagePickerLayer=renderToStaticMarkup(React.createElement(StandingTools,{project:imagePickerProject,states:{}}));
 assert(!imagePickerLayer.includes('W U Rather Draw')&&!imagePickerLayer.includes('runtime-tool-random-picker'),'an image-source picker contributes no markup to the standing layer — its bare title never stands on the overlay');
 
+// A triggerOnly picker never stands (Jessica, 2026-12-21): the
+// "Pick Five Challenge Draw" box — a triggerOnly picker appears
+// only when fired, the blank-board/trivia precedent, so its
+// standing face listing the ENTIRE pool in yellow text sat on the
+// overlay from page load, and the whole list was never separated
+// into individual cards the draw could place one at a time. The
+// drawn card still renders through QuestionCards when the host
+// fires the button, unchanged — only the standing face goes. A
+// normal picker still stands with its whole pool listed, as above.
+assert(!standsOnOverlay(tool('random-picker',{source:'cards',listId:'list-1',triggerOnly:true})),'a trigger-only random-picker does NOT stand on the overlay');
+assert(standsOnOverlay(tool('random-picker',{source:'cards',items:['Alpha','Beta','Gamma']})),'a normal random-picker still stands');
+const triggerOnlyProject=project([tool('card-list',{cards:[{id:'c1',text:'One'},{id:'c2',text:'Two'},{id:'c3',text:'Three'}]}),tool('random-picker',{source:'cards',listId:'list-1',triggerOnly:true})]);
+triggerOnlyProject.gameTools[0].id='list-1';triggerOnlyProject.gameTools[1].id='picker-1';
+const triggerOnlyLayer=renderToStaticMarkup(React.createElement(StandingTools,{project:triggerOnlyProject,states:{}}));
+assert(!triggerOnlyLayer.includes('One')&&!triggerOnlyLayer.includes('Two')&&!triggerOnlyLayer.includes('Three')&&!triggerOnlyLayer.includes('runtime-tool-random-picker'),'a trigger-only picker contributes no markup to the standing layer — its whole pool stays off the overlay');
+assert(overlay.includes('activeTool.type==="random-picker"&&(activeTool.config?.dashboardOnly===true||activeTool.config?.source==="images"||activeTool.config?.triggerOnly===true)'),'published overlay returns null for a trigger-only random-picker before the standing branch');
+// The Set the Stage mirror agrees: a trigger-only picker gets no
+// placement slot and no drag frame, so nothing in the staging area
+// treats it as a standing piece of the overlay either.
+const {standsPlaced,assignStandingPlacements:assignSlots}=loadModule('lib/standing-placement.ts');
+assert(!standsPlaced(tool('random-picker',{source:'cards',listId:'list-1',triggerOnly:true})),'a trigger-only random-picker is not a standing placement');
+assert(standsPlaced(tool('random-picker',{source:'cards',listId:'list-1'})),'a normal random-picker is still a standing placement');
+const triggerOnlySlotted=assignSlots(triggerOnlyProject);
+assert(!triggerOnlySlotted.gameTools[1].config.placement,'the slot pass gives a trigger-only picker no placement');
+
 // The standing display reads the same config the editors write: change
 // the config and the standing face changes with it.
 const before=face(tool('plinko',{slots:['Red','Blue'],rows:9}));

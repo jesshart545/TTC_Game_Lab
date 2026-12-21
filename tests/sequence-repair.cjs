@@ -594,6 +594,110 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 }
 
 // ---------------------------------------------------------------------------
+// Pick Five topics as individual black cards (Jessica, 2026-12-21
+// 05:19 and 06:25 CST): the 298 topics sit in the pool as one single
+// list of plain words ({id, text, design:{}}), never separated into
+// their own individual cards — so the overlay shows the "Pick Five
+// Challenge Draw" box pulling the ENTIRE list at once, and the drawn
+// topic never lands on a card of its own. Her locked spec: each
+// topic exists in its pool already written out on its own black
+// background card, and the randomly drawn topic lands on the
+// question card just like the Trivia question. The heal stamps the
+// black-card design (backgroundColor black, textColor white) into
+// every entry of the Pick Five list, so each topic IS its own black
+// card in the data — and the draw carries that design onto the
+// rendered card (QuestionCards merges the picked entry's design
+// over the picker tool's design, keeping the frame backgroundKey).
+// ---------------------------------------------------------------------------
+{
+  function separateCardsProject() {
+    const project = yippeeProject();
+    const picker = project.gameTools.find(t => t.id === 'pick5');
+    picker.name = 'Pick Five Challenge Draw';
+    picker.config = { source: 'cards', listId: 'list-p5', triggerOnly: true };
+    project.gameTools.push(
+      { id: 'list-p5', type: 'card-list', name: 'Pick Five Challenges', enabled: true, inToolbox: true, config: { cards: [
+        { id: 'p5-1', text: 'Name five common fruits', design: {} },
+        { id: 'p5-2', text: 'Name five animals that live in the ocean', design: { fontSize: 60 } },
+        { id: 'p5-3', text: 'Name five colors of the rainbow', design: { backgroundColor: '#ff0000', textColor: '#ffff00' } },
+        { id: 'p5-4', text: 'Name five US states', design: { backgroundColor: '#000000', textColor: '#ffffff' } },
+      ] } },
+    );
+    return project;
+  }
+  function entryDesigns(project) {
+    return project.gameTools.find(t => t.id === 'list-p5').config.cards.map(c => ({ id: c.id, text: c.text, design: c.design }));
+  }
+  // (i) Every entry is stamped its own black card: black background,
+  // white text, id and text preserved — and nothing else about the
+  // entry is touched.
+  {
+    const plain = separateCardsProject();
+    assert.deepEqual(entryDesigns(plain)[0].design, {}, 'the first entry starts as a plain word with an empty design');
+    const healed = healProjectDocument(plain);
+    const stamped = entryDesigns(healed);
+    assert.equal(stamped.length, 4, 'no entry is added or dropped by the stamp');
+    for (const entry of stamped) {
+      assert.equal(entry.design.backgroundColor, '#000000', `entry ${entry.id} is on a black card`);
+      assert.equal(entry.design.textColor, '#ffffff', `entry ${entry.id} is white text on its black card`);
+      assert(entry.text.length > 0, `entry ${entry.id} keeps its topic`);
+    }
+    assert.equal(stamped[0].text, 'Name five common fruits', 'the first topic is unchanged by the stamp');
+    assert.equal(stamped[1].design.fontSize, 60, 'an entry keeps its own font size alongside the black-card design');
+    assert.equal(stamped[3].design.backgroundColor, '#000000', 'an entry already on a black card stays on it');
+    assert.equal(healProjectDocument(healed), healed, 'healing the stamped list returns the same reference');
+  }
+  // (ii) The published snapshot is stamped too: the live game
+  // renders the snapshot, so plain-word entries there would still
+  // draw a frameless fallback card.
+  {
+    const plain = separateCardsProject();
+    plain.publishedSnapshot = JSON.parse(JSON.stringify(plain));
+    const healed = healProjectDocument(plain);
+    assert(healed.publishedSnapshot.gameTools.find(t => t.id === 'list-p5').config.cards.every(c => c.design.backgroundColor === '#000000' && c.design.textColor === '#ffffff'), 'every snapshot entry is stamped its own black card too');
+  }
+  // (iii) Fail-closed: a picker with no list, and a list that is
+  // disabled, are left alone — the heal never invents a pool.
+  {
+    const noList = separateCardsProject();
+    noList.gameTools.find(t => t.id === 'pick5').config.listId = 'list-gone';
+    const healedNoList = healProjectDocument(noList);
+    assert.equal(healedNoList.gameTools.find(t => t.id === 'list-p5').config.cards[0].design.backgroundColor, undefined, 'a picker pointing at no list leaves the list unstamped');
+    const offList = separateCardsProject();
+    offList.gameTools.find(t => t.id === 'list-p5').enabled = false;
+    const healedOff = healProjectDocument(offList);
+    assert.equal(healedOff.gameTools.find(t => t.id === 'list-p5').config.cards[0].design.backgroundColor, undefined, 'a disabled list is left unstamped');
+  }
+  // (iv) End to end: the wheel stages a topic and the drawn card
+  // carries the black-card design — white text on its own black
+  // card, not the #101827 fallback — and the picker still passes
+  // the render gate, so the overlay shows it.
+  {
+    const { cardTransition, freshCardState, cardPhase } = load('lib/question-cards.ts');
+    const plain = separateCardsProject();
+    const healed = healProjectDocument(plain);
+    const picker = healed.gameTools.find(t => t.id === 'pick5');
+    const now = Date.now();
+    const state = cardTransition(healed, picker, freshCardState(), 'draw-private', now, () => 0);
+    assert.equal(state.question.question, 'Name five common fruits', 'the wheel draw stages the first unused topic');
+    assert.equal(state.selectedDesign.backgroundColor, '#000000', 'the staged topic carries a black card background');
+    assert.equal(state.selectedDesign.textColor, '#ffffff', 'the staged topic carries white text on its black card');
+    const shown = cardTransition(healed, picker, state, 'toggle', now);
+    assert.equal(cardPhase(healed, picker, shown, now), 'question', 'press 1 shows the staged topic on the card');
+    assert.equal(healed.gameTools.find(t => t.id === 'pick5').inOverlayBuild, true, 'the picker still passes the render gate after the stamp');
+  }
+  // (v) Trivia is untouched: the stamp only ever writes the Pick
+  // Five list — the Trivia pool keeps its plain entries exactly.
+  {
+    const plain = separateCardsProject();
+    const before = JSON.stringify(plain.gameTools.find(t => t.id === 'pool-1').config.questions);
+    const healed = healProjectDocument(plain);
+    assert.equal(JSON.stringify(healed.gameTools.find(t => t.id === 'pool-1').config.questions), before, 'the Trivia pool is byte-identical after the heal');
+  }
+  console.log('PASS: the heal stamps every Pick Five entry its own black card (black background, white text, id and text preserved, snapshot included), leaves a list-less or disabled picker alone, the drawn card carries the black-card design, and Trivia is untouched.');
+}
+
+// ---------------------------------------------------------------------------
 // Wheel cycle seed (Jessica, 2026-12-20 06:52 CST): press 1 the wheel
 // APPEARS on the overlay, press 2 it SPINS, press 3 it HIDES. The
 // live test stopped at the Wheel button — one press ran all 3 steps
