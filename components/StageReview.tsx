@@ -142,6 +142,12 @@ type Props = {
   sequenceError: string;
   onStopSequence: () => void;
   onResetGame?: () => void;
+  // Reset Turn (Jessica, 2026-12-21): the host pushes this at the
+  // end of each turn to bring the overlay back to the beginning of
+  // a turn. One press, no confirmation — the host needs it fast
+  // between turns — and it never touches the scoreboards or the
+  // game itself. Shown next to Reset game, never called Reset Game.
+  onResetTurn?: () => void;
   cardStates: Record<string, CardState>;
   // Whether the looping background video's sound is muted right
   // now (Jessica, 2026-12-20 18:58 CST). The "Mute background"
@@ -180,7 +186,7 @@ type Props = {
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, cardStates, backgroundMuted = false, timerTarget, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, onResetTurn, cardStates, backgroundMuted = false, timerTarget, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -508,6 +514,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
           <div role="status" aria-live="polite" className="dash-screen">{sequenceError || feedback}</div>
           {onResetGame && (
             <div className="build-reset-row">
+              {onResetTurn && <button type="button" onClick={onResetTurn}>Reset turn</button>}
               {!resetConfirm ? (
                 <button type="button" onClick={() => setResetConfirm(true)}>{resetIsShow ? "Reset show" : "Reset game"}</button>
               ) : (

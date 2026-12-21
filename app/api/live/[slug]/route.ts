@@ -269,6 +269,15 @@ export async function GET(request: Request, context: Context) {
   if (new URL(request.url).searchParams.has("init")) {
     const resetRows = await live.db`SELECT COALESCE(MAX(id), 0) AS reset_id FROM live_events WHERE project_id = ${live.project.id} AND event_type = 'reset'`;
     const resetId = Number(resetRows[0].reset_id);
+    // Turn boundary (Jessica, 2026-12-21): a Reset Turn is a
+    // replay boundary for turn-scoped state — a stale running
+    // timer, a clip, a displayed trivia question, a poll or a coin
+    // from before the turn must not replay on a fresh overlay
+    // load. Game progress (the used-trivia marks, the background
+    // scene, the mute, the opener) stays bounded by the full
+    // reset only, so a turn reset never wipes it.
+    const turnRows = await live.db`SELECT COALESCE(MAX(id), 0) AS turn_id FROM live_events WHERE project_id = ${live.project.id} AND event_type IN ('reset', 'reset-turn')`;
+    const turnId = Number(turnRows[0].turn_id);
     const rows = await live.db`SELECT COALESCE(MAX(id), 0) AS cursor FROM live_events WHERE project_id = ${live.project.id}`;
     const usedRows = await live.db`SELECT payload FROM live_events WHERE project_id = ${live.project.id} AND event_type = 'trivia' AND payload->>'action' = 'question' AND id > ${resetId} ORDER BY id ASC`;
     const usedTrivia = usedRows.map(row => {
@@ -277,12 +286,12 @@ export async function GET(request: Request, context: Context) {
     }).filter(Boolean);
     const pollControls=live.project.controls.filter(control=>control.toolIds?.some(id=>live.project.gameTools.some(tool=>tool.id===id && tool.enabled && tool.inToolbox && tool.type==="poll")));
     const activePolls=(await Promise.all(pollControls.map(async control=>{
-      const latest=await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND control_id=${control.id} AND event_type='control' AND created_at > NOW() - INTERVAL '1 hour' AND id > ${resetId} ORDER BY id DESC LIMIT 1`;
+      const latest=await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND control_id=${control.id} AND event_type='control' AND created_at > NOW() - INTERVAL '1 hour' AND id > ${turnId} ORDER BY id DESC LIMIT 1`;
       return latest[0];
     }))).filter(Boolean);
-    const latestTrivia=await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='trivia' AND id > ${resetId} ORDER BY id DESC LIMIT 1`;
+    const latestTrivia=await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='trivia' AND id > ${turnId} ORDER BY id DESC LIMIT 1`;
     const activeTrivia=latestTrivia[0]?.payload?.action !== "close" ? latestTrivia.filter(Boolean) : [];
-    const youtube = await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube' AND created_at > NOW() - INTERVAL '4 hours' AND id > ${resetId} ORDER BY id DESC LIMIT 1`;
+    const youtube = await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube' AND created_at > NOW() - INTERVAL '4 hours' AND id > ${turnId} ORDER BY id DESC LIMIT 1`;
     if (youtube[0]?.payload) {
       const state=youtube[0].payload as YouTubeState;
       const reports=await live.db`SELECT payload FROM live_events WHERE project_id=${live.project.id} AND event_type='youtube-feedback' AND payload->>'playbackId'=${state.playbackId} ORDER BY id DESC LIMIT 1`;
@@ -310,10 +319,10 @@ export async function GET(request: Request, context: Context) {
     const latestMute=muteControlIds.length?await live.db`SELECT id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${muteControlIds}) ORDER BY id DESC LIMIT 1`:[];
     const muteEvent=latestMute[0]&&live.project.controls.find(c=>c.id===latestMute[0].control_id)?.action==='overlay.background-mute'?latestMute:[];
     const coinControlIds=live.project.controls.filter(control=>control.action.startsWith('coin.cycle.')).map(control=>control.id);
-    const coinEvents=coinControlIds.length?await live.db`SELECT DISTINCT ON(control_id) id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${coinControlIds}) ORDER BY control_id,id DESC`:[];
+    const coinEvents=coinControlIds.length?await live.db`SELECT DISTINCT ON(control_id) id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${turnId} AND control_id=ANY(${coinControlIds}) ORDER BY control_id,id DESC`:[];
     const activeCoins=coinEvents.filter(event=>Object.values(event.payload?.outcomes||{}).some((outcome:any)=>outcome.phase==='show'||outcome.phase==='flip'));
     const timerIds=live.project.controls.filter(c=>timerAction(c.action)).map(c=>c.id);
-    const activeTimers=timerIds.length?await live.db`SELECT DISTINCT ON(payload->>'timerId') id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${timerIds}) ORDER BY payload->>'timerId',id DESC`:[];
+    const activeTimers=timerIds.length?await live.db`SELECT DISTINCT ON(payload->>'timerId') id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${turnId} AND control_id=ANY(${timerIds}) ORDER BY payload->>'timerId',id DESC`:[];
     const ccssToolIds=live.project.gameTools.filter(t=>t.type==='city-crime-scene'&&t.enabled).map(t=>t.id);
     const ccssEvents=ccssToolIds.length?await live.db`SELECT DISTINCT ON(control_id) id,control_id,event_type,payload FROM live_events WHERE project_id=${live.project.id} AND event_type='control' AND id > ${resetId} AND control_id=ANY(${ccssToolIds}) ORDER BY control_id,id DESC`:[];
     const activeCcss=ccssEvents.filter(event=>{try{return JSON.parse(String(event.payload?.outcomes?.[event.control_id]?.result||'{}')).kind!=='hide';}catch{return true;}});
@@ -381,6 +390,28 @@ export async function POST(request: Request, context: Context) {
     try{ await live.db`DELETE FROM live_timer_states WHERE project_id=${live.project.id}`; }catch{}
     const payload={at:Date.now()};
     const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-game','reset',${payload}) RETURNING id`;
+    return NextResponse.json({ok:true,id:Number(rows[0].id)});
+  }
+
+  // Reset Turn (Jessica, 2026-12-21): the host pushes this at the
+  // end of each turn to bring the overlay back to the beginning of
+  // a turn. Card tools only — the scoreboards, banks and audio are
+  // untouched, and the card rows stay: a 'clear' keeps the drawn
+  // question history, so the no-repeat rule survives a turn. The
+  // timer rows are deleted outright, so no stale running timer
+  // replays on the next load. The event is its own type: the
+  // overlay handles 'reset-turn' with its turn-scoped reset, never
+  // the full resetGame that would wipe the scores.
+  if(body.resetTurn){
+    const cardTypes=['question-card','blank-card','random-picker'];
+    for(const tool of live.project.gameTools){
+      if(tool.enabled&&tool.inOverlayBuild&&cardTypes.includes(tool.type)){
+        try{ await changeCard(live.db,live.project,tool.id,'clear'); }catch{}
+      }
+    }
+    try{ await live.db`DELETE FROM live_timer_states WHERE project_id=${live.project.id}`; }catch{}
+    const payload={at:Date.now()};
+    const rows=await live.db`INSERT INTO live_events(project_id,control_id,event_type,payload) VALUES(${live.project.id},'reset-turn','reset-turn',${payload}) RETURNING id`;
     return NextResponse.json({ok:true,id:Number(rows[0].id)});
   }
 

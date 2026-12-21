@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {overlayAssetStyle} from "./OverlayAsset";
-import {runSequence,loadSequenceProgress,saveSequenceProgress,isBackgroundMuteSequence,type SequenceProgress} from "../lib/sequences";
+import {runSequence,loadSequenceProgress,saveSequenceProgress,isBackgroundMuteSequence,sequenceDrivesCard,type SequenceProgress} from "../lib/sequences";
 import type { Project, ProjectEvent, GameTool, ProjectAsset } from "../lib/project";
 import {controlConnectionError} from "../lib/control-connections";
 import {mediaKind} from "../lib/board-design";
@@ -56,7 +56,15 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
    const isDraw=action==='draw'||action==='show'||action==='manual'||(action==='toggle'&&(previous.cleared||!previous.question));
    if(isDraw&&!drawProducedContent(p,tool,next))throw new Error('No question could be drawn. Add questions to this card system first.');
    const stored=scrubCardState(p,tool,next);
-   cardRef.current={...cardRef.current,[id]:stored};setCardStates(cardRef.current);savedCallback.current?.(cardRef.current);},[]);
+   cardRef.current={...cardRef.current,[id]:stored};setCardStates(cardRef.current);savedCallback.current?.(cardRef.current);
+   // A hide ends the round (Jessica, 2026-12-21): when the last
+   // card leaves the overlay, the question timer stops with it and
+   // goes back to its chosen value — otherwise the timer keeps
+   // counting underneath while hidden, and the next Start press
+   // only pauses a stale countdown instead of starting fresh.
+   // Only the question-target timer stops here: a clip card timing
+   // in its own spot is untouched by a question card hiding.
+   if(['question-card','blank-card','random-picker'].includes(tool.type)&&cardPhase(p,tool,previous)!=='hidden'&&cardPhase(p,tool,stored)==='hidden'&&!isAnyCardShowing(p,cardRef.current)){let stopped=false;for(const t of p.gameTools){if(t.enabled&&t.type==='countdown'){const prev=timerStates.current[t.id];if(prev&&(prev.visible||prev.running)&&(prev.target??'question')!=='clip'){const seconds=(prev.seconds??Number(t.config.seconds))||30;timerStates.current[t.id]={visible:false,running:false,remaining:seconds,seconds,at:Date.now(),target:prev.target??'question'};stopped=true;}}}if(stopped)setTimerVersion(v=>v+1);}},[]);
   const bankRef=useRef<Record<string,BankState>>({});
   const [bankStates,setBankStates]=useState<Record<string,BankState>>({});
   const bankCommand=useCallback((id:string,action:BankAction,pressValue?:number)=>{const p=latest.current,tool=p?.gameTools.find(t=>t.id===id&&t.type==='bank'&&t.enabled);if(!p||!tool)throw new Error('Bank unavailable.');const next=bankTransition(bankRef.current[id]||freshBankState(tool.config),action,Date.now(),{pressValue,roundSeconds:tool.config.roundSeconds});bankRef.current={...bankRef.current,[id]:next};setBankStates(bankRef.current);},[]);
@@ -79,6 +87,25 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
   const [sequenceRunning,setSequenceRunning]=useState(false),[sequenceError,setSequenceError]=useState("");
   const stopSequence=useCallback(()=>{sequence.current?.abort();setSequenceRunning(false);},[]);
   const resetGame=useCallback(()=>{const p=latest.current;if(!p)return;sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];timerStates.current={};coinPhases.current={};trivia.current={};spinCounts.current={};setRuns([]);setBackgroundKey(null);setBackgroundOnly(false);setBackgroundMuted(false);for(const c of p.controls){if(isBackgroundMuteSequence(p,c)){delete sequenceProgress[c.id];}}saveSequenceProgress(sequenceProgress);setFlash(false);const next={...cardRef.current};for(const tool of p.gameTools){if(tool.enabled&&(infoTypes.includes(tool.type)||['question-card','blank-card','random-picker'].includes(tool.type)))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'new-game',Date.now()));}cardRef.current=next;setCardStates(next);savedCallback.current?.(next);const banks={...bankRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='bank')banks[tool.id]=bankTransition(bankRef.current[tool.id]||freshBankState(tool.config),'new-game',Date.now(),{roundSeconds:tool.config.roundSeconds,pressValue:tool.config.pressValue});}bankRef.current=banks;setBankStates(banks);const decks={...deckRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='dj-deck')decks[tool.id]={...freshDjState(),visible:deckRef.current[tool.id]?.visible??false};}deckRef.current=decks;setDeckStates(decks);const sounds={...soundRef.current};for(const tool of p.gameTools){if(tool.enabled&&tool.type==='sound-board')sounds[tool.id]={...freshSoundBoardState(),visible:soundRef.current[tool.id]?.visible??false,volume:soundVolume(soundRef.current[tool.id])};}soundRef.current=sounds;setSoundStates(sounds);},[]);
+  const resetTurn=useCallback(()=>{const p=latest.current;if(!p)return;
+   // Reset Turn (Jessica, 2026-12-21): the host pushes this at
+   // the end of each turn to bring the overlay back to the
+   // beginning of a turn — backdrop and category list, clean —
+   // so a stale card, timer or button position cannot break the
+   // next turn. This is NOT Reset Game: the scoreboards (strikes,
+   // immunity, scores), the banks, the wheel total, the soundboard
+   // and the question history all stay exactly as they are.
+   sequence.current?.abort();setSequenceRunning(false);setSequenceError('');timers.current.forEach(clearTimeout);timers.current=[];
+   timerStates.current={};setTimerVersion(v=>v+1);setRuns([]);setBackgroundOnly(false);setFlash(false);
+   // Every card button goes back to press 1: a card-driving
+   // sequence keeps only its saved step, so dropping it resyncs
+   // the button. Wheel and mute sequences keep their positions
+   // (both resync from the overlay on their next press).
+   for(const c of p.controls){if(sequenceDrivesCard(p,c))delete sequenceProgress[c.id];}
+   saveSequenceProgress(sequenceProgress);
+   const next={...cardRef.current};
+   for(const tool of p.gameTools){if(tool.enabled&&['question-card','blank-card','random-picker'].includes(tool.type))next[tool.id]=scrubCardState(p,tool,cardTransition(p,tool,cardRef.current[tool.id]||freshCardState(),'clear',Date.now()));}
+   cardRef.current=next;setCardStates(next);savedCallback.current?.(next);},[]);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const serial = useRef(0); const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const trivia = useRef<Record<string, number>>({});
@@ -400,7 +427,7 @@ export function useRuntimeActions(project: Project | null,onCardStates?:(states:
     visible: timerToolState?.visible ?? false,
     src: timerVideoSrc(timerToolState?.target ?? 'question', (timerToolState?.seconds ?? Number(timerTool.config.seconds)) || 30),
   } : null;
-  return { runs, backgroundKey, backgroundOnly, backgroundMuted, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
+  return { runs, backgroundKey, backgroundOnly, backgroundMuted, flash, fire, remove,cardStates,cardCommand,bankStates,bankCommand,deckStates,deckCommand,soundStates,soundCommand,sequenceRunning,sequenceError,stopSequence,resetGame,resetTurn,onTimerExpired:(toolId:string)=>timerExpiredCallback.current?.(toolId),timerVideo };
 }
 
 

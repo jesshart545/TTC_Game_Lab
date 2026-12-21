@@ -214,14 +214,21 @@ export default function QuestionCards({project,states}:{project:Project;states:R
   // a new card before hiding the old one — at the old zIndex 40
   // it sat below every text card at 50, so a Would You Rather
   // draw made while the trivia question was still up never
-  // appeared at all, Yippee staging test 2026-12-18). The timer
-  // and the scoreboard sit outside the image box, so nothing
-  // they need is covered.
+  // appeared at all, Yippee staging test 2026-12-18). The layer
+  // stack on the frame, lowest to highest: text cards at 50, this
+  // image frame at 51, the frame bands and the scoreboard marks at
+  // 52, the live timer video at 55. The frame wrapper is inset:0,
+  // so at the old zIndex 60 it covered the timer video: the timer
+  // counted underneath where nobody could see it, and the frozen
+  // 30:00 on screen was the frame art's own printed digits
+  // (Jessica, 2026-12-21). At 51 it stays above a text card,
+  // below the marks and bands, and below the timer — so the timer
+  // shows in its place on top of the frame.
   // The frame's title and dynamite bands (PR #298) layer in front
-  // of the card's edges — as siblings of the z-60 frame wrapper,
+  // of the card's edges — as siblings of the frame wrapper,
   // never inside it: inside that stacking context they would sit
   // above the live timer (z-55). At z-52 they stay below it.
-  return <Fragment key={tool.id}><div style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameUrl)})`,backgroundSize:'100% 100%',zIndex:60}}>{img}</div><FrameBands frameUrl={frameUrl}/></Fragment>;}
+  return <Fragment key={tool.id}><div style={{position:'absolute',inset:0,pointerEvents:'none',backgroundImage:`url(${JSON.stringify(frameUrl)})`,backgroundSize:'100% 100%',zIndex:51}}>{img}</div><FrameBands frameUrl={frameUrl}/></Fragment>;}
 
  // A picked card's own design never displaces the frame (PR #298):
  // the drawn item is the black card on the frame, whatever the

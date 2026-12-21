@@ -43,6 +43,7 @@ export default function PublishedProject() {
   const audio=useLiveAudio(slug);
   const fireRef = useRef(runtime.fire); fireRef.current = runtime.fire;
   const resetRef = useRef(runtime.resetGame); resetRef.current = runtime.resetGame;
+  const resetTurnRef = useRef(runtime.resetTurn); resetTurnRef.current = runtime.resetTurn;
   const [flash, setFlash] = useState(false); const [activeBackgroundKey, setActiveBackgroundKey] = useState<string | null>(null); const [activeTools, setActiveTools] = useState<any[]>([]); const [chainAsset, setChainAsset] = useState<ProjectAsset | null>(null); const [triviaQuestion, setTriviaQuestion] = useState<any>(null); const [triviaRevealed, setTriviaRevealed] = useState(false); const [triviaTool, setTriviaTool] = useState<any>(null); const [usedTrivia, setUsedTrivia] = useState<Record<string, boolean>>({});
   useEffect(() => {
     let cancelled = false;
@@ -72,6 +73,12 @@ export default function PublishedProject() {
           cursor = data.cursor;
           for (const event of data.events || []) {
             if (event.type === "reset") { resetRef.current(); setYoutubeState(null); setTriviaQuestion(null); setTriviaRevealed(false); setUsedTrivia({}); continue; }
+            // Reset Turn (Jessica, 2026-12-21): the host's
+            // end-of-turn reset — the overlay goes back to the
+            // beginning of a turn, and the clip card and the
+            // displayed trivia question go with it. The used-trivia
+            // marks stay: they are game progress, not turn state.
+            if (event.type === "reset-turn") { resetTurnRef.current(); setYoutubeState(null); setTriviaQuestion(null); setTriviaRevealed(false); continue; }
             if (event.type === "youtube" && event.payload) { setYoutubeState(event.payload as YouTubeState); continue; }
             if (event.type === "youtube-feedback") continue;
             if (event.type === "trivia" && event.payload) {

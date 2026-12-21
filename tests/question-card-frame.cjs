@@ -318,7 +318,15 @@ function compileQuestionCards() {
     assert.equal(container.querySelector('.fitted-card'), null, 'a Would You Rather image draw renders no black card');
     const frameDiv = img.parentElement;
     assert(frameDiv && frameDiv.style.backgroundImage.includes('frame.png'), 'the image sits directly on the frame image, with nothing between them');
-    assert.equal(frameDiv.style.zIndex, '60', 'the framed image layer sits above a text card still showing underneath');
+    // The frame layer sits above a text card still showing
+    // underneath (50) and below the frame bands and scoreboard
+    // marks (52) and the live timer video (55) — at the old z-60
+    // it covered the timer, so the timer counted underneath where
+    // nobody could see it (Jessica, 2026-12-21).
+    const frameZ = parseFloat(frameDiv.style.zIndex);
+    assert(frameZ > 50, `the framed image layer (zIndex ${frameZ}) sits above a text card still showing underneath`);
+    assert(frameZ < 52, `the framed image layer (zIndex ${frameZ}) sits below the frame bands and scoreboard marks (zIndex 52)`);
+    assert(frameZ < 55, `the framed image layer (zIndex ${frameZ}) sits below the live timer video (zIndex 55)`);
     assertFrameBands(container, 'the framed image');
     await unmount();
   }

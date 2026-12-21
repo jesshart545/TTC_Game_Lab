@@ -1,6 +1,6 @@
 import { getDb } from './db';
 import type { Project } from './project';
-import { cardTransition, drawProducedContent, freshCardState, publicCardState, scrubCardState, type CardAction, type CardState } from './question-cards';
+import { cardTransition, drawProducedContent, freshCardState, publicCardState, scrubCardState, cardPhase, isAnyCardShowing, type CardAction, type CardState } from './question-cards';
 let schema:Promise<unknown>|null=null;
 export async function ensureCards(db:NonNullable<ReturnType<typeof getDb>>){if(!schema)schema=db`CREATE TABLE IF NOT EXISTS live_cards (project_id TEXT NOT NULL, tool_id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, data JSONB NOT NULL, PRIMARY KEY(project_id,tool_id))`.catch(e=>{schema=null;throw e;});await schema;}
 export async function readCards(db:NonNullable<ReturnType<typeof getDb>>,project:Project,privateView=false){
@@ -35,6 +35,25 @@ export async function changeCard(db:NonNullable<ReturnType<typeof getDb>>,projec
  const stored=scrubCardState(project,tool,next);
  const updated=await db`UPDATE live_cards SET data=${stored},version=${stored.version} WHERE project_id=${project.id} AND tool_id=${toolId} AND version=${previous.version} RETURNING data`;
  if(!updated.length)throw new Error('Another question action just finished. Try again from the current question.');
+ // A hide ends the round (Jessica, 2026-12-21): when the last
+ // card leaves the overlay, the question timer stops with it and
+ // goes back to its chosen value — otherwise the next Start press
+ // only pauses a stale countdown instead of starting fresh. A
+ // clip card timing in its own spot is untouched, and a scoreboard
+ // or list action never stops the timer. The timer table may not
+ // exist yet (no timer press ever); a missing table is nothing to
+ // stop, so this is best-effort.
+ if((tool.type==='question-card'||tool.type==='blank-card'||tool.type==='random-picker')&&cardPhase(project,tool,stored)==='hidden'){
+  try{
+   const all=await db`SELECT tool_id,data FROM live_cards WHERE project_id=${project.id}`;
+   const states=Object.fromEntries(all.flatMap(r=>{const t=project.gameTools.find(x=>x.id===r.tool_id&&x.enabled);return t?[[r.tool_id,r.data as CardState]]:[];}));
+   if(!isAnyCardShowing(project,states)){
+    const timerRows=await db`SELECT tool_id,target FROM live_timer_states WHERE project_id=${project.id}`;
+    const now=Date.now();
+    for(const r of timerRows){if(r.target==='clip')continue;await db`UPDATE live_timer_states SET visible=FALSE, running=FALSE, remaining=COALESCE(duration, remaining), at=${now} WHERE project_id=${project.id} AND tool_id=${r.tool_id}`;}
+   }
+  }catch{/* no timer rows to stop */}
+ }
  return stored;
 }
 
