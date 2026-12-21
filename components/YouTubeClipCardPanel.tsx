@@ -27,9 +27,10 @@ import "./youtube.css";
  *  the staged card reaches the overlay.
  *
  *  The card button is permanently tied to the card id. It runs a
- *  three-press cycle driven by the LIVE card state (so it survives
- *  reloads and new tabs): display the staged card paused, play the
- *  displayed card, hide the card and restore the event content.
+ *  two-press cycle driven by the LIVE card state (so it survives
+ *  reloads and new tabs): display the staged card (and play it, so
+ *  the clip starts the moment the card appears), hide the card and
+ *  restore the event content. There is no separate play press.
  *  The wire actions are prepare (stage backstage), display, resume
  *  (play — the existing action for playing a paused clip), and hide.
  *

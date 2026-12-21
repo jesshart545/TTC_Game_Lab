@@ -7,15 +7,19 @@ const { clipCardRuntime, clipCardNextAction, clipCardCycleCommand, clipCardStepC
 
 // The Clip Card button (Jessica, 2026-12-20 15:56–16:03 CST): the staged
 // clip card never reached the overlay — pressing the button replayed
-// the Yippee Ki Yay drop video instead. The live chain pointed at the
-// drop video's play/stop controls, and the fix is locked at three
+// the Yippee Ki Yay drop video instead. The live chain pointed at
+// the drop video's play/stop controls, and the fix is locked at three
 // levels: the heal rewrites the button's chain to the canonical
-// clip-card steps (display → play → hide), the dashboards derive the
+// clip-card steps (display → hide — display plays, so the clip
+// starts the moment the card appears), the dashboards derive the
 // next step from the LIVE card state (so a press can never disagree
 // with what is staged), and the displayed card covers the background
 // full screen and stays up until the hide press — unlike the Yippee
 // clip and the opening sequence clip, which play on one press and
-// hide as soon as they finish.
+// hide as soon as they finish. There is no separate play press: the
+// 2026-12-20 17:35 deploy re-check found press 2 starting playback
+// instead of hiding the card, which is not the spec — press 1 shows
+// the card full screen, press 2 hides it.
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const DROP_KEY = 'projects/project-1794933069810/036fc087-27d7-4b32-8b49-8fa170901d5e-yippee-ki-yay-three-strikes-drop-psycho-1920x1080.mp4';
@@ -51,9 +55,9 @@ function liveShapedProject() {
   const seq = healed.controls.find(c => c.id === CLIP_CARD_SEQ_ID);
   assert(seq, 'the Clip Card sequence survives the heal');
   assert.equal(seq.sequenceMode, 'per-press', 'the Clip Card sequence stays one step per press');
-  assert.equal((seq.chain || []).length, 3, 'the Clip Card chain is the locked 3 steps');
+  assert.equal((seq.chain || []).length, 2, 'the Clip Card chain is the locked 2 steps');
   const stepActions = (seq.chain || []).map(s => healed.controls.find(c => c.id === s.refId)?.action);
-  assert.deepEqual(plain(stepActions), [YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_PLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION], 'the chain steps are display → play → hide, in order');
+  assert.deepEqual(plain(stepActions), [YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION], 'the chain steps are display → hide, in order');
   assert(!(seq.chain || []).some(s => s.refId === PLAY_DROP_ID || s.refId === STOP_DROP_ID), 'no Clip Card step points at the drop video controls any more');
   const stepControls = (seq.chain || []).map(s => healed.controls.find(c => c.id === s.refId));
   assert(stepControls.every(c => c && c.sequenceOnly), 'the Clip Card step controls are hidden from the dashboard remote');
@@ -74,11 +78,47 @@ function liveShapedProject() {
   assert.equal(healProjectDocument(healed), healed, 'healing a healed project returns the same reference');
   const other = healProjectDocument({ ...liveShapedProject(), id: 'project-other' });
   assert.equal(other.controls.find(c => c.id === CLIP_CARD_SEQ_ID)?.chain.length, 2, 'a non-Yippee project keeps its own chain untouched');
-  console.log('PASS: the heal rewrites the Clip Card chain from play/stop drop video to display/play/hide, and leaves the Drop button and Play Opener untouched.');
+  console.log('PASS: the heal rewrites the Clip Card chain from play/stop drop video to display/hide, and leaves the Drop button and Play Opener untouched.');
+}
+
+// 1b. A chain healed before this change (three steps, with a play
+// step) heals to the two steps on the next heal — and the play
+// step control is left in place, hidden and unreferenced, exactly
+// like the old placeholder steps the seed never deletes.
+{
+  const stale = liveShapedProject();
+  const healedOnce = healProjectDocument(stale);
+  const seq = healedOnce.controls.find(c => c.id === CLIP_CARD_SEQ_ID);
+  assert.equal((seq.chain || []).length, 2, 'the healed chain has two steps, not three');
+  const playControl = healedOnce.controls.find(c => c.action === YOUTUBE_CLIP_CARD_PLAY_ACTION);
+  assert(!playControl, 'no play step control is minted by the two-step heal');
+  // A project whose chain is still the old three steps (healed by
+  // the previous build, before this change) heals to two steps.
+  const threeStep = liveShapedProject();
+  threeStep.controls.push(
+    { id: 'old-display', label: 'Show Clip Card', action: YOUTUBE_CLIP_CARD_DISPLAY_ACTION, detail: '', sequenceOnly: true },
+    { id: 'old-play', label: 'Play Clip Card', action: YOUTUBE_CLIP_CARD_PLAY_ACTION, detail: '', sequenceOnly: true },
+    { id: 'old-hide', label: 'Hide Clip Card', action: YOUTUBE_CLIP_CARD_HIDE_ACTION, detail: '', sequenceOnly: true },
+  );
+  const seq3 = threeStep.controls.find(c => c.id === CLIP_CARD_SEQ_ID);
+  seq3.chain = [
+    { id: 'c1', kind: 'control', refId: 'old-display', label: 'Clip Card · Display staged card', timing: { mode: 'immediate' } },
+    { id: 'c2', kind: 'control', refId: 'old-play', label: 'Clip Card · Play card', timing: { mode: 'immediate' } },
+    { id: 'c3', kind: 'control', refId: 'old-hide', label: 'Clip Card · Hide card', timing: { mode: 'immediate' } },
+  ];
+  const migrated = healProjectDocument(threeStep);
+  const seq2 = migrated.controls.find(c => c.id === CLIP_CARD_SEQ_ID);
+  assert.equal((seq2.chain || []).length, 2, 'the old three-step chain heals to two steps');
+  assert.deepEqual(plain((seq2.chain || []).map(x => migrated.controls.find(c => c.id === x.refId)?.action)), [YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION], 'the migrated chain is display → hide');
+  assert.equal(seq2.chain[1].id, 'c3', 'the hide step keeps the old hide step id across the migration');
+  const orphan = migrated.controls.find(c => c.id === 'old-play');
+  assert(orphan && orphan.sequenceOnly, 'the stale play step control stays, hidden and unreferenced — the seed never deletes controls');
+  assert(!(seq2.chain || []).some(x => x.refId === 'old-play'), 'no migrated chain step points at the stale play control');
+  console.log('PASS: a stale three-step Clip Card chain heals to display/hide, and the play step control is left hidden and unreferenced.');
 }
 
 // 2. The next press is derived from the LIVE card state, and the
-// command it sends is the YouTube display/resume/hide command.
+// command it sends is the YouTube display/hide command.
 {
   const card = { ...defaultYoutubeClipCard(), currentClip: { videoId: 'abcdefghijk', title: 'Test clip', startSeconds: 0, durationSeconds: 30, fit: 'contain', scale: 1, offsetX: 0, offsetY: 0, volume: 80, muted: false } };
   const base = { card, videoId: 'abcdefghijk', title: 'Test clip', start: 0, end: 30, position: 0, at: Date.now(), volume: 80, playbackId: 'card-p1' };
@@ -92,21 +132,21 @@ function liveShapedProject() {
   assert.equal(clipCardRuntime(held), 'held', 'a card past its configured duration is held, still up');
   assert.equal(clipCardRuntime(null), 'empty', 'no state is empty');
   assert.equal(clipCardNextAction('staged'), 'display', 'staged → display');
-  assert.equal(clipCardNextAction('displayed'), 'play', 'displayed → play');
+  assert.equal(clipCardNextAction('displayed'), 'hide', 'displayed → hide — there is no separate play press');
   assert.equal(clipCardNextAction('playing'), 'hide', 'playing → hide');
   assert.equal(clipCardNextAction('held'), 'hide', 'held → hide');
   assert.equal(clipCardNextAction('empty'), null, 'empty → no next step');
-  assert.deepEqual(plain(clipCardCycleCommand(staged)), { action: 'display', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the staged card is displayed paused');
-  assert.deepEqual(plain(clipCardCycleCommand(displayed)), { action: 'resume' }, 'the displayed card is played with resume');
+  assert.deepEqual(plain(clipCardCycleCommand(staged)), { action: 'display', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the staged card is displayed — and the display plays it');
+  assert.deepEqual(plain(clipCardCycleCommand(displayed)), { action: 'hide', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the displayed card is hidden on the next press — no play step');
   assert.deepEqual(plain(clipCardCycleCommand(playing)), { action: 'hide', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the playing card is hidden');
   assert.deepEqual(plain(clipCardCycleCommand(held)), { action: 'hide', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the held card is hidden too — it never hides on its own');
   assert.equal(clipCardCycleCommand(null), null, 'nothing staged means no command — the host stages a clip first');
   assert.equal(clipCardCycleCommand({ ...base, action: 'stop' }), null, 'a stopped card is empty');
   assert.deepEqual(plain(clipCardStepCommand(YOUTUBE_CLIP_CARD_DISPLAY_ACTION)), { action: 'display', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the display step sends display');
-  assert.deepEqual(plain(clipCardStepCommand(YOUTUBE_CLIP_CARD_PLAY_ACTION)), { action: 'resume' }, 'the play step sends resume');
+  assert.deepEqual(plain(clipCardStepCommand(YOUTUBE_CLIP_CARD_PLAY_ACTION)), { action: 'resume' }, 'a stale play step still resumes — kept so an old chain never errors');
   assert.deepEqual(plain(clipCardStepCommand(YOUTUBE_CLIP_CARD_HIDE_ACTION)), { action: 'hide', cardId: YOUTUBE_CLIP_CARD_ID, region: 'US' }, 'the hide step sends hide');
   assert.equal(clipCardStepCommand('asset.show.x'), null, 'an unknown step action sends nothing');
-  console.log('PASS: the Clip Card cycle is display → play → hide from the live card state, and empty has no command.');
+  console.log('PASS: the Clip Card cycle is display → hide from the live card state, and empty has no command.');
 }
 
 // 3 and 6 (async: the runtime fire and the overlay render) run below,
@@ -125,7 +165,13 @@ function liveShapedProject() {
   assert(published.includes("await post({ youtube: command })"), 'the published Clip Card press posts a YouTube command, not a control event');
   assert(published.includes("clipCardStepCommand(control.action)"), 'the published dashboard translates a fired Clip Card step into its YouTube command');
   assert(published.includes("/youtube?mode=status"), 'the published dashboard reads the live YouTube state from the status endpoint');
-  console.log('PASS: both dashboards run the Clip Card button from the live card state and post YouTube commands, never control events.');
+  // Display plays: the clip starts the moment the card appears, in
+  // the draft preview and on the live route — there is no separate
+  // play press.
+  const route = fs.readFileSync('app/api/live/[slug]/route.ts', 'utf8');
+  assert(route.includes('=== "display" ? "play" : "pause"'), 'the live route plays the clip the moment the card is displayed');
+  assert(staging.includes('=== "display" ? "play" : "pause"'), 'the draft preview plays the clip the moment the card is displayed');
+  console.log('PASS: both dashboards run the Clip Card button from the live card state and post YouTube commands, never control events; display plays.');
 }
 
 // 5. One press plays the Yippee clip and the opening sequence clip,
@@ -180,7 +226,13 @@ function liveShapedProject() {
   assert.equal((await settled).ok, true, 'the Clip Card sequence fires without error');
   assert.deepEqual(received.map(c => c.action), [YOUTUBE_CLIP_CARD_DISPLAY_ACTION], 'press 1 reaches the dashboard callback as the display step — not the drop video');
   assert.equal(render().runs.length, 0, 'the step adds no runtime run: nothing plays on the overlay from fire() itself');
-  console.log('PASS: firing the Clip Card sequence routes the display step to the dashboard callback and adds no run.');
+  // Press 2 is the hide step — two presses, no play step in between.
+  const settled2 = render().fire(seq);
+  assert(settled2 && typeof settled2.then === 'function', 'press 2 returns its outcome');
+  assert.equal((await settled2).ok, true, 'press 2 succeeds');
+  assert.deepEqual(received.map(c => c.action), [YOUTUBE_CLIP_CARD_DISPLAY_ACTION, YOUTUBE_CLIP_CARD_HIDE_ACTION], 'press 2 reaches the dashboard callback as the hide step');
+  assert.equal(render().runs.length, 0, 'the hide step adds no runtime run either');
+  console.log('PASS: firing the Clip Card sequence routes display then hide to the dashboard callback and adds no run.');
 }
 
 // 6. The displayed Clip Card covers the background full screen and
@@ -200,11 +252,11 @@ dom.window.YT = { Player: FakePlayer };
 const Player = compile('components/YouTubeOverlayPlayer.tsx').default;
 const statuses = [];
 const card = { ...defaultYoutubeClipCard(), currentClip: { videoId: 'abcdefghijk', title: 'Test clip', startSeconds: 0, durationSeconds: 30, fit: 'contain', scale: 1, offsetX: 0, offsetY: 0, volume: 80, muted: false } };
-const cardState = { action: 'pause', backstage: false, card, videoId: 'abcdefghijk', title: 'Test clip', start: 0, end: 30, position: 0, at: Date.now(), volume: 80, playbackId: 'card-p1' };
+const cardState = { action: 'play', backstage: false, card, videoId: 'abcdefghijk', title: 'Test clip', start: 0, end: 30, position: 0, at: Date.now(), volume: 80, playbackId: 'card-p1' };
 const playerRoot = createRoot(document.getElementById('player-root'));
 const cardSection = () => document.querySelector('[aria-label="YouTube Clip Card"]');
 await React.act(async () => { playerRoot.render(React.createElement(Player, { state: cardState, onStatus: feedback => statuses.push(feedback.status) })); });
-let waited = 0; while (!statuses.includes('paused') && waited < 10000) { await React.act(async () => { await sleep(100); }); waited += 100; }
+let waited = 0; while (!statuses.includes('playing') && !statuses.includes('playing-muted') && waited < 10000) { await React.act(async () => { await sleep(100); }); waited += 100; }
 assert(cardSection(), 'the displayed card renders on the overlay');
 assert.equal(cardSection().style.position, 'absolute', 'the card section is positioned over the overlay');
 assert(['inset', 'top'].some(k => { const v = cardSection().style.getPropertyValue(k); return v === '0px' || v === '0'; }), 'the card section reaches every edge of the overlay — full screen');
@@ -229,5 +281,23 @@ await React.act(async () => { playerRoot.render(React.createElement(Player, { st
 assert(!cardSection(), 'no clip card state means no card on the overlay');
 await React.act(async () => playerRoot.unmount());
 console.log('PASS: the displayed Clip Card covers the background full screen, stays up when its clip finishes, and hides only on the hide press.');
+
+// 7. A displayed card hides the background; a backstage card does
+// not — the original background is hidden behind the card, and it
+// comes back when the card hides. (The 2026-12-20 17:35 re-check
+// read the frame art's own baked-in title, helicopter, skyline and
+// flames as "the background still visible" — that imagery is in
+// the frame art PNG itself, not the looping backdrop: the backdrop
+// is not rendered while a card is displayed, and the opaque card
+// section covers the whole overlay.)
+{
+  const { overlayBackgroundHidden } = load('lib/overlay-background.ts');
+  const emptyProject = { gameTools: [] };
+  assert.equal(overlayBackgroundHidden(emptyProject, {}, { ...cardState, action: 'play', backstage: false }, false), true, 'a displayed playing card hides the background');
+  assert.equal(overlayBackgroundHidden(emptyProject, {}, { ...cardState, action: 'pause', backstage: false }, false), true, 'a displayed paused card hides the background too');
+  assert.equal(overlayBackgroundHidden(emptyProject, {}, { ...cardState, action: 'pause', backstage: true }, false), false, 'a backstage card leaves the background up');
+  assert.equal(overlayBackgroundHidden(emptyProject, {}, null, false), false, 'no card leaves the background up');
+  console.log('PASS: a displayed Clip Card hides the background; a backstage card leaves it up.');
+}
 dom.window.close();
 })().catch(e => { console.error(e); try { dom.window.close(); } catch {} process.exit(1); });
