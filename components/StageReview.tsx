@@ -554,15 +554,17 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 small and tight, so the whole control block fits on
                 one page with no scrolling and no overlapping
                 buttons. (Jessica, 2026-12-21 20:06–20:08 CST):
-                the timer picker and the scoreboard ride INSIDE
-                the overlay controls box now — the scoreboard above
-                the timer buttons, the timer buttons at the very
-                bottom under "Gamer Timer settings" — because the
-                scoring fits there too when its buttons stay small.
-                The YouTube search and staging area stays below —
-                scrolling to set it up is fine — but nothing the
-                host presses mid-game lives down there. Nothing is
-                removed, only shrunk. */}
+                the scoreboard rides INSIDE the overlay controls
+                box, its buttons kept small. (Jessica, 2026-12-22):
+                the sound board box is cut down to end right below
+                its pads, and the timer-value picker sits in the
+                right column below the sound board, in the space
+                that was empty inside the stretched sound board
+                box — under "Gamer Timer settings". The YouTube
+                search and staging area stays below — scrolling to
+                set it up is fine — but nothing the host presses
+                mid-game lives down there. Nothing is removed,
+                only shrunk. */}
             <div className="dash-top-controls" aria-label="Live host controls — everything at hand">
             <div className="dash-control-box" aria-label="Overlay controls">
             {visibleControls.length > 0 && <div className="dash-zone-label" aria-hidden="true">Show controls</div>}
@@ -609,11 +611,22 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 clip video, never the timer. */}
             {youtube && <><div className="dash-zone-label" aria-hidden="true">Clip</div><YouTubeLiveControls onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} /></>}
             {/* The scoring panel (Jessica, 2026-12-21 20:07–20:08
-                CST): the scoreboard rides in this box too, above
-                the timer buttons, its own buttons kept small so
-                both fit. The sound board stays in its own box
+                CST): the scoreboard rides in this box, its own
+                buttons kept small. The timer buttons ride in the
+                right column below the sound board (Jessica,
+                2026-12-22). The sound board stays in its own box
                 beside this one. */}
             {dashboardScoreboard?.()}
+            </div>
+            {/* The right column (Jessica, 2026-12-22): the sound
+                board box is cut down to end right below its pads,
+                and the timer-value picker sits below it in the
+                space that was empty inside the stretched sound
+                board box — so the host reaches the timer without
+                scrolling, and the sound board box has no empty
+                space inside it. */}
+            <div className="dash-right-column">
+            {dashboardTopExtras?.()}
             {/* The timer-value picker (Jessica, 2026-12-18; always
                 on the dashboard since 2026-12-20): the host picks
                 5/10/15/20/30 here, and the single timer button then
@@ -624,13 +637,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 calling a card or between cards. It is always on the
                 dashboard now, whenever the timer tool exists. The
                 picker renders nothing for a timer with no value
-                buttons, so other projects are untouched. It sits at
-                the bottom of this box, under "Gamer Timer settings"
-                (Jessica, 2026-12-21 20:06 CST — her exact words
-                for the label). */}
+                buttons, so other projects are untouched. It sits in
+                the right column below the sound board, under
+                "Gamer Timer settings" (Jessica, 2026-12-21 20:06
+                CST — her exact words for the label). */}
             {timerTool && (<><div className="dash-zone-label" aria-hidden="true">Gamer Timer settings</div><TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} target={timerTarget} /></>)}
             </div>
-            {dashboardTopExtras?.()}
             </div>
             {youtube && (
               <div className="youtube-draft-testing">

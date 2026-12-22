@@ -473,27 +473,33 @@
    stays too. Nothing is removed or dropped, only shrunk to fit:
    every control stays, every group stays, each in its own clearly
    separated box. (Jessica, 2026-12-21 20:06–20:08 CST): the
-   timer-value picker and the scoreboard ride INSIDE the overlay
-   controls box now — the scoreboard above the timer buttons, the
-   timer buttons at the very bottom under "Gamer Timer settings"
-   (her exact words for the label) — because the scoring fits
-   there too when its buttons stay small, and the host then has
-   everything at hand in the one box. The boxes sit, top to
+   scoreboard rides INSIDE the overlay controls box now —
+   because the scoring fits there when its buttons stay small.
+   (Jessica, 2026-12-22): the sound board box is cut down to
+   end right below its pads, and the timer-value picker sits in
+   the right column below the sound board, in the space that was
+   empty inside the stretched sound board box — under "Gamer
+   Timer settings" (her exact words for the label) — so the host
+   reaches the timer without scrolling. The boxes sit, top to
    bottom: the overlay controls box (show keys, clip key,
-   scoreboard, timer) and the sound board box side by side on the
-   top row. Below all of that, the YouTube search and staging
-   area stays where it is — scrolling to reach it is fine. The
-   whole control block fits on one page at 1920x959 with no
-   scrolling and no overlapping buttons: the keys are big enough
-   to press and small enough to all fit. A saved button appearance
-   still wins: its inline background, color, font size and radius
-   stand, because these rules only shrink the chrome around a
-   key — padding, height, gaps — which no appearance carries. */
+   scoreboard) and the right column (sound board, then timer)
+   side by side on the top row. Below all of that, the YouTube
+   search and staging area stays where it is — scrolling to
+   reach it is fine. The whole control block fits on one page
+   at 1920x959 with no scrolling and no overlapping buttons:
+   the keys are big enough to press and small enough to all
+   fit. A saved button appearance still wins: its inline
+   background, color, font size and radius stand, because these
+   rules only shrink the chrome around a key — padding, height,
+   gaps — which no appearance carries. */
 /* Fit at 1920x959 (2026-12-21): every gap and shell in the top
    zone is tightened a little more — the boxes sit closer, the
-   keys are a touch shorter, the pads a touch smaller — so the
-   timer picker and the scoreboard both clear the fold with room
-   to spare. Nothing is removed, nothing changes what it does. */
+   keys are a touch shorter, the pads a touch smaller. (Jessica,
+   2026-12-22): the timer picker now sits in the right column
+   below the sound board, in the space that was empty inside the
+   stretched sound board box — so it clears the fold instead of
+   sitting at the bottom of the taller left box below it.
+   Nothing is removed, nothing changes what it does. */
 .dash-remote .dash-top-controls {
   display: grid;
   gap: 4px;
@@ -519,12 +525,29 @@
   font-size: 10px;
 }
 
+/* The right column (Jessica, 2026-12-22): the sound board box
+   is cut down to end right below its pads, and the timer-value
+   picker sits below it in the space that was empty inside the
+   stretched sound board box. The column packs its contents at
+   the top and is only as tall as they are — it never stretches
+   to the row height, so the sound board box ends right below
+   the last row of pads and the timer sits in the space below
+   it, not at the bottom of the left box below the fold. */
+.dash-remote .dash-top-controls > .dash-right-column {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  align-self: start;
+  min-width: 0;
+}
+
 /* At a wide viewport the two top boxes sit side by side — the
-   overlay controls on the left, the sound board on the right.
-   The timer picker and the scoreboard ride inside the left box
-   now (Jessica, 2026-12-21 20:06–20:08 CST), not as rows below
-   it — so there are no full-width rows left to place. Below
-   that width the boxes stack in the same order, so nothing ever
+   overlay controls on the left, the sound board on the right
+   with the timer picker below it in the same right column.
+   The scoreboard rides inside the left box (Jessica,
+   2026-12-21 20:06–20:08 CST), not as a row below it — so
+   there are no full-width rows left to place. Below that
+   width the boxes stack in the same order, so nothing ever
    overlaps and nothing is lost. */
 @media (min-width: 1100px) {
   .dash-remote .dash-top-controls {
@@ -536,7 +559,7 @@
     grid-row: 1;
   }
 
-  .dash-remote .dash-top-controls > .card-host.sound-host {
+  .dash-remote .dash-top-controls > .dash-right-column {
     grid-column: 2;
     grid-row: 1;
   }

@@ -9,19 +9,21 @@ const fs = require('node:fs');
 // clearly that group: the overlay controls in their box, the
 // sound board in its box — and the little display box that tells
 // what the wheel drew stays too. (Jessica, 2026-12-21 20:06–
-// 20:08 CST): the timer-value picker and the scoreboard ride
-// INSIDE the overlay controls box now — the scoreboard above the
-// timer buttons, the timer buttons at the very bottom under
-// "Gamer Timer settings" — because the scoring fits there too
-// when its buttons stay small. Nothing is removed or dropped,
-// only shrunk to fit. Top to bottom: the overlay controls box
-// (show keys, clip key, scoreboard, timer) and the sound board
-// box side by side on the top row. Below all of that, the
-// YouTube search and staging area stays where it is — scrolling
-// to reach it is fine. The whole control block fits on one page
-// at 1920x959 with no scrolling and no overlapping buttons: the
-// keys are big enough to press and small enough to all fit. And
-// the wiring is never touched — only sizes, spacing, padding,
+// 20:08 CST): the scoreboard rides INSIDE the overlay controls
+// box now, its buttons kept small. (Jessica, 2026-12-22): the
+// sound board box is cut down to end right below its pads, and
+// the timer-value picker sits in the right column below the
+// sound board, in the space that was empty inside the stretched
+// sound board box — under "Gamer Timer settings". Nothing is
+// removed or dropped, only shrunk to fit. Top to bottom: the
+// overlay controls box (show keys, clip key, scoreboard) and
+// the right column (sound board, then timer) side by side on
+// the top row. Below all of that, the YouTube search and
+// staging area stays where it is — scrolling to reach it is
+// fine. The whole control block fits on one page at 1920x959
+// with no scrolling and no overlapping buttons: the keys are
+// big enough to press and small enough to all fit. And the
+// wiring is never touched — only sizes, spacing, padding,
 // gaps, fonts, and which box goes where.
 
 const review = fs.readFileSync('components/StageReview.tsx', 'utf8');
@@ -46,33 +48,42 @@ function ruleBody(source, selector) {
 }
 
 // (a) The boxes: one box per control group, in Jessica's order —
-// overlay controls box and sound board box side by side on the
-// top row, and the timer picker and the scoreboard ride inside
-// the overlay controls box now, not as rows below it.
+// overlay controls box and right column side by side on the
+// top row. The scoreboard rides inside the overlay controls
+// box, not as a row below it. The sound board box is cut down
+// to end right below its pads, and the timer picker sits in
+// the right column below the sound board, in the space that
+// was empty — not as a row below the top row, and not at the
+// bottom of the left box below the fold.
 assert(css.includes('.dash-remote .dash-control-box {'), 'the overlay controls ride in their own little box');
 assert(ruleBody(css, '.dash-remote .dash-control-box {').includes('border: 1px solid'), 'the box wears the little remote shell: a border');
 assert(ruleBody(css, '.dash-remote .dash-control-box {').includes('border-radius: 16px'), 'the box wears the little remote shell: rounded corners');
 assert(ruleBody(css, '.dash-remote .dash-top-controls {').includes('display: grid'), 'the top zone is a grid of boxes');
-assert(css.includes('@media (min-width: 1100px)'), 'the two top boxes sit side by side at a wide viewport');
+assert(css.includes('@media (min-width: 1100px)'), 'the two top columns sit side by side at a wide viewport');
 const wide = css.slice(css.indexOf('@media (min-width: 1100px)'));
-assert(wide.includes('grid-template-columns: 1.25fr 1fr'), 'the top row is two boxes: overlay controls, then sound board');
+assert(wide.includes('grid-template-columns: 1.25fr 1fr'), 'the top row is two columns: overlay controls, then the right column');
 assert(ruleBody(wide, '.dash-remote .dash-top-controls > .dash-control-box {').includes('grid-column: 1'), 'the overlay controls box is the left box on the top row');
-assert(ruleBody(wide, '.dash-remote .dash-top-controls > .card-host.sound-host {').includes('grid-column: 2'), 'the sound board box is the right box on the top row');
-assert(!css.includes('.dash-remote .dash-top-controls > .timer-value-picker {'), 'the timer picker is no longer a full-width row below the top row — it rides inside the box');
+assert(ruleBody(wide, '.dash-remote .dash-top-controls > .dash-right-column {').includes('grid-column: 2'), 'the right column is the right column on the top row');
+assert(!css.includes('.dash-remote .dash-top-controls > .card-host.sound-host {'), 'the sound board is no longer a direct grid item stretched to the row height — it rides inside the right column now');
+assert(ruleBody(css, '.dash-remote .dash-top-controls > .dash-right-column {').includes('align-content: start'), 'the right column packs its contents at the top');
+assert(ruleBody(css, '.dash-remote .dash-top-controls > .dash-right-column {').includes('align-self: start'), 'the right column is only as tall as its contents — the sound board box ends right below its pads');
+assert(!css.includes('.dash-remote .dash-top-controls > .timer-value-picker {'), 'the timer picker is no longer a full-width row below the top row — it rides in the right column');
 assert(!css.includes('.dash-remote .dash-top-controls > .card-host:not(.sound-host):not(.timer-value-picker) {'), 'the scoreboard is no longer a full-width row below the top row — it rides inside the box');
 
 // The staging dashboard wraps its overlay controls in the box,
-// in order: box, show keys, clip key, scoreboard, timer picker
-// under "Gamer Timer settings", box close — and the sound board
-// outside the box.
+// in order: box, show keys, clip key, scoreboard, box close —
+// then the right column with the sound board and, below it,
+// the timer picker under "Gamer Timer settings".
 assert(reviewTop.includes('<div className="dash-control-box" aria-label="Overlay controls">'), 'the staging dashboard wraps its overlay controls in the box');
 assert(reviewTop.indexOf('dash-control-box') < reviewTop.indexOf('dashboard-preview-buttons'), 'the staging box opens before the show keys');
 assert(reviewTop.indexOf('dashboard-preview-buttons') < reviewTop.indexOf('<YouTubeLiveControls'), 'the staging show keys come before the clip key inside the box');
 assert(reviewTop.indexOf('<YouTubeLiveControls') < reviewTop.indexOf('dashboardScoreboard?.()'), 'the staging clip key comes before the scoreboard inside the box');
-assert(reviewTop.indexOf('dashboardScoreboard?.()') < reviewTop.indexOf('Gamer Timer settings'), 'the staging scoreboard comes before the timer settings label inside the box');
-assert(reviewTop.indexOf('Gamer Timer settings') < reviewTop.indexOf('<TimerValuePicker'), 'the staging timer settings label sits directly above the timer picker inside the box');
-assert(reviewTop.indexOf('</div>', reviewTop.indexOf('<TimerValuePicker')) < reviewTop.indexOf('dashboardTopExtras?.()'), 'the staging box closes after the timer picker, before the sound board outside it');
-assert(reviewTop.includes('dashboardTopExtras?.()'), 'the staging sound board still renders in the top zone, outside the box');
+assert(reviewTop.indexOf('dashboardScoreboard?.()') < reviewTop.indexOf('dash-right-column'), 'the staging scoreboard comes before the right column');
+assert(reviewTop.indexOf('dash-right-column') < reviewTop.indexOf('dashboardTopExtras?.()'), 'the staging right column opens before the sound board');
+assert(reviewTop.indexOf('dashboardTopExtras?.()') < reviewTop.indexOf('Gamer Timer settings'), 'the staging sound board comes before the timer settings label inside the right column');
+assert(reviewTop.indexOf('Gamer Timer settings') < reviewTop.indexOf('<TimerValuePicker'), 'the staging timer settings label sits directly above the timer picker inside the right column');
+assert(reviewTop.includes('dashboardTopExtras?.()'), 'the staging sound board still renders in the top zone, in the right column');
+assert(!reviewTop.slice(reviewTop.indexOf('dash-control-box'), reviewTop.indexOf('dash-right-column')).includes('<TimerValuePicker'), 'the staging timer picker is no longer inside the overlay-controls box — it rides in the right column now');
 const stageScoreboard = page.slice(page.indexOf('dashboardScoreboard={()=><>'), page.indexOf(' dashboardTopExtras=', page.indexOf('dashboardScoreboard')));
 assert(stageScoreboard.includes('GameInfoHostPanel'), 'the staging scoreboard is passed separately so it can ride in the box');
 const stageTopExtras = page.slice(page.indexOf('dashboardTopExtras={()=><>'), page.indexOf(' dashboardExtras={()=><>', page.indexOf('dashboardTopExtras')));
@@ -84,9 +95,11 @@ assert(publishedTop.includes('<div className="dash-control-box" aria-label="Over
 assert(publishedTop.indexOf('dash-control-box') < publishedTop.indexOf('published-controls'), 'the published box opens before the show keys');
 assert(publishedTop.indexOf('published-controls') < publishedTop.indexOf('<YouTubeLiveControls'), 'the published show keys come before the clip key inside the box');
 assert(publishedTop.indexOf('<YouTubeLiveControls') < publishedTop.indexOf('GameInfoHostPanel'), 'the published clip key comes before the scoreboard inside the box');
-assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('Gamer Timer settings'), 'the published scoreboard comes before the timer settings label inside the box');
-assert(publishedTop.indexOf('Gamer Timer settings') < publishedTop.indexOf('<TimerValuePicker'), 'the published timer settings label sits directly above the timer picker inside the box');
-assert(publishedTop.indexOf('</div>', publishedTop.indexOf('<TimerValuePicker')) < publishedTop.indexOf('SoundBoardHostPanel'), 'the published box closes after the timer picker, before the sound board outside it');
+assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('dash-right-column'), 'the published scoreboard comes before the right column');
+assert(publishedTop.indexOf('dash-right-column') < publishedTop.indexOf('SoundBoardHostPanel'), 'the published right column opens before the sound board');
+assert(publishedTop.indexOf('SoundBoardHostPanel') < publishedTop.indexOf('Gamer Timer settings'), 'the published sound board comes before the timer settings label inside the right column');
+assert(publishedTop.indexOf('Gamer Timer settings') < publishedTop.indexOf('<TimerValuePicker'), 'the published timer settings label sits directly above the timer picker inside the right column');
+assert(!publishedTop.slice(publishedTop.indexOf('dash-control-box'), publishedTop.indexOf('dash-right-column')).includes('<TimerValuePicker'), 'the published timer picker is no longer inside the overlay-controls box — it rides in the right column now');
 assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('SoundBoardHostPanel'), 'the published scoreboard still comes before the sound board');
 
 // Each box holds one control group: the panels already wear the
