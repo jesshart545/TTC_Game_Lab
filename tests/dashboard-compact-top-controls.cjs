@@ -52,8 +52,11 @@ assert(reviewTop.includes('dashboardTopExtras?.()'), 'the staging dashboard rend
 assert(page.includes('dashboardTopExtras={()=><>'), 'the staging page passes top extras to the review');
 const stageTopExtras = page.slice(page.indexOf('dashboardTopExtras={()=><>'), page.indexOf(' dashboardExtras={()=><>', page.indexOf('dashboardTopExtras')));
 assert(stageTopExtras.includes('SoundBoardHostPanel'), 'the sound board is a top extra on the staging dashboard');
-assert(stageTopExtras.includes('GameInfoHostPanel'), 'the scoring panel is a top extra on the staging dashboard');
-assert(!stageTopExtras.includes('PickerHostPanel') && !stageTopExtras.includes('DjDeckHostPanel'), 'only the sound board and scoring move up — pickers and the DJ deck stay below');
+assert(!stageTopExtras.includes('GameInfoHostPanel'), 'the scoring panel is no longer a top extra — it rides in the overlay-controls box now');
+assert(!stageTopExtras.includes('PickerHostPanel') && !stageTopExtras.includes('DjDeckHostPanel'), 'only the sound board stays in the top extras — pickers and the DJ deck stay below');
+assert(page.includes('dashboardScoreboard={()=><>'), 'the staging page passes the scoring panel separately so it can ride in the box');
+const stageScoreboard = page.slice(page.indexOf('dashboardScoreboard={()=><>'), page.indexOf(' dashboardTopExtras=', page.indexOf('dashboardScoreboard')));
+assert(stageScoreboard.includes('GameInfoHostPanel'), 'the scoring panel is passed through the scoreboard prop');
 assert(publishedTop.includes('SoundBoardHostPanel'), 'the sound board sits in the published top zone');
 assert(publishedTop.includes('GameInfoHostPanel'), 'the scoring panel sits in the published top zone');
 assert(published.split('t.type==="sound-board"').length - 1 === 1, 'the published dashboard renders the sound board once — up top, not below');

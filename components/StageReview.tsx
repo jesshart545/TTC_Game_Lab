@@ -186,13 +186,20 @@ type Props = {
   // The rest of the tool panels stay below with the YouTube search
   // and staging area, where scrolling is fine.
   dashboardTopExtras?: (toolId?: string) => ReactNode;
+  // The scoring panel (GameInfoHostPanel — the scoreboard) rides
+  // INSIDE the overlay-controls box (Jessica, 2026-12-21 20:07–
+  // 20:08 CST): she asked for the scoring in the box with the
+  // overlay controls, and for the timer buttons there too, keeping
+  // the scoring buttons small so both fit. The sound board stays
+  // in its own box beside this one, through dashboardTopExtras.
+  dashboardScoreboard?: (toolId?: string) => ReactNode;
   feedback?: string;
   ccssEntitled?: boolean;
   /** Open the project's full Library drawer (library unification). */
   onOpenLibrary?: () => void;
 };
 
-export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, onResetTurn, cardStates, backgroundMuted = false, timerTarget, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, dashboardTopExtras, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
+export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning, sequenceError, onStopSequence, onResetGame, onResetTurn, cardStates, backgroundMuted = false, timerTarget, liveControlIds, onSelect, focusControl, project, onChange, overlay, onTrigger, onWorkshop, onYoutubeCommand, youtubeState, youtubeFeedback, dashboardExtras, dashboardTopExtras, dashboardScoreboard, feedback, ccssEntitled = false, onOpenLibrary }: Props) {
   const currentProject = useRef(project); currentProject.current = project;
   const save = (next: Project) => { currentProject.current = next; onChange(next); };
   // The two reviews share ONE spot, on a toggle (Jessica's
@@ -539,18 +546,23 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
               and it always stays in the layout, even when empty. */}
           <div role="status" aria-live="polite" className="dash-screen">{sequenceError || feedback}</div>
           <div className="dashboard-canvas">
-            {!visibleControls.length && !dashboardExtras && !dashboardTopExtras && <p className="sr-empty">No buttons yet — ask Jewel to put your first control here.</p>}
+            {!visibleControls.length && !dashboardExtras && !dashboardTopExtras && !dashboardScoreboard && <p className="sr-empty">No buttons yet — ask Jewel to put your first control here.</p>}
             {/* The top of the remote: little remote-control boxes
                 (Jessica, 2026-12-21 17:29–17:33 CST). One box, one
                 control group: the overlay controls in their box
-                beside the sound board's box on the top row, the
-                timer picker directly below them, the scoreboard
-                below that — all small and tight, so the whole
-                control block fits on one page with no scrolling
-                and no overlapping buttons. The YouTube search and
-                staging area stays below — scrolling to set it up
-                is fine — but nothing the host presses mid-game
-                lives down there. Nothing is removed, only shrunk. */}
+                beside the sound board's box on the top row — all
+                small and tight, so the whole control block fits on
+                one page with no scrolling and no overlapping
+                buttons. (Jessica, 2026-12-21 20:06–20:08 CST):
+                the timer picker and the scoreboard ride INSIDE
+                the overlay controls box now — the scoreboard above
+                the timer buttons, the timer buttons at the very
+                bottom under "Gamer Timer settings" — because the
+                scoring fits there too when its buttons stay small.
+                The YouTube search and staging area stays below —
+                scrolling to set it up is fine — but nothing the
+                host presses mid-game lives down there. Nothing is
+                removed, only shrunk. */}
             <div className="dash-top-controls" aria-label="Live host controls — everything at hand">
             <div className="dash-control-box" aria-label="Overlay controls">
             {visibleControls.length > 0 && <div className="dash-zone-label" aria-hidden="true">Show controls</div>}
@@ -596,7 +608,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 above is what hides the card. It controls only the
                 clip video, never the timer. */}
             {youtube && <><div className="dash-zone-label" aria-hidden="true">Clip</div><YouTubeLiveControls onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} /></>}
-            </div>
+            {/* The scoring panel (Jessica, 2026-12-21 20:07–20:08
+                CST): the scoreboard rides in this box too, above
+                the timer buttons, its own buttons kept small so
+                both fit. The sound board stays in its own box
+                beside this one. */}
+            {dashboardScoreboard?.()}
             {/* The timer-value picker (Jessica, 2026-12-18; always
                 on the dashboard since 2026-12-20): the host picks
                 5/10/15/20/30 here, and the single timer button then
@@ -607,10 +624,12 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 calling a card or between cards. It is always on the
                 dashboard now, whenever the timer tool exists. The
                 picker renders nothing for a timer with no value
-                buttons, so other projects are untouched. */}
-            {timerTool && (
-              <TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} target={timerTarget} />
-            )}
+                buttons, so other projects are untouched. It sits at
+                the bottom of this box, under "Gamer Timer settings"
+                (Jessica, 2026-12-21 20:06 CST — her exact words
+                for the label). */}
+            {timerTool && (<><div className="dash-zone-label" aria-hidden="true">Gamer Timer settings</div><TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={onTrigger} target={timerTarget} /></>)}
+            </div>
             {dashboardTopExtras?.()}
             </div>
             {youtube && (

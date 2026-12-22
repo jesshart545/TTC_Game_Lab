@@ -74,17 +74,18 @@ assert(ruleBody(stageCss, '.stage-review-spot {').includes('gap: 10px'), 'the re
 assert(ruleBody(stageCss, '.sr-review-head {').includes('margin-bottom: 6px'), 'the review head sits tighter at 6px below');
 assert(ruleBody(stageCss, '.sr-review-head h3 {').includes('font-size: 17px'), 'the review head is tightened to 17px');
 
-// The order is unchanged: the four boxes and the display box
-// sit in Jessica's order — display box below the reset row and
-// above the control boxes, overlay controls and sound board side
-// by side on the top row, timer picker below them, scoreboard
-// below that.
+// The order is unchanged: the boxes and the display box sit in
+// Jessica's order — display box below the reset row and above
+// the control boxes, overlay controls and sound board side by
+// side on the top row, and the scoreboard and the timer picker
+// inside the overlay controls box, the timer at the bottom.
 assert(review.indexOf('dash-screen') > review.indexOf('build-reset-row'), 'the staging display box sits below the reset row');
 assert(review.indexOf('dash-screen') < review.indexOf('dash-top-controls'), 'the staging display box still sits above the control boxes');
 assert(review.indexOf('dash-control-box') < review.indexOf('<TimerValuePicker'), 'the staging overlay controls box still comes before the timer picker');
-assert(review.indexOf('<TimerValuePicker') < review.indexOf('dashboardTopExtras?.()'), 'the staging timer picker still comes before the scoreboard and sound board');
+assert(review.indexOf('dashboardScoreboard?.()') < review.indexOf('<TimerValuePicker'), 'the staging scoreboard still comes before the timer picker inside the box');
+assert(review.indexOf('<TimerValuePicker') < review.indexOf('dashboardTopExtras?.()'), 'the staging timer picker still comes before the sound board outside the box');
 assert(published.indexOf('dash-screen') < published.indexOf('dash-top-controls'), 'the published display box still sits above the control boxes');
-assert(publishedTop.indexOf('<TimerValuePicker') < publishedTop.indexOf('GameInfoHostPanel'), 'the published timer picker still comes before the scoreboard');
+assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('<TimerValuePicker'), 'the published scoreboard still comes before the timer picker inside the box');
 
 // (b) No overlap: a key's grid cell may shrink below its
 // content width, so a long label wraps instead of forcing its
@@ -141,7 +142,8 @@ assert(published.indexOf('<p role="status" className="dash-screen"', published.i
 assert(reviewTop.includes('dashboard-preview-buttons sr-buttons'), 'the staging show keys are all still there');
 assert(reviewTop.includes('<YouTubeLiveControls'), 'the staging clip key is still there');
 assert(reviewTop.includes('<TimerValuePicker'), 'the staging timer picker is still there');
-assert(reviewTop.includes('dashboardTopExtras?.()'), 'the staging scoreboard and sound board are still there');
+assert(reviewTop.includes('dashboardScoreboard?.()'), 'the staging scoreboard is still there, in the box');
+assert(reviewTop.includes('dashboardTopExtras?.()'), 'the staging sound board is still there, outside the box');
 assert(publishedTop.includes('published-controls'), 'the published show keys are all still there');
 assert(publishedTop.includes('<YouTubeLiveControls'), 'the published clip key is still there');
 assert(publishedTop.includes('<TimerValuePicker'), 'the published timer picker is still there');
