@@ -205,13 +205,13 @@
 
 .dash-remote .build-reset-row > button,
 .dash-remote .published-reset > button {
-  padding: 10px 20px;
+  padding: 7px 14px;
   border: 2px solid rgba(255, 255, 255, .2);
   border-radius: 999px;
   background-color: #8c2438;
   color: #ffe9ec;
   font: inherit;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: .4px;
   cursor: pointer;
@@ -452,41 +452,119 @@
 .wyr-choose-pick:disabled{opacity:.45;cursor:not-allowed}
 .wyr-choose-close{margin-top:4px}
 
-/* ---- The top of the remote: everything at hand, no scrolling ---- */
-/* (Jessica, 2026-12-21 13:23 CST): the buttons that control
-   anything happening while a card is up sit at the top of the
-   dashboard with the other overlay keys, and everything the host
-   needs directly at hand — including the sound board and the
-   scoring — sits there too, so he never scrolls mid-game to reach
-   them. The YouTube search and staging area stays below, where
-   scrolling is fine; only the live controls move up. The keys
-   here are smaller and tighter than the old full-size grid, and
-   the panels are tightened the same way, so the whole zone fits
-   on screen. A saved button appearance still wins: its inline
-   background, color, font size and radius stand, because these
-   rules only shrink the chrome around a key — padding, height,
-   gaps — which no appearance carries. */
+/* ---- The top of the remote: little remote-control boxes ------ */
+/* (Jessica, 2026-12-21 17:29–17:33 CST): the host's controls are
+   condensed into little boxed areas, each one looking like a
+   little remote control — small, compact, remote-style buttons,
+   not big full-page buttons. Each box holds ONE control group and
+   is clearly that group, so the host knows what he is looking at:
+   the overlay controls in their box, the sound board in its box,
+   the timer picker in its box, the scoreboard in its box — and
+   the little display box that tells what the wheel drew stays
+   too. Nothing is removed or dropped, only shrunk to fit: every
+   control stays, every group stays, each in its own clearly
+   separated box. The boxes sit, top to bottom: the overlay
+   controls box and the sound board box side by side on the top
+   row; the timer picker directly below them; the scoreboard
+   below that. Below all of that, the YouTube search and staging
+   area stays where it is — scrolling to reach it is fine. The
+   whole control block fits on one page at 1920x959 with no
+   scrolling and no overlapping buttons: the keys are big enough
+   to press and small enough to all fit. A saved button appearance
+   still wins: its inline background, color, font size and radius
+   stand, because these rules only shrink the chrome around a
+   key — padding, height, gaps — which no appearance carries. */
 .dash-remote .dash-top-controls {
   display: grid;
-  gap: 8px;
+  gap: 6px;
+}
+
+/* One box, one control group: the overlay controls (show keys +
+   clip Play/Pause) ride in their own little remote-control box,
+   wearing the same shell the tool panels already wear. */
+.dash-remote .dash-control-box {
+  border: 1px solid rgba(207, 200, 230, .18);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  padding: 8px 10px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+
+.dash-remote .dash-top-controls .dash-zone-label {
+  margin: 0;
+  font-size: 10px;
+}
+
+/* At a wide viewport the two top boxes sit side by side — the
+   overlay controls on the left, the sound board on the right —
+   then the timer picker below them and the scoreboard below
+   that. Below that width the boxes stack in the same order, so
+   nothing ever overlaps and nothing is lost. */
+@media (min-width: 1100px) {
+  .dash-remote .dash-top-controls {
+    grid-template-columns: 1.25fr 1fr;
+  }
+
+  .dash-remote .dash-top-controls > .dash-control-box {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .dash-remote .dash-top-controls > .card-host.sound-host {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .dash-remote .dash-top-controls > .timer-value-picker {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .dash-remote .dash-top-controls > .card-host:not(.sound-host):not(.timer-value-picker) {
+    grid-column: 1 / -1;
+  }
 }
 
 .dash-remote .dash-top-controls .dashboard-preview-buttons,
 .dash-remote .dash-top-controls .published-controls {
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   gap: 6px;
+}
+
+/* No overlap (Jessica, 2026-12-21 17:31 CST): a key's grid cell
+   must be allowed to shrink below its content width, or a long
+   label forces its track wider and the keys overlap — that is
+   what happened to "Background only" over "Clip Card" and "Mute
+   background" over "Play Yippee-Ki-Yay Drop". The staging wrap
+   and the published key are both grid items, so both get a zero
+   floor — and the published page's own 120px floor on its keys
+   is lifted here, because it is wider than a track. The label
+   wraps instead of pushing out. */
+.dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap,
+.dash-remote .dash-top-controls .published-controls > button {
+  min-width: 0;
 }
 
 .dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap > button,
 .dash-remote .dash-top-controls .published-controls > button {
-  min-height: 38px;
-  padding: 6px 10px;
-  font-size: 13px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  font-size: 12px;
+  line-height: 1.25;
   border-radius: 10px;
 }
 
 .dash-remote .dash-top-controls .dash-glyph {
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.dash-remote .dash-top-controls .dash-key-text {
+  overflow-wrap: break-word;
 }
 
 /* The clip Play/Pause key: one small key, the only clip control
@@ -501,13 +579,13 @@
 }
 
 .dash-remote .youtube-live-controls > button {
-  padding: 7px 14px;
+  padding: 6px 12px;
   border: 2px solid rgba(255, 255, 255, .16);
   border-radius: 10px;
   background-color: #2c2150;
   color: #f4f0ff;
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 3px 0 #120b26, 0 6px 12px rgba(0, 0, 0, .35);
@@ -537,47 +615,79 @@
 
 /* Panels seated in the top zone are tightened the same way: less
    shell padding, a denser sound-board pad grid, tighter score
-   rows — same buttons, same actions, less space. */
+   rows — same buttons, same actions, less space. The panels are
+   grid items in the top zone, so they get a zero floor too: a
+   panel must never force its box wider than the box it sits in. */
 .dash-remote .dash-top-controls .card-host {
-  padding: 10px 12px;
+  padding: 8px 10px;
+  min-width: 0;
 }
 
 .dash-remote .dash-top-controls .card-host h3 {
   margin: 0 0 6px;
-}
-
-.dash-remote .dash-top-controls .sound-pads {
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.dash-remote .dash-top-controls .sound-pads button {
-  min-height: 44px;
-  padding: 7px 6px;
-}
-
-.dash-remote .dash-top-controls .sound-pads button .pad-label {
   font-size: 13px;
 }
 
+.dash-remote .dash-top-controls .card-host button {
+  padding: 4px 7px;
+  font-size: 11px;
+}
+
+.dash-remote .dash-top-controls .sound-pads {
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.dash-remote .dash-top-controls .sound-pads button {
+  min-height: 36px;
+  padding: 5px 6px;
+}
+
+.dash-remote .dash-top-controls .sound-pads button .pad-label {
+  font-size: 12px;
+}
+
 .dash-remote .dash-top-controls .sound-pads button .pad-sound {
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .dash-remote .dash-top-controls .sound-volume {
-  margin-top: 6px;
+  margin-top: 4px;
+}
+
+.dash-remote .dash-top-controls .sound-volume label,
+.dash-remote .dash-top-controls .sound-volume span {
+  font-size: 12px;
 }
 
 .dash-remote .dash-top-controls .game-info-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 0;
+  gap: 4px;
+  padding: 3px 0;
 }
 
-.dash-remote .dash-top-controls .card-host button {
-  padding: 7px 10px;
+.dash-remote .dash-top-controls .game-info-row strong {
+  font-size: 12px;
+}
+
+/* The timer picker on the remote is a control, not a lesson: its
+   two explainer paragraphs are setup help, and the remote shows
+   rather than tells — so only the live status line ("Timer set to
+   30 seconds.") stays, with any error. The Question/Clip toggle
+   and the five value buttons are untouched and work exactly as
+   before, only smaller. */
+.dash-remote .dash-top-controls .timer-value-picker > p:not([aria-live]):not([role="alert"]) {
+  display: none;
+}
+
+.dash-remote .dash-top-controls .timer-value-picker > p[aria-live] {
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+
+.dash-remote .dash-top-controls .timer-value-picker button {
   font-size: 12px;
 }

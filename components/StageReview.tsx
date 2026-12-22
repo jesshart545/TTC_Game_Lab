@@ -536,15 +536,19 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
           )}
           <div className="dashboard-canvas">
             {!visibleControls.length && !dashboardExtras && !dashboardTopExtras && <p className="sr-empty">No buttons yet — ask Jewel to put your first control here.</p>}
-            {/* The top of the remote: everything the host needs at
-                hand, no scrolling (Jessica, 2026-12-21 13:23 CST).
-                The show keys, the clip Play/Pause key, the timer
-                value, the sound board and the scoreboard all sit
-                here, small and tight, so the whole zone fits on
-                screen. The YouTube search and staging area stays
-                below — scrolling to set up a clip is fine — but
-                nothing the host presses mid-game lives down there. */}
+            {/* The top of the remote: little remote-control boxes
+                (Jessica, 2026-12-21 17:29–17:33 CST). One box, one
+                control group: the overlay controls in their box
+                beside the sound board's box on the top row, the
+                timer picker directly below them, the scoreboard
+                below that — all small and tight, so the whole
+                control block fits on one page with no scrolling
+                and no overlapping buttons. The YouTube search and
+                staging area stays below — scrolling to set it up
+                is fine — but nothing the host presses mid-game
+                lives down there. Nothing is removed, only shrunk. */}
             <div className="dash-top-controls" aria-label="Live host controls — everything at hand">
+            <div className="dash-control-box" aria-label="Overlay controls">
             {visibleControls.length > 0 && <div className="dash-zone-label" aria-hidden="true">Show controls</div>}
             <div className="dashboard-preview-buttons sr-buttons">
               {visibleControls.map((c, index) => {
@@ -588,6 +592,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                 above is what hides the card. It controls only the
                 clip video, never the timer. */}
             {youtube && <><div className="dash-zone-label" aria-hidden="true">Clip</div><YouTubeLiveControls onCommand={onYoutubeCommand} previewState={youtubeState} previewFeedback={youtubeFeedback} /></>}
+            </div>
             {/* The timer-value picker (Jessica, 2026-12-18; always
                 on the dashboard since 2026-12-20): the host picks
                 5/10/15/20/30 here, and the single timer button then
