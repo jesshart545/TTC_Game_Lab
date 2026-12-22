@@ -74,7 +74,7 @@ export default function TimerValuePicker({ project, tool, onTrigger, target: act
   const active = picked ?? saved;
   return <section className="card-host timer-value-picker" aria-label={`${tool.name} timer value`}>
     {targetControls.length > 0 && <>
-      <div role="group" aria-label="Timer location" style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+      <div role="group" aria-label="Timer location" style={{ display: "flex", gap: 6, marginBottom: 4 }}>
         {(['question', 'clip'] as const).map(spot => {
           const control = targetControls.find(c => c.action === `timer.target.${tool.id}.${spot}`);
           if (!control) return null;
@@ -88,7 +88,7 @@ export default function TimerValuePicker({ project, tool, onTrigger, target: act
               const result = onTrigger(control);
               if (result && typeof (result as Promise<void>).catch === "function") void (result as Promise<void>).catch(e => setError(e instanceof Error ? e.message : "Could not set the timer location."));
             } catch (e) { setError(e instanceof Error ? e.message : "Could not set the timer location."); }
-          }} style={{ flex: "1 1 0", fontWeight: target === spot ? 900 : 400, padding: "6px 0" }}>{spot === 'question' ? 'Question' : 'Clip'}</button>;
+          }} style={{ flex: "1 1 0", fontWeight: target === spot ? 900 : 400, padding: "4px 0" }}>{spot === 'question' ? 'Question' : 'Clip'}</button>;
         })}
       </div>
       <p>Question plays the timer on the question card; Clip plays it on the clip card.</p>
@@ -105,7 +105,7 @@ export default function TimerValuePicker({ project, tool, onTrigger, target: act
             const result = onTrigger(control);
             if (result && typeof (result as Promise<void>).catch === "function") void (result as Promise<void>).catch(e => setError(e instanceof Error ? e.message : "Could not set the timer value."));
           } catch (e) { setError(e instanceof Error ? e.message : "Could not set the timer value."); }
-        }} style={{ flex: "1 1 0", fontWeight: active === seconds ? 900 : 400, padding: "6px 0" }}>{seconds} sec</button>;
+        }} style={{ flex: "1 1 0", fontWeight: active === seconds ? 900 : 400, padding: "4px 0" }}>{seconds} sec</button>;
       })}
     </div>
     <p aria-live="polite">{active ? `Timer set to ${active} seconds.` : "No timer value chosen yet."}</p>

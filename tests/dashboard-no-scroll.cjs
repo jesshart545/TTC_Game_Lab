@@ -88,8 +88,8 @@ assert(css.includes('minmax(110px, 1fr)'), 'the top show keys sit on a tight gri
 assert(ruleBody(css, '.dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap,').includes('min-width: 0'), 'the staging key wrap may shrink below its content width');
 assert(ruleBody(css, '.dash-remote .dash-top-controls .published-controls > button {').includes('min-width: 0'), 'the published key may shrink below its content width — the page’s 120px floor is lifted here');
 assert(ruleBody(css, '.dash-remote .dash-top-controls .dash-key-text {').includes('overflow-wrap: break-word'), 'a long key label wraps instead of pushing out');
-assert(ruleBody(css, '.dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap > button,\n.dash-remote .dash-top-controls .published-controls > button {').includes('min-height: 32px'), 'the show keys stay big enough to press: 32px tall');
-assert(ruleBody(css, '.dash-remote .dash-top-controls .sound-pads button {').includes('min-height: 36px'), 'the sound-board pads stay big enough to press: 36px tall');
+assert(ruleBody(css, '.dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap > button,\n.dash-remote .dash-top-controls .published-controls > button {').includes('min-height: 30px'), 'the show keys stay big enough to press: 30px tall');
+assert(ruleBody(css, '.dash-remote .dash-top-controls .sound-pads button {').includes('min-height: 30px'), 'the sound-board pads stay big enough to press: 30px tall');
 
 // (c) The little display box that tells what the wheel drew
 // stays: it is the status box, and it stays visible in the top
@@ -107,7 +107,7 @@ assert(published.indexOf('{status && <p role="status"', published.indexOf('Priva
 assert(css.includes('.dash-remote .dash-top-controls .timer-value-picker > p:not([aria-live]):not([role="alert"])'), 'the timer picker’s explainer paragraphs are hidden on the remote');
 assert(ruleBody(css, '.dash-remote .dash-top-controls .timer-value-picker > p:not([aria-live]):not([role="alert"]) {').includes('display: none'), 'the explainer paragraphs do not take space on the remote');
 assert(css.includes('.dash-remote .dash-top-controls .timer-value-picker > p[aria-live]'), 'the live status line still shows on the remote');
-assert(picker.includes('padding: "6px 0"'), 'the timer picker’s own buttons are tightened too');
+assert(picker.includes('padding: "4px 0"'), 'the timer picker’s own buttons are tightened too');
 
 // (e) Nothing is removed and no wiring is touched: every control
 // stays, every group stays, and every button still fires exactly

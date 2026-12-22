@@ -37,9 +37,14 @@ body[data-stage-review="true"] .ttc-support-root {
   }
 }
 
+/* Fit at 1920x959 (Jessica, 2026-12-21): the chrome above the
+   remote is tightened too — a shorter toggle, a smaller gap, a
+   smaller review head — so the whole control block clears the
+   fold. Sizes only; nothing moves and nothing changes what it
+   does. */
 .stage-review-spot {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -49,7 +54,7 @@ body[data-stage-review="true"] .ttc-support-root {
 .sr-review-toggle {
   display: inline-flex;
   gap: 6px;
-  padding: 5px;
+  padding: 4px;
   border: 1px solid #3a3159;
   border-radius: 999px;
   background: #120d20;
@@ -60,11 +65,11 @@ body[data-stage-review="true"] .ttc-support-root {
 .sr-review-toggle button {
   border: 0;
   border-radius: 999px;
-  padding: 10px 26px;
+  padding: 7px 20px;
   background: transparent;
   color: #cfc8e6;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -84,12 +89,12 @@ body[data-stage-review="true"] .ttc-support-root {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 12px;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .sr-review-head h3 {
   margin: 0;
-  font-size: 19px;
+  font-size: 17px;
 }
 
 .sr-review-head span {
