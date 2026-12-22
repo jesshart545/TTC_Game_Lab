@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameTool, Project } from "../lib/project";
 import { deckTracks, freshDjState, walkDjPlayback, type DjState, type DjTrack } from "../lib/dj-deck";
+import { playWithSound } from "../lib/audio-unlock";
 import "./audio-tools.css";
 
 // The DJ Deck's overlay side. The ENGINE is the show's music player:
@@ -112,10 +113,16 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
         main.src = current.url;
         loadedKey.current = current.key;
         try { main.currentTime = target.position; } catch { /* not ready */ }
-        if (target.status === "playing") void main.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        // playWithSound (lib/audio-unlock.ts) tries with sound and
+        // does NOT fall back to muted for music: a song played
+        // muted is silence the audience never gets back, so the
+        // deck stays paused and the 250ms sync keeps attempting
+        // with sound instead. The sound starts the instant the
+        // overlay is unlocked — no trigger is ever lost.
+        if (target.status === "playing") void playWithSound(main, false).then((result) => { if (result === "sounded") setBlocked(false); else setBlocked(true); });
       } else {
         if (Math.abs(main.currentTime - target.position) > 2.5 && !main.seeking) { try { main.currentTime = target.position; } catch { /* not ready */ } }
-        if (target.status === "playing" && main.paused) void main.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        if (target.status === "playing" && main.paused) void playWithSound(main, false).then((result) => { if (result === "sounded") setBlocked(false); else setBlocked(true); });
         if (target.status === "paused" && !main.paused) main.pause();
       }
       if (target.fade && fadeEl) {
@@ -126,7 +133,7 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
             fadeEl.src = from.url;
             fadeLoadedKey.current = from.key;
             try { fadeEl.currentTime = target.fade.fromPosition; } catch { /* not ready */ }
-            if (fadeEl.paused) void fadeEl.play().catch(() => {});
+            if (fadeEl.paused) void playWithSound(fadeEl, false).then(() => {});
           } else if (Math.abs(fadeEl.currentTime - target.fade.fromPosition) > 2.5 && !fadeEl.seeking) {
             try { fadeEl.currentTime = target.fade.fromPosition; } catch { /* not ready */ }
           }
@@ -154,8 +161,12 @@ export function DjDeckEngine({ project, tool, state }: { project: Project; tool:
   const enableAudio = () => {
     const st = stateRef.current;
     if (st.status === "playing") {
-      void mainRef.current?.play().then(() => setBlocked(false)).catch(() => {});
-      if (st.fade) void fadeRef.current?.play().catch(() => {});
+      // A gesture on the overlay document is activation, so
+      // unmuting here is allowed — make sure the elements are
+      // unmuted before playing.
+      const main = mainRef.current;
+      if (main) { main.muted = false; void playWithSound(main, false).then((result) => { if (result === "sounded") setBlocked(false); }); }
+      if (st.fade) { const fadeEl = fadeRef.current; if (fadeEl) { fadeEl.muted = false; void playWithSound(fadeEl, false).then(() => {}); } }
     }
   };
   // No "Enable audio" button on the audience overlay (Jessica,

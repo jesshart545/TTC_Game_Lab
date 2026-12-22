@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameTool, Project } from "../lib/project";
 import { freshSoundBoardState, soundPadsOf, soundVolume, type SoundBoardState } from "../lib/sound-board";
 import { displayAssetUrl } from "../lib/asset-store";
+import { playWithSound } from "../lib/audio-unlock";
 import "./audio-tools.css";
 
 // The Sound Board's overlay side. The ENGINE plays the pads' sounds
@@ -72,9 +73,13 @@ export function SoundBoardEngine({ project, tool, state, onPadEnded }: { project
         // replays. (A stop spends its nonce at once — pausing cannot
         // be blocked.) The effect also re-runs when a failed URL
         // swaps to the fallback route (srcByPad), so the swapped
-        // source gets its play attempt too.
+        // source gets its play attempt too. playWithSound (lib/
+        // audio-unlock.ts) tries with sound and does NOT fall back
+        // to muted for a pad: a pad played muted is silence the
+        // audience never gets back, so the pad stays paused and the
+        // retry keeps attempting with sound instead.
         el.currentTime = 0;
-        void el.play().then(() => { lastNonce.current[pad.id] = nonce; setBlocked(false); }).catch(() => setBlocked(true));
+        void playWithSound(el, false).then((result) => { if (result === "sounded") { lastNonce.current[pad.id] = nonce; setBlocked(false); } else setBlocked(true); });
       } else {
         lastNonce.current[pad.id] = nonce;
         el.pause();
@@ -87,7 +92,10 @@ export function SoundBoardEngine({ project, tool, state, onPadEnded }: { project
     for (const pad of pads) {
       if (!shown.pads[pad.id]?.playing) continue;
       const el = elements.current.get(pad.id);
-      if (el) void el.play().then(() => setBlocked(false)).catch(() => {});
+      // A gesture on the overlay document is activation, so
+      // unmuting here is allowed — make sure the pad is unmuted
+      // before playing, in case an earlier attempt left it muted.
+      if (el) { el.muted = false; void playWithSound(el, false).then((result) => { if (result === "sounded") setBlocked(false); }); }
     }
   };
   // No "Enable audio" button on the audience overlay (Jessica,

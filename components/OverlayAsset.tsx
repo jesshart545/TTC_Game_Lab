@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ProjectAsset } from "../lib/project";
 import { displayAssetUrl } from "../lib/asset-store";
+import { playWithSound } from "../lib/audio-unlock";
 export function overlayAssetStyle(asset: ProjectAsset, background=false): CSSProperties {
  const e=asset.edits || {}, placement=e.placement;
  return { ...(background ? {position:"absolute",left:0,top:0,width:"100%",height:"100%",pointerEvents:"none"} : {}), objectFit:e.fit || "contain", ...(placement ? {position:"absolute",left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxWidth:"none",maxHeight:"none",right:"auto",bottom:"auto"} : {}), transform:`translate(${e.offsetX||0}px,${e.offsetY||0}px) scale(${e.zoom||1}) rotate(${e.rotation||0}deg) scaleX(${e.flipX?-1:1}) scaleY(${e.flipY?-1:1})`,opacity:e.opacity??1,filter:`brightness(${e.brightness??100}%) contrast(${e.contrast??100}%) saturate(${e.saturation??100}%) blur(${e.blur??0}px)` };
@@ -59,20 +60,33 @@ export default function OverlayAsset({asset,background=false,className,playing=f
   element.muted=!(e.sound??true)||mutedFallback||forceMuted;
   setFailed(false);
   if(shouldPlay){
-   void element.play().then(()=>setBlocked(false)).catch(()=>{
-     // Autoplay with sound was blocked: fall back to muted so the
-     // audience still sees the visuals, instead of a black frame.
-     // The host enabling audio (a gesture) never re-mutes.
-     if(userEnabledAudio.current||mutedFallback){setBlocked(true);return;}
-     setMutedFallback(true);
-   });
+   const soundOn=(e.sound??true)&&!forceMuted;
+   if(!soundOn||mutedFallback){
+     // Sound is intentionally off, or we are already in the muted
+     // fallback: play muted (visuals), no unlock attempt.
+     element.muted=true;
+     void element.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true));
+   } else {
+     // Sound is on: try with sound. playWithSound (lib/
+     // audio-unlock.ts) falls back to muted visuals on block, so
+     // the picture keeps playing instead of a black frame — and
+     // the sound starts the instant the overlay is unlocked, with
+     // no new trigger needed (the gesture listener below unmutes
+     // it). A blocked play never consumes the attempt: every new
+     // trigger retries with sound.
+     void playWithSound(element, true).then((result)=>{
+       if(result==="sounded"){ setMutedFallback(false); setBlocked(false); }
+       else if(result==="muted"){ setMutedFallback(true); setBlocked(true); }
+       else { setBlocked(true); }
+     });
+   }
   }else{
    element.pause();
    try{element.currentTime=0;}catch{}
    setBlocked(false);
   }
  },[e.volume,e.sound,src,shouldPlay,mutedFallback,forceMuted]);
- const enable=()=>{userEnabledAudio.current=true;setMutedFallback(false);const el=media.current;if(!el)return;el.muted=!(e.sound??true)||forceMuted;void el.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true));};
+ const enable=()=>{userEnabledAudio.current=true;setMutedFallback(false);const el=media.current;if(!el)return;const soundOn=(e.sound??true)&&!forceMuted;el.muted=!soundOn;if(!soundOn){ void el.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true)); return; } void playWithSound(el, true).then((result)=>{ if(result==="sounded")setBlocked(false); else setBlocked(true); });};
  // Sound on the overlay (Jessica, 2026-12-17 20:26): the audio must
  // PLAY — it must never sit behind an "Enable audio" button on the
  // audience overlay. The button is gone: it was UI the user never
