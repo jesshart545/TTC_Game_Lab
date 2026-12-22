@@ -11,8 +11,12 @@ const fs = require('node:fs');
 // very bottom edge with its status line cut off, and the
 // scoreboard was below the fold. This pass tightens every gap,
 // shell and key a little more — roughly 50–100px of vertical
-// savings — so the timer picker and the scoreboard both clear
-// the fold with room to spare.
+// savings. (Jessica, 2026-12-22): the sound board box is cut
+// down to end right below its pads, and the timer picker sits
+// in the right column below the sound board, in the space that
+// was empty inside the stretched sound board box — so the timer
+// clears the fold instead of sitting at the bottom of the
+// taller left box below it.
 //
 // Usability comes first (Jessica, 2026-12-21 19:07 CST — a hard
 // stop): the buttons must NOT become too small to press or work
@@ -76,16 +80,19 @@ assert(ruleBody(stageCss, '.sr-review-head h3 {').includes('font-size: 17px'), '
 
 // The order is unchanged: the boxes and the display box sit in
 // Jessica's order — display box below the reset row and above
-// the control boxes, overlay controls and sound board side by
-// side on the top row, and the scoreboard and the timer picker
-// inside the overlay controls box, the timer at the bottom.
+// the control boxes, overlay controls and right column side by
+// side on the top row, the scoreboard inside the overlay
+// controls box, and the timer picker in the right column below
+// the sound board, in the space that was empty.
 assert(review.indexOf('dash-screen') > review.indexOf('build-reset-row'), 'the staging display box sits below the reset row');
 assert(review.indexOf('dash-screen') < review.indexOf('dash-top-controls'), 'the staging display box still sits above the control boxes');
 assert(review.indexOf('dash-control-box') < review.indexOf('<TimerValuePicker'), 'the staging overlay controls box still comes before the timer picker');
-assert(review.indexOf('dashboardScoreboard?.()') < review.indexOf('<TimerValuePicker'), 'the staging scoreboard still comes before the timer picker inside the box');
-assert(review.indexOf('<TimerValuePicker') < review.indexOf('dashboardTopExtras?.()'), 'the staging timer picker still comes before the sound board outside the box');
+assert(review.indexOf('dashboardScoreboard?.()') < review.indexOf('<TimerValuePicker'), 'the staging scoreboard still comes before the timer picker');
+assert(review.indexOf('dashboardTopExtras?.()') < review.indexOf('<TimerValuePicker'), 'the staging sound board still comes before the timer picker in the right column');
+assert(review.indexOf('dash-right-column') < review.indexOf('<TimerValuePicker'), 'the staging timer picker sits inside the right column');
 assert(published.indexOf('dash-screen') < published.indexOf('dash-top-controls'), 'the published display box still sits above the control boxes');
-assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('<TimerValuePicker'), 'the published scoreboard still comes before the timer picker inside the box');
+assert(publishedTop.indexOf('GameInfoHostPanel') < publishedTop.indexOf('<TimerValuePicker'), 'the published scoreboard still comes before the timer picker');
+assert(publishedTop.indexOf('SoundBoardHostPanel') < publishedTop.indexOf('<TimerValuePicker'), 'the published sound board still comes before the timer picker in the right column');
 
 // (b) No overlap: a key's grid cell may shrink below its
 // content width, so a long label wraps instead of forcing its
@@ -96,10 +103,11 @@ assert(ruleBody(css, '.dash-remote .dash-top-controls .dash-key-text {').include
 assert(css.includes('minmax(110px, 1fr)'), 'the top show keys still sit on a tight grid');
 assert(ruleBody(css, '.dash-remote .dash-top-controls .card-host {').includes('min-width: 0'), 'a panel in the top zone still may not force its box wider');
 
-// (c) The timer picker is fully visible — nothing cut off: its
-// stack is tightened top to bottom, so the live status line
-// ("Timer set to 30 seconds.") clears the fold instead of
-// sitting on the viewport's bottom edge.
+// (c) The timer picker is fully visible — nothing cut off: it
+// sits in the right column below the sound board, in the space
+// that was empty, and its stack is tightened top to bottom, so
+// the live status line ("Timer set to 30 seconds.") clears the
+// fold instead of sitting on the viewport's bottom edge.
 assert(picker.includes('marginBottom: 4'), 'the timer location toggle sits tighter at 4px below');
 assert(picker.includes('padding: "4px 0"'), 'the timer toggle and value buttons are tightened to 4px padding');
 assert(ruleBody(css, '.dash-remote .dash-top-controls .timer-value-picker > p[aria-live] {').includes('margin: 1px 0 0'), 'the live status line sits tighter at 1px above');
