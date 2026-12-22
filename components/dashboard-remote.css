@@ -25,11 +25,16 @@
 /* The published page's own section rule (element + class) would
    outrank a lone class, so the body is stated there with the page
    scope attached; the review matches the plain class. */
+/* Fit at 1920x959 with no scrolling (Jessica, 2026-12-21
+   17:29–17:33 CST; PR #346's 925px math was optimistic and the
+   scoreboard still sat below the fold): the remote's own chrome
+   is tightened — less body padding, a smaller gap between its
+   zones — so the whole control block fits on one page. */
 .dash-remote,
 .published-dashboard section.dash-remote {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px;
   border: 2px solid #4a3d78;
   border-radius: 26px;
   background: linear-gradient(180deg, #251b47 0%, #150f2c 78%);
@@ -41,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 6px 12px;
+  padding: 2px 6px 6px;
   border-bottom: 1px solid rgba(233, 201, 121, .28);
 }
 
@@ -104,7 +109,15 @@
 }
 
 /* The remote's little display screen: status and feedback read
-   here, lit like an LCD. Empty screens stay invisible. */
+   here, lit like an LCD. Empty screens stay invisible — and take
+   no space at all: an empty screen is display:none, so it costs
+   neither height nor the grid gaps around it (fit at 1920x959,
+   2026-12-21). When a wheel spin draws, the feedback fills it
+   and it appears in the top control area, exactly as before. */
+.dash-screen:empty {
+  display: none;
+}
+
 .dash-screen:not(:empty) {
   padding: 9px 13px;
   border: 1px solid #23402e;
@@ -205,13 +218,13 @@
 
 .dash-remote .build-reset-row > button,
 .dash-remote .published-reset > button {
-  padding: 7px 14px;
+  padding: 5px 12px;
   border: 2px solid rgba(255, 255, 255, .2);
   border-radius: 999px;
   background-color: #8c2438;
   color: #ffe9ec;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: .4px;
   cursor: pointer;
@@ -474,9 +487,14 @@
    still wins: its inline background, color, font size and radius
    stand, because these rules only shrink the chrome around a
    key — padding, height, gaps — which no appearance carries. */
+/* Fit at 1920x959 (2026-12-21): every gap and shell in the top
+   zone is tightened a little more — the boxes sit closer, the
+   keys are a touch shorter, the pads a touch smaller — so the
+   timer picker and the scoreboard both clear the fold with room
+   to spare. Nothing is removed, nothing changes what it does. */
 .dash-remote .dash-top-controls {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 
 /* One box, one control group: the overlay controls (show keys +
@@ -487,9 +505,9 @@
   border-radius: 16px;
   background: rgba(255, 255, 255, .045);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
-  padding: 8px 10px;
+  padding: 6px 8px;
   display: grid;
-  gap: 6px;
+  gap: 4px;
   align-content: start;
   min-width: 0;
 }
@@ -552,9 +570,9 @@
 .dash-remote .dash-top-controls .dashboard-preview-buttons .sr-buttonwrap > button,
 .dash-remote .dash-top-controls .published-controls > button {
   min-width: 0;
-  min-height: 32px;
-  padding: 5px 8px;
-  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 11px;
   line-height: 1.25;
   border-radius: 10px;
 }
@@ -579,13 +597,13 @@
 }
 
 .dash-remote .youtube-live-controls > button {
-  padding: 6px 12px;
+  padding: 5px 10px;
   border: 2px solid rgba(255, 255, 255, .16);
   border-radius: 10px;
   background-color: #2c2150;
   color: #f4f0ff;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 3px 0 #120b26, 0 6px 12px rgba(0, 0, 0, .35);
@@ -619,15 +637,20 @@
    grid items in the top zone, so they get a zero floor too: a
    panel must never force its box wider than the box it sits in. */
 .dash-remote .dash-top-controls .card-host {
-  padding: 8px 10px;
+  padding: 6px 8px;
   min-width: 0;
 }
 
 .dash-remote .dash-top-controls .card-host h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
+  margin: 0 0 4px;
+  font-size: 12px;
 }
 
+/* The panel buttons stay at their PR #346 size (Jessica,
+   2026-12-21 19:07 CST): the buttons must NOT become too small
+   to press or work with, and these are the most-pressed host
+   controls — shrinking them further would trade usability for
+   fit, and usability comes first. */
 .dash-remote .dash-top-controls .card-host button {
   padding: 4px 7px;
   font-size: 11px;
@@ -636,29 +659,29 @@
 .dash-remote .dash-top-controls .sound-pads {
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 5px;
-  margin-top: 5px;
+  margin-top: 3px;
 }
 
 .dash-remote .dash-top-controls .sound-pads button {
-  min-height: 36px;
-  padding: 5px 6px;
+  min-height: 30px;
+  padding: 3px 5px;
 }
 
 .dash-remote .dash-top-controls .sound-pads button .pad-label {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .dash-remote .dash-top-controls .sound-pads button .pad-sound {
-  font-size: 9px;
+  font-size: 8px;
 }
 
 .dash-remote .dash-top-controls .sound-volume {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .dash-remote .dash-top-controls .sound-volume label,
 .dash-remote .dash-top-controls .sound-volume span {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .dash-remote .dash-top-controls .game-info-row {
@@ -666,7 +689,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  padding: 3px 0;
+  padding: 2px 0;
 }
 
 .dash-remote .dash-top-controls .game-info-row strong {
@@ -684,10 +707,10 @@
 }
 
 .dash-remote .dash-top-controls .timer-value-picker > p[aria-live] {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   font-size: 11px;
 }
 
 .dash-remote .dash-top-controls .timer-value-picker button {
-  font-size: 12px;
+  font-size: 11px;
 }

@@ -61,7 +61,7 @@ assert(published.split('infoTypes.includes(t.type)').length - 1 === 1, 'the publ
 
 // The keys and panels up top are smaller and tighter.
 assert(css.includes('.dash-remote .dash-top-controls .dashboard-preview-buttons') && css.includes('minmax(110px, 1fr)'), 'the top show keys use a tighter grid than the old 132px one');
-assert(css.includes('min-height: 32px'), 'the top show keys are shorter than the old 48px keys');
+assert(css.includes('min-height: 30px'), 'the top show keys are shorter than the old 48px keys');
 assert(css.includes('.dash-remote .dash-top-controls .sound-pads') && css.includes('minmax(76px, 1fr)'), 'the top sound-board pads use a denser grid');
 assert(css.includes('.dash-remote .dash-top-controls .game-info-row'), 'the top score rows are tightened');
 assert(css.includes('.dash-remote .youtube-live-controls'), 'the clip key carries its own compact styling');
