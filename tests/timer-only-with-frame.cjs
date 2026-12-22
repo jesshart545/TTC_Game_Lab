@@ -151,6 +151,7 @@ function compileQuestionCards() {
       '../lib/yippee-wheel-draw': load('lib/yippee-wheel-draw.ts'),
       '../lib/project': load('lib/project.ts'),
       '../lib/tool-style': load('lib/tool-style.ts'),
+      '../lib/audio-unlock': load('lib/audio-unlock.ts'),
       './CompositionPlayer': { default: Null, defaultOverlayResult: { x: 0, y: 0, width: 100, height: 100, entrance: 'fade', exit: 'fade', entranceSeconds: 0.3, exitSeconds: 0.3, layer: 10 } },
       './GameToolEditor': { toolStyle: () => ({}), ToolArtwork: Null, overlayToolPlacement: () => ({}) },
     };

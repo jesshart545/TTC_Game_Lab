@@ -27,6 +27,7 @@ import {soundBoardTransition,freshSoundBoardState,soundVolume,type SoundBoardAct
 import CompositionPlayer, { defaultOverlayResult } from "./CompositionPlayer";
 import { toolStyle, ToolArtwork, overlayToolPlacement } from "./GameToolEditor";
 import {isDefaultOverlayResult} from "../lib/build-controls";
+import {playWithSound} from "../lib/audio-unlock";
 
 type Run = { timerState?:TimerState; coinPhase?:CoinPhase; exitingAt?:number; spinNumber?:number; wheelPaused?:boolean; id: number; at: number; control: ProjectEvent; tool?: GameTool; asset?: ProjectAsset; compositionId?: string; message?: string; result?: string; question?: Record<string, unknown>; reveal?: boolean };
 
@@ -630,8 +631,28 @@ function MediaRun({asset,onEnd}:{asset:ProjectAsset;onEnd:()=>void}) {
   const media=useRef<HTMLMediaElement|null>(null);
   const [blocked,setBlocked]=useState(false);
   const [failed,setFailed]=useState(false);
-  useEffect(()=>{const element=media.current;if(element){element.volume=Math.max(0,Math.min(1,(asset.edits?.volume??80)/100));element.muted=!(asset.edits?.sound??["audio","video"].includes(mediaKind(asset)));element.loop=asset.edits?.loop??false;void element.play().catch(()=>setBlocked(true));}},[asset.edits?.volume,asset.edits?.sound,asset.edits?.loop]);
-  const start=()=>{void media.current?.play().then(()=>setBlocked(false)).catch(()=>setFailed(true));};
+  // Whether this asset is meant to have sound at all (its own
+  // sound flag, defaulting to on for video/audio). A sound-off
+  // asset plays muted by design and never attempts an unlock.
+  const soundOn=asset.edits?.sound??["audio","video"].includes(mediaKind(asset));
+  // A fired media run (Play Opener countdown, Drop video) must play
+  // WITH sound, not sit paused on a black frame until the overlay
+  // is clicked (Jessica, 2026-12-22). playWithSound (lib/
+  // audio-unlock.ts) tries with sound and falls back to muted
+  // visuals on block, so the picture keeps playing while the sound
+  // is blocked — and the retry below re-attempts with sound every
+  // half second, so the sound starts the instant the overlay is
+  // unlocked (a click, or the browser granting autoplay), with no
+  // new trigger needed. No trigger is ever lost.
+  useEffect(()=>{const element=media.current;if(!element)return;element.volume=Math.max(0,Math.min(1,(asset.edits?.volume??80)/100));element.muted=!soundOn;element.loop=asset.edits?.loop??false;
+    if(!soundOn){ void element.play().then(()=>setBlocked(false)).catch(()=>setBlocked(true)); return; }
+    void playWithSound(element, true).then((result)=>{ if(result==="sounded")setBlocked(false); else setBlocked(true); });
+  },[asset.edits?.volume,asset.edits?.sound,asset.edits?.loop]);
+  // While blocked, keep re-attempting with sound: the overlay may
+  // be unlocked at any moment, and the sound must start then —
+  // not wait for the host to fire the clip again.
+  useEffect(()=>{if(!blocked||failed||!soundOn)return;const timer=setInterval(()=>{const element=media.current;if(!element)return;void playWithSound(element, true).then((result)=>{ if(result==="sounded")setBlocked(false); });},500);return()=>clearInterval(timer);},[blocked,failed,soundOn]);
+  const start=()=>{const element=media.current;if(!element)return;if(!soundOn){ void element.play().then(()=>setBlocked(false)).catch(()=>setFailed(true)); return; } element.muted=false;void playWithSound(element, true).then((result)=>{ if(result==="sounded")setBlocked(false); else setFailed(true); });};
   // No "Enable audio" button on the audience overlay (Jessica,
   // 2026-12-17 20:26): a fired media run must play with sound, not
   // wait behind a button the user never put there. Any gesture on

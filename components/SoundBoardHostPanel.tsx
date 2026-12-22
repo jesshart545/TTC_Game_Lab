@@ -62,6 +62,17 @@ export function SoundBoardHostPanel({ tool, project, state, onCommand }: { tool:
           </button>;
         })}
       </div>}
+    {/* Test overlay sound (Jessica, 2026-12-22): the browser blocks
+      sound on the overlay until the overlay page itself is clicked,
+      so the host checks it here, on the dashboard, before the show.
+      This plays the first pad on the overlay — if it is silent, the
+      overlay needs one click (or Interact on the OBS browser
+      source) to enable sound, then test again. Dashboard only: it
+      never appears on the audience overlay. */}
+    {pads.length > 0 && <div className="sound-test">
+      <button type="button" onClick={() => void run(pads[0].id, false)}>Test overlay sound</button>
+      <p>Plays the first pad on the overlay. If you don&apos;t hear it, click the overlay window once to enable sound, then test again.</p>
+    </div>}
     {message && <p role="status">{message}</p>}
   </section>;
 }
