@@ -155,7 +155,22 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
       if (state.startMuted === true) { p.mute(); soundMuted.current = true; }
       if (state.action === "pause") p.pauseVideo(); else p.playVideo();
     } else if (state.action === "pause") { unmuteHealAt.current = 0; p.pauseVideo(); }
-    else if (state.action === "resume" || state.action === "play") { durationHeld.current = false; p.seekTo(youtubePosition(state), true); p.playVideo(); }
+    else if (state.action === "resume" || state.action === "play") {
+      durationHeld.current = false;
+      // The timer never moves the clip (Jessica, 2026-12-21): a
+      // re-run of this effect — a re-delivered state, a fresh `at`,
+      // a parent re-render from a timer press — used to seek the
+      // player back to the clip's STORED position on every run, so
+      // pressing Start on the timer restarted the clip from its
+      // beginning. The stored position is where the clip STARTED,
+      // not where it is: it never tracks live playback. Seek only
+      // when the player is genuinely behind where it should be (a
+      // fresh start, or a stalled player catching up); when it is
+      // already at or past the target, play from where it is.
+      const target = youtubePosition(state), current = p.getCurrentTime();
+      if (!Number.isFinite(current) || target - current > 2) p.seekTo(target, true);
+      p.playVideo();
+    }
     // Sound on the overlay, path two: the host pressed "Enable audio
     // on overlay" on the dashboard, which stamps the state with a
     // fresh unmuteRequestedAt. Try it — once per request, only while
