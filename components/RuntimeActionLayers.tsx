@@ -469,6 +469,24 @@ function PollRun({tool,controlId,slug,live}:{tool:GameTool;controlId:string;slug
  return <><strong>{String(tool.config.question || tool.name)}</strong><div>{options.map((option,i)=><button key={i} disabled={busy || voted!==null || (live && eventId===null)} onClick={()=>void vote(i)} style={{display:"block",width:"100%",marginTop:8,padding:8,color:"inherit",background:"transparent",border:"1px solid currentColor"}}>{option} · {counts[i]} votes{voted===i?" ✓":""}</button>)}</div>{voted!==null && <p role="status">Vote recorded</p>}{error && <p role="alert">{error}</p>}</>;
 }
 
+// The Wheel is pinned to the centre of the overlay (Jessica,
+// 2026-12-22): it used to land in a different vertical slot every
+// time it was fired, because its top came from the index cascade
+// (12 + index * (76 / count)%) — the slot moved with however many
+// other runs were showing and the order they fired in, even when
+// nothing else was visible (an invisible timer run still counts
+// toward the list). The pin is a wheel-only override, spread last
+// so it wins over the cascade, any saved placement and any dragged
+// position: left/top 50% with the standalone `translate` property
+// centring the box on its own centre. `translate` (not `transform`)
+// is load-bearing here: the entrance/exit animations in motionStyle
+// animate `transform` (slide/zoom), and a `transform` centre would
+// be overwritten by the animation's final keyframe — `translate`
+// composes with it, so the wheel still slides/zooms in and out
+// normally and always settles dead centre. Position only: the pin
+// never sets width or height, so the wheel's size is untouched.
+const WHEEL_PIN: import("react").CSSProperties = { left: "50%", top: "50%", translate: "-50% -50%" };
+
 function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerExpired, frameVisible = true, cardShowing = true, spinCount = 0 }: { run: Run; assets: ProjectAsset[]; index: number; count: number; live: boolean; slug: string; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; frameVisible?: boolean; cardShowing?: boolean; spinCount?: number }) {
   const tool = run.tool!; const [now, setNow] = useState(run.at);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, []);
@@ -540,7 +558,7 @@ function ToolRun({ run, assets, index, count, live, slug, ccssEntitled, onTimerE
   // The board is already drawn by the board section below whenever it
   // is placed, so a fired board adds nothing here.
   if(tool.type==='blank-board')return null;
-  return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run) }}>
+  return <section aria-label={tool.name} style={{ boxSizing:"border-box", position:"absolute", left:"20%", top:`${12 + index * (76 / Math.max(1,count))}%`, width:"60%", padding:"1rem", zIndex:30, ...toolStyle(tool), ...(bareDisplay?{backgroundColor:"transparent",border:"none",padding:0,width:"auto",height:"auto",maxWidth:"60%"}:{}), maxHeight:bareDisplay?"none":`${76 / Math.max(1,count) - 3}%`, overflow:bareDisplay?(isPlinko?"hidden":"visible"):"auto", ...overlayToolPlacement(tool), ...(placement?{left:placement.x+"%",top:placement.y+"%",width:placement.width+"%",height:placement.height+"%",maxHeight:"none",zIndex:placement.layer}: {}), ...motionStyle(run), ...(tool.type === "wheel" ? WHEEL_PIN : {}) }}>
     {!bareDisplay && <ToolArtwork tool={tool} assets={assets}/>}{!bareDisplay && toolShowsTitle(tool) && <h3>{toolTitle(tool)}</h3>}
     {tool.type === "wheel" && <WheelDisplay colors={wheelColors(config as Record<string,unknown>)} textColor={String((config.appearance as Record<string,unknown>)?.textColor||"#14213a")} entries={(Array.isArray(config.segments)?config.segments:[]).map(String)} result={run.result||""} elapsed={now-run.at} preview={run.id===0} paused={run.wheelPaused ?? false} artSrc={chanceArtUrl(tool,assets)} faceSrc={wheelFaceArtUrl(tool,assets)} spinCount={spinCount} variant={wheelVariant(config as Record<string,unknown>)}/>}
     {tool.type === "random-picker" && <><div>{(Array.isArray(config.segments) ? config.segments : Array.isArray(config.items) ? config.items : []).map(String).join(" · ")}</div><strong role="status">{revealResult ? run.result : "Choosing…"}</strong></>}
