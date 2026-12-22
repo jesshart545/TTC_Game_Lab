@@ -109,15 +109,12 @@
 }
 
 /* The remote's little display screen: status and feedback read
-   here, lit like an LCD. Empty screens stay invisible — and take
-   no space at all: an empty screen is display:none, so it costs
-   neither height nor the grid gaps around it (fit at 1920x959,
-   2026-12-21). When a wheel spin draws, the feedback fills it
-   and it appears in the top control area, exactly as before. */
-.dash-screen:empty {
-  display: none;
-}
-
+   here, lit like an LCD. The screen always stays in the layout,
+   even when empty — it is never display:none (Jessica,
+   2026-12-21 20:10 CST: the box showing the wheel's draw outcome
+   stays below Reset Turn / Reset Game and above the control
+   boxes). When a wheel spin draws, the feedback fills it and it
+   lights up in that spot. */
 .dash-screen:not(:empty) {
   padding: 9px 13px;
   border: 1px solid #23402e;
