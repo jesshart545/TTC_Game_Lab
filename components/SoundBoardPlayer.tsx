@@ -27,7 +27,7 @@ export function SoundBoardVisual({ tool, state, preview = false }: { tool: GameT
   </div>;
 }
 
-export function SoundBoardEngine({ project, tool, state }: { project: Project; tool: GameTool; state?: SoundBoardState | null }) {
+export function SoundBoardEngine({ project, tool, state, onPadEnded }: { project: Project; tool: GameTool; state?: SoundBoardState | null; onPadEnded?: (toolId: string, padId: string) => void }) {
   const pads = useMemo(() => soundPadsOf(tool.config), [tool.config]);
   const assetsByKey = useMemo(() => {
     const map = new Map<string, Project["assets"][number]>();
@@ -61,16 +61,27 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
       const padState = shown.pads[pad.id];
       const nonce = padState?.nonce ?? 0;
       if (lastNonce.current[pad.id] === nonce) continue;
-      lastNonce.current[pad.id] = nonce;
       if (padState?.playing) {
+        // A blocked play must NOT consume the attempt (Jessica,
+        // 2026-12-21): on the published overlay there is no gesture
+        // for the browser to unlock sound with, so the first play()
+        // is rejected — and the pad must keep re-trying on every
+        // poll until it sounds, not wait for a click on the overlay
+        // that may never come. The nonce is spent only once the
+        // sound actually starts, so a pad that already played never
+        // replays. (A stop spends its nonce at once — pausing cannot
+        // be blocked.) The effect also re-runs when a failed URL
+        // swaps to the fallback route (srcByPad), so the swapped
+        // source gets its play attempt too.
         el.currentTime = 0;
-        void el.play().then(() => setBlocked(false)).catch(() => setBlocked(true));
+        void el.play().then(() => { lastNonce.current[pad.id] = nonce; setBlocked(false); }).catch(() => setBlocked(true));
       } else {
+        lastNonce.current[pad.id] = nonce;
         el.pause();
         el.currentTime = 0;
       }
     }
-  }, [shown, pads]);
+  }, [shown, pads, srcByPad]);
 
   const enableAudio = () => {
     for (const pad of pads) {
@@ -94,13 +105,16 @@ export function SoundBoardEngine({ project, tool, state }: { project: Project; t
     {/* One press plays its sound exactly once (Jessica,
       2026-12-19): a sound-board pad never loops, whatever the
       clip's editor settings say — the loop flag is forced off
-      here, not read from the asset. */}
+      here, not read from the asset. And a clip that ends on its
+      own marks its pad stopped (Jessica, 2026-12-21): the next
+      press then plays it again, instead of stopping a pad that
+      already finished. */}
     {pads.map(pad => {
       const asset = assetsByKey.get(pad.assetKey);
       const route = asset ? displayAssetUrl(asset) : undefined;
       const src = srcByPad[pad.id] || asset?.url || route;
       if (!src) return null;
-      return <audio key={pad.id} ref={el => { if (el) { el.volume = soundVolume(shown) / 100; elements.current.set(pad.id, el); } else elements.current.delete(pad.id); }} src={src} preload="auto" loop={false} onError={() => { if (route && route !== src) setSrcByPad(prev => ({ ...prev, [pad.id]: route })); }} />;
+      return <audio key={pad.id} ref={el => { if (el) { el.volume = soundVolume(shown) / 100; elements.current.set(pad.id, el); } else elements.current.delete(pad.id); }} src={src} preload="auto" loop={false} onError={() => { if (route && route !== src) setSrcByPad(prev => ({ ...prev, [pad.id]: route })); }} onEnded={() => { if (shown.pads[pad.id]?.playing) onPadEnded?.(tool.id, pad.id); }} />;
     })}
   </>;
 }
