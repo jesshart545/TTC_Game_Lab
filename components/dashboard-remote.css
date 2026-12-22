@@ -468,15 +468,20 @@
    little remote control — small, compact, remote-style buttons,
    not big full-page buttons. Each box holds ONE control group and
    is clearly that group, so the host knows what he is looking at:
-   the overlay controls in their box, the sound board in its box,
-   the timer picker in its box, the scoreboard in its box — and
-   the little display box that tells what the wheel drew stays
-   too. Nothing is removed or dropped, only shrunk to fit: every
-   control stays, every group stays, each in its own clearly
-   separated box. The boxes sit, top to bottom: the overlay
-   controls box and the sound board box side by side on the top
-   row; the timer picker directly below them; the scoreboard
-   below that. Below all of that, the YouTube search and staging
+   the overlay controls in their box, the sound board in its box
+   — and the little display box that tells what the wheel drew
+   stays too. Nothing is removed or dropped, only shrunk to fit:
+   every control stays, every group stays, each in its own clearly
+   separated box. (Jessica, 2026-12-21 20:06–20:08 CST): the
+   timer-value picker and the scoreboard ride INSIDE the overlay
+   controls box now — the scoreboard above the timer buttons, the
+   timer buttons at the very bottom under "Gamer Timer settings"
+   (her exact words for the label) — because the scoring fits
+   there too when its buttons stay small, and the host then has
+   everything at hand in the one box. The boxes sit, top to
+   bottom: the overlay controls box (show keys, clip key,
+   scoreboard, timer) and the sound board box side by side on the
+   top row. Below all of that, the YouTube search and staging
    area stays where it is — scrolling to reach it is fine. The
    whole control block fits on one page at 1920x959 with no
    scrolling and no overlapping buttons: the keys are big enough
@@ -515,10 +520,12 @@
 }
 
 /* At a wide viewport the two top boxes sit side by side — the
-   overlay controls on the left, the sound board on the right —
-   then the timer picker below them and the scoreboard below
-   that. Below that width the boxes stack in the same order, so
-   nothing ever overlaps and nothing is lost. */
+   overlay controls on the left, the sound board on the right.
+   The timer picker and the scoreboard ride inside the left box
+   now (Jessica, 2026-12-21 20:06–20:08 CST), not as rows below
+   it — so there are no full-width rows left to place. Below
+   that width the boxes stack in the same order, so nothing ever
+   overlaps and nothing is lost. */
 @media (min-width: 1100px) {
   .dash-remote .dash-top-controls {
     grid-template-columns: 1.25fr 1fr;
@@ -532,15 +539,6 @@
   .dash-remote .dash-top-controls > .card-host.sound-host {
     grid-column: 2;
     grid-row: 1;
-  }
-
-  .dash-remote .dash-top-controls > .timer-value-picker {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .dash-remote .dash-top-controls > .card-host:not(.sound-host):not(.timer-value-picker) {
-    grid-column: 1 / -1;
   }
 }
 
