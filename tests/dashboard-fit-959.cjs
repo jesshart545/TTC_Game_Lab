@@ -54,7 +54,7 @@ function ruleBody(source, selector) {
 assert(ruleBody(css, '.dash-remote,\n.published-dashboard section.dash-remote {').includes('padding: 8px'), 'the remote body padding is tightened to 8px');
 assert(ruleBody(css, '.dash-remote,\n.published-dashboard section.dash-remote {').includes('gap: 6px'), 'the remote zone gap is tightened to 6px');
 assert(ruleBody(css, '.dash-remote-top {').includes('padding: 2px 6px 6px'), 'the remote top strip bottom padding is tightened to 6px');
-assert(ruleBody(css, '.dash-screen:empty {').includes('display: none'), 'an empty display screen takes no space at all');
+assert(!css.includes('.dash-screen:empty'), 'an empty display screen is never display:none — the box stays in the layout');
 assert(ruleBody(css, '.dash-screen:not(:empty) {').includes('padding: 9px 13px'), 'a filled display screen still shows, lit like an LCD');
 assert(ruleBody(css, '.dash-remote .build-reset-row > button,\n.dash-remote .published-reset > button {').includes('padding: 5px 12px'), 'the reset keys are tightened to 5px padding');
 assert(ruleBody(css, '.dash-remote .dash-top-controls {').includes('gap: 4px'), 'the top zone gap is tightened to 4px');
@@ -75,9 +75,11 @@ assert(ruleBody(stageCss, '.sr-review-head {').includes('margin-bottom: 6px'), '
 assert(ruleBody(stageCss, '.sr-review-head h3 {').includes('font-size: 17px'), 'the review head is tightened to 17px');
 
 // The order is unchanged: the four boxes and the display box
-// sit in Jessica's order — display box at the top of the
-// remote, overlay controls and sound board side by side on the
-// top row, timer picker below them, scoreboard below that.
+// sit in Jessica's order — display box below the reset row and
+// above the control boxes, overlay controls and sound board side
+// by side on the top row, timer picker below them, scoreboard
+// below that.
+assert(review.indexOf('dash-screen') > review.indexOf('build-reset-row'), 'the staging display box sits below the reset row');
 assert(review.indexOf('dash-screen') < review.indexOf('dash-top-controls'), 'the staging display box still sits above the control boxes');
 assert(review.indexOf('dash-control-box') < review.indexOf('<TimerValuePicker'), 'the staging overlay controls box still comes before the timer picker');
 assert(review.indexOf('<TimerValuePicker') < review.indexOf('dashboardTopExtras?.()'), 'the staging timer picker still comes before the scoreboard and sound board');
@@ -121,14 +123,17 @@ assert(ruleBody(css, '.dash-remote .build-reset-row > button,\n.dash-remote .pub
 
 // (e) The wheel-draw display box still shows what the wheel
 // drew: the staging dashboard passes the last wheel draw as
-// the screen's feedback, and the screen renders it — empty at
-// baseline (so it costs no space), filled the moment a spin
-// draws, up top where the host can see it.
+// the screen's feedback, and the screen renders it — always in
+// the layout, empty at baseline, filled the moment a spin draws,
+// below the reset row and above the control boxes, where the
+// host can see it. The published dashboard renders its screen
+// unconditionally too — never gated on the status being truthy.
 assert(review.includes('className="dash-screen"'), 'the staging dashboard still renders the wheel-draw display box');
 assert(review.includes('{sequenceError || feedback}'), 'the display box still shows the feedback — the wheel draw when there is one');
 assert(page.includes('feedback={lastWheelDraw ?? eventLog[0]}'), 'the staging dashboard is still fed the last wheel draw for the display box');
-assert(published.includes('{status && <p role="status" className="dash-screen">{status}</p>}'), 'the published dashboard still renders the wheel-draw display box');
-assert(published.indexOf('{status && <p role="status"', published.indexOf('Private YouTube tool')) === -1, 'the published display box is still not buried below the YouTube area');
+assert(published.includes('<p role="status" className="dash-screen">{status}</p>'), 'the published dashboard still renders the wheel-draw display box');
+assert(!published.includes('{status && <p role="status" className="dash-screen">'), 'the published display box is no longer gated on the status being truthy');
+assert(published.indexOf('<p role="status" className="dash-screen"', published.indexOf('Private YouTube tool')) === -1, 'the published display box is still not buried below the YouTube area');
 
 // (f) Nothing is removed and no wiring is touched: every
 // control stays, every group stays, and every button still

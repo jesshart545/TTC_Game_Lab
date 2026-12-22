@@ -517,7 +517,6 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
           <div className="dash-remote">
           <RemoteTopBar name={project.name} />
           {sequenceRunning && <button type="button" className="dash-stop" onClick={onStopSequence}>Stop sequence</button>}
-          <div role="status" aria-live="polite" className="dash-screen">{sequenceError || feedback}</div>
           {onResetGame && (
             <div className="build-reset-row">
               {onResetTurn && <button type="button" onClick={onResetTurn}>Reset turn</button>}
@@ -534,6 +533,11 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
               )}
             </div>
           )}
+          {/* The little display screen that tells what the wheel
+              drew (Jessica, 2026-12-21 20:10 CST): it sits below
+              Reset Turn / Reset Game and above the control boxes,
+              and it always stays in the layout, even when empty. */}
+          <div role="status" aria-live="polite" className="dash-screen">{sequenceError || feedback}</div>
           <div className="dashboard-canvas">
             {!visibleControls.length && !dashboardExtras && !dashboardTopExtras && <p className="sr-empty">No buttons yet — ask Jewel to put your first control here.</p>}
             {/* The top of the remote: little remote-control boxes

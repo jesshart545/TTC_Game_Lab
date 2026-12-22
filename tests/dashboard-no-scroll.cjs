@@ -94,12 +94,15 @@ assert(ruleBody(css, '.dash-remote .dash-top-controls .sound-pads button {').inc
 // (c) The little display box that tells what the wheel drew
 // stays: it is the status box, and it stays visible in the top
 // control area on both dashboards — never removed, never
-// sacrificed for the layout.
+// sacrificed for the layout. On staging it sits below the reset
+// row and above the control boxes; on published it renders
+// unconditionally, never gated on the status being truthy.
 assert(review.includes('className="dash-screen"'), 'the staging dashboard still renders the wheel-draw display box');
-assert(review.indexOf('dash-screen') < review.indexOf('dash-top-controls'), 'the staging display box sits at the top of the remote, above the control boxes');
-assert(published.split('{status && <p role="status" className="dash-screen">{status}</p>}').length - 1 === 1, 'the published dashboard still renders the wheel-draw display box, exactly once');
-assert(published.indexOf('{status && <p role="status"') < published.indexOf('dash-top-controls'), 'the published display box sits at the top of the remote, above the control boxes');
-assert(published.indexOf('{status && <p role="status"', published.indexOf('Private YouTube tool')) === -1, 'the published display box is no longer buried below the YouTube area');
+assert(review.indexOf('dash-screen') > review.indexOf('build-reset-row'), 'the staging display box sits below the reset row');
+assert(review.indexOf('dash-screen') < review.indexOf('dash-top-controls'), 'the staging display box sits above the control boxes');
+assert(published.split('<p role="status" className="dash-screen">{status}</p>').length - 1 === 1, 'the published dashboard still renders the wheel-draw display box, exactly once');
+assert(published.indexOf('<p role="status" className="dash-screen"') < published.indexOf('dash-top-controls'), 'the published display box sits at the top of the remote, above the control boxes');
+assert(published.indexOf('<p role="status" className="dash-screen"', published.indexOf('Private YouTube tool')) === -1, 'the published display box is no longer buried below the YouTube area');
 
 // (d) The remote shows, it does not tell: the timer picker's
 // setup paragraphs stay out of the live remote — only the live
