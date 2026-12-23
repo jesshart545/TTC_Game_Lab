@@ -5,7 +5,7 @@ import {pickerCards} from '../lib/card-lists';
 import {freshCardState,type CardState,type CardAction} from '../lib/question-cards';
 import {YIPPEE_KI_YAY_PROJECT_ID} from '../lib/project';
 import WyrChoosePopup from './WyrChoosePopup';
-export default function PickerHostPanel({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>}){
+export default function PickerHostPanel({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>|Promise<CardState>}){
  // A dashboard-only picker (the Yippee Ki Yay clip lists, Jessica,
  // 2026-12-17/18) draws titles the host searches for on YouTube: the
  // drawn title shows ONLY here, on the dashboard — never on the

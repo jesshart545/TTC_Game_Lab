@@ -21,6 +21,13 @@ export function useLiveCards(slug:string,hostKey?:string){
    // stored key.
    if(hostKey&&/^[a-f0-9]{64}$/.test(hostKey)){try{if(window.localStorage.getItem(`ttc-live-host-${slug}`)!==hostKey)window.localStorage.setItem(`ttc-live-host-${slug}`,hostKey);}catch{}}
    setStates(previous=>{const next=data.states as Record<string,CardState>;return JSON.stringify(previous)===JSON.stringify(next)?previous:next;});setError('');}}catch(e){if(!cancelled)setError(e instanceof Error?e.message:'Unable to load cards.');}finally{if(!cancelled)timer=setTimeout(refresh,500);}};void refresh();return()=>{cancelled=true;clearTimeout(timer);};},[endpoint,hostKey,slug]);
- const command=useCallback(async(toolId:string,action:CardAction,text='')=>{if(!hostKey)throw new Error('Open the private dashboard from the builder.');const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-host-key':hostKey},body:JSON.stringify({toolId,action,text,version:latest.current[toolId]?.version??0})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Card action failed.');latest.current={...latest.current,[toolId]:data.state};setStates(latest.current);},[endpoint,hostKey]);
+ const command=useCallback(async(toolId:string,action:CardAction,text='')=>{if(!hostKey)throw new Error('Open the private dashboard from the builder.');const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-host-key':hostKey},body:JSON.stringify({toolId,action,text,version:latest.current[toolId]?.version??0})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Card action failed.');latest.current={...latest.current,[toolId]:data.state};setStates(latest.current);
+  // Published-dashboard wheel draw (Yippee Ki Yay, Jessica,
+  // 2026-12-22): the dashboard draws privately from a clip list
+  // after a wheel spin and must read the drawn title from the
+  // returned state to show it in the status box. Returning the
+  // state lets the caller read it; callers that ignore the return
+  // value are unaffected.
+  return data.state as CardState;},[endpoint,hostKey]);
  return {states,command,error};
 }

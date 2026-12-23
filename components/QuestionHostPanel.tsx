@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Project,GameTool } from '../lib/project';
 import { cardPhase, freshCardState, questionPool, type CardAction, type CardState } from '../lib/question-cards';
-export default function QuestionHostPanel({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>Promise<void>|void}){
+export default function QuestionHostPanel({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>Promise<void>|void|Promise<CardState>}){
  const current=state||freshCardState(),[error,setError]=useState(''),[busy,setBusy]=useState(false),[text,setText]=useState(''),[reset,setReset]=useState(false);
  const phase=cardPhase(project,tool,current),count=questionPool(project,tool).filter(q=>!current.used.includes(q.id)).length;
  async function command(action:CardAction){if(busy)return;setError('');setBusy(true);try{await onCommand(tool.id,action,text);setReset(false);}catch(e){setError(e instanceof Error?e.message:'Card action failed.');}finally{setBusy(false);}}

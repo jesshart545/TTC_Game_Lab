@@ -108,6 +108,10 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  // never lands, so it never reveals the result it would land on.
  const progress=preview||paused?0:Math.min(1,Math.max(0,elapsed/duration));
  const spinning=!preview&&!paused&&progress<1,landed=!preview&&!paused&&progress>=1&&entries.length>0;
+ // No landing readout (Yippee Ki Yay, Jessica 2026-12-22): after a
+ // spin the wheel shows no text below it — no result name, no
+ // landed-category line. The winning segment is still highlighted
+ // on the disc itself; only the text below is gone.
  const rotation=wheelRotation(winner,entries.length,progress);
  const point=(angle:number)=>[100+92*Math.cos((angle-90)*Math.PI/180),100+92*Math.sin((angle-90)*Math.PI/180)];
  const bulbs=Array.from({length:24},(_,i)=>{const a=i*15*Math.PI/180;return {x:100+96.3*Math.cos(a),y:100+96.3*Math.sin(a),alt:i%2===0};});
@@ -130,7 +134,7 @@ export function WheelDisplay({entries,result,elapsed=0,duration=4000,preview=fal
  <circle cx="100" cy="100" r="15" fill={hazard?"url(#wheel-hub-hazard)":"url(#wheel-hub)"} stroke={hazard?"#000000":"#7a520d"}/>
  <circle cx="100" cy="100" r="6.5" fill="#14213a" stroke="#fff3c4"/>
  <g className="chance-wheel-flapper"><path d="M92 0 L108 0 L100 17 Z" fill="url(#wheel-flapper)" stroke="#ffffff" strokeWidth="1.2"/></g></svg></div>
- {!entries.length?<p role="alert">Add entries in Workshop.</p>:<><strong role="status" className="chance-status">{preview||paused?'Ready to spin':progress<1?'Spinning…':result}</strong>{landed&&<p className="chance-status">LANDED CATEGORY #{winner+1} {result.toUpperCase()}</p>}{landed&&spinCount>0&&<p className="chance-status">Total spins: {spinCount}</p>}</>}</div>;
+ {!entries.length?<p role="alert">Add entries in Workshop.</p>:<><strong role="status" className="chance-status">{preview||paused?'Ready to spin':progress<1?'Spinning…':''}</strong>{landed&&spinCount>0&&<p className="chance-status">Total spins: {spinCount}</p>}</>}</div>;
 }
 const pips:Record<number,number[]>={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 // The die's OWN face artwork (artSrc: the character portrait Jewel
