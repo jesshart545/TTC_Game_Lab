@@ -2635,12 +2635,19 @@ export default function ProjectWorkspace() {
       const saved = await enqueueSave(next, { publish: true, hostKey });
       if (!saved) throw new Error("A newer save overtook this publish. Publish again so the live version matches this draft.");
       // The server returns the host key when it minted one or the
-      // supplied one still matches; when it kept an existing key this
-      // browser does not hold, a fresh one is issued explicitly so the
-      // dashboard link below opens a working dashboard.
-      const key = saved.hostKey || await reissueHostKey();
-      window.localStorage.setItem(`ttc-host-key-${next.id}`, key);
-      setHostKey(key);
+      // supplied one still matches. When it kept an existing key this
+      // browser does not hold (hostKeyRetained), do NOT mint a fresh
+      // one — that silently invalidates every dashboard link already
+      // handed out (Jessica, 2026-12-22: the dashboard link must
+      // always carry the current key when updates go through, so the
+      // host's link never goes stale). The retained key stays valid,
+      // so the dashboard link keeps working. A fresh key comes only
+      // from an explicit owner reissue, never as a side effect of
+      // publishing.
+      if (saved.hostKey) {
+        window.localStorage.setItem(`ttc-host-key-${next.id}`, saved.hostKey);
+        setHostKey(saved.hostKey);
+      }
       setProject(next);
       setAssetStatus("Approved preview published to the host dashboard and audience overlay.");
       setPublishOutcome("Approved preview published to the host dashboard and audience overlay.");
