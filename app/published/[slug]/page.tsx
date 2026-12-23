@@ -2,7 +2,8 @@
 
 import { useSupportBridge, requestResearchOpen } from "../../../lib/support-client";
 import { realProjectTools } from "../../../lib/tool-content";
-import {runSequence,loadSequenceProgress,saveSequenceProgress,isBackgroundMuteSequence,sequenceDrivesCard,type SequenceProgress} from "../../../lib/sequences";
+import {runSequence,loadSequenceProgress,saveSequenceProgress,isBackgroundMuteSequence,sequenceDrivesCard,sequenceNextIndex,type SequenceProgress} from "../../../lib/sequences";
+import { yippeeWheelDrawTarget } from "../../../lib/yippee-wheel-draw";
 import {controlLabel,controlButtonStyle,infoTypes} from "../../../lib/game-tools";
 import {RemoteTopBar,controlGlyph} from "../../../components/DashboardRemote";
 import {GameInfoHostPanel} from "../../../components/GameInfoTools";
@@ -44,6 +45,11 @@ export default function PublishedDashboard() {
   // reveal, then hide (2026-12-17).
   const [sequenceProgress]=useState<SequenceProgress>(()=>loadSequenceProgress());
   const [sequenceRunning,setSequenceRunning]=useState(false);
+  // Published-dashboard wheel draw (Yippee Ki Yay, Jessica,
+  // 2026-12-22): the landed segment from the last wheel spin,
+  // read from the control POST response. The wheel draw runs
+  // after the spin and needs the segment to pick the pool.
+  const lastWheelOutcome=useRef<string | null>(null);
   useEffect(()=>()=>sequence.current?.abort(),[]);
   const cards=useLiveCards(slug,hostKey);
   const banks=useLiveBank(slug,hostKey);
@@ -71,7 +77,7 @@ export default function PublishedDashboard() {
     })();
     return () => { cancelled = true; };
   }, [slug]);
-  async function post(body: Record<string, unknown>) {
+  async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!hostKey) throw new Error("Open the private dashboard link from your builder to enable controls.");
     const response = await fetch(`/api/live/${encodeURIComponent(slug)}`, { method: "POST", headers: { "Content-Type": "application/json", "x-host-key": hostKey }, body: JSON.stringify(body) });
     if (!response.ok) {
@@ -83,6 +89,20 @@ export default function PublishedDashboard() {
       if (response.status === 403) { try { if (window.localStorage.getItem(`ttc-live-host-${slug}`) === hostKey) window.localStorage.removeItem(`ttc-live-host-${slug}`); } catch {} setHostKey(""); }
       throw new Error((await response.json()).error || "Trigger failed.");
     }
+    const data = await response.json() as Record<string, unknown>;
+    // Published-dashboard wheel draw (Yippee Ki Yay, Jessica,
+    // 2026-12-22): the server returns the control outcomes, and a
+    // wheel outcome carries `segments` — that is the landed segment
+    // the draw needs. Keep the latest one for the trigger below.
+    const outcomes = data.outcomes as Record<string, { result?: unknown; segments?: unknown }> | undefined;
+    if (outcomes) {
+      for (const outcome of Object.values(outcomes)) {
+        if (outcome && Array.isArray(outcome.segments) && typeof outcome.result === "string") {
+          lastWheelOutcome.current = outcome.result;
+        }
+      }
+    }
+    return data;
   }
   // The Clip Card button's next step, from the LIVE YouTube state
   // (Jessica, 2026-12-20): the host stages a clip on the Clip Card,
@@ -147,8 +167,45 @@ export default function PublishedDashboard() {
       }
       if(control.action==='sequence'){
         if(sequence.current&&!sequence.current.signal.aborted)return;const controller=new AbortController();sequence.current=controller;setSequenceRunning(true);
+        // Published-dashboard wheel draw (Yippee Ki Yay, Jessica,
+        // 2026-12-22): the wheel is a 3-press cycle [show, spin,
+        // hide] and the draw happens on the SPIN (press 2), not on
+        // the show — drawing on the show would consume a pool item
+        // for a category the wheel never landed on. Capture whether
+        // this press is the spin BEFORE running, from the same
+        // per-press index that drives the cycle itself.
+        const isYippeeWheel = project.id === YIPPEE_KI_YAY_PROJECT_ID && (control.label || '').trim().toLowerCase() === 'wheel';
+        let isSpin = false;
+        if (isYippeeWheel) { try { isSpin = sequenceNextIndex(project, control, sequenceProgress) === 1; } catch { isSpin = false; } }
         setStatus('Running '+control.label+'. Keep this dashboard open.');
-        try{await runSequence(project,control,perform,controller.signal,sequenceProgress);setStatus(controller.signal.aborted?'Sequence stopped. Completed actions remain in place.':control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));}finally{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}}
+        try{await runSequence(project,control,perform,controller.signal,sequenceProgress);setStatus(controller.signal.aborted?'Sequence stopped. Completed actions remain in place.':control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));
+          // After a spin, draw from the landed category's pool and
+          // show what was drawn in the status box — for a clip
+          // category, the drawn title, so the host knows what to
+          // search for on YouTube. The draw is private (the title
+          // stays on the dashboard only, never the overlay) and the
+          // no-repeat rule applies. A failed draw falls back to the
+          // category alone, with no error text — failures are never
+          // shown on the dashboard.
+          if (isYippeeWheel && isSpin && !controller.signal.aborted) {
+            const landed = lastWheelOutcome.current;
+            if (landed) {
+              const target = yippeeWheelDrawTarget(project, landed);
+              if (target) {
+                try {
+                  const state = await cards.command(target.tool.id, target.action);
+                  const drawn = (state as { question?: { question?: unknown } } | undefined)?.question?.question;
+                  const title = typeof drawn === 'string' ? drawn : '';
+                  setStatus(target.clip && title ? `Wheel → ${target.category} → ${title}` : `Wheel → ${target.category}`);
+                } catch {
+                  setStatus(`Wheel → ${target.category}`);
+                }
+              } else {
+                setStatus(`Wheel → ${landed}`);
+              }
+            }
+          }
+        }finally{saveSequenceProgress(sequenceProgress);if(sequence.current===controller){sequence.current=null;setSequenceRunning(false);}}
       }else{await perform(control);setStatus(control.label+(control.sequenceMode==='per-press'?' step completed. Press again for the next action.':' completed.'));}
     }catch(error){setStatus(error instanceof Error?error.message:'Could not complete this action.');}
   }
@@ -206,7 +263,10 @@ export default function PublishedDashboard() {
   const categories = Array.isArray(trivia?.config?.categories) ? trivia.config.categories as any[] : [];
   // The ONE timer this dashboard shows controls for (Jessica, 2026-12-18: one timer, one button, one value) — a document with a second enabled countdown tool rendered a second picker with a different value, so the picker below is one per project, never one per countdown tool.
   const timerTool = singleTimerTool(project);
-  return <main className={`published-dashboard runtime-${project.theme}`}><header className="web-research-host-header"><div><small>TTCGameLab · HOST DASHBOARD</small><h1>{project.name}</h1><p>Control the approved live experience.</p></div><div className="web-research-host-actions"><GoogleSearch slug={slug} hostKey={hostKey} docked/><a href={overlayPath} target="_blank" rel="noopener noreferrer">Open Overlay ↗</a></div></header><section className="dash-remote"><RemoteTopBar name={project.name}/><div className="published-reset"><button type="button" onClick={()=>void resetTurn()}>Reset turn</button>{!resetConfirm?<button type="button" onClick={()=>setResetConfirm(true)}>Reset game</button>:<div role="alert"><p>Reset the whole game to its opening? Everything showing on the overlay will clear, and every tool goes back to its starting state.</p><button type="button" onClick={()=>void resetGame()}>Yes, reset game</button><button type="button" onClick={()=>setResetConfirm(false)}>Keep playing</button></div>}</div><p role="status" className="dash-screen">{status}</p><h2>Live controls</h2><div className="dash-top-controls" aria-label="Live host controls — everything at hand"><div className="dash-control-box" aria-label="Overlay controls"><div className="published-controls">{project.controls.filter(control=>!control.sequenceOnly&&!isBackgroundMuteSequence(project,control)).map(control => <button type="button" key={control.id} style={controlButtonStyle(control)} onClick={() => trigger(control)}>{controlGlyph(project,control) && <span className="dash-glyph" aria-hidden="true">{controlGlyph(project,control)}</span>}<span className="dash-key-text"><strong>{controlLabel(project,control,cards.states)}</strong></span></button>)}</div>{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <><div className="dash-zone-label" aria-hidden="true">Clip</div><YouTubeLiveControls slug={slug} hostKey={hostKey} /></>}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&infoTypes.includes(t.type)).map(t=><GameInfoHostPanel key={t.id} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}</div>{/* The right column (Jessica, 2026-12-22): the sound board box is cut down to end right below its pads, and the timer-value picker sits below it in the space that was empty inside the stretched sound board box. */}<div className="dash-right-column">{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="sound-board").map(t=><SoundBoardHostPanel key={t.id} project={project} tool={t} state={audio.soundStates[t.id]} onCommand={audio.command}/>)}{/* The timer-value picker (Jessica, 2026-12-18; always on the dashboard since 2026-12-20): the host picks 5/10/15/20/30, and the single timer button then starts and pauses it. It used to appear only while a question card was showing, so it vanished the moment the last card cleared — and the picker is the only way to set the value, so the host could not set it before calling a card or between cards. It is always on the dashboard now, whenever the timer tool exists. The picker renders nothing for a timer with no value buttons, so other projects are untouched. It sits in the right column below the sound board, under "Gamer Timer settings" (Jessica, 2026-12-21 20:06 CST — her exact words for the label). */}{timerTool && <><div className="dash-zone-label" aria-hidden="true">Gamer Timer settings</div><TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={trigger} /></>}</div></div>{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <section className="dash-remote-module"><h2>Private YouTube tool</h2>{<YouTubeHostPanel canShow={true} hideDirectOverlayControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} hideLiveControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} slug={slug} hostKey={hostKey} placement={safeYoutubePlacement(project.gameTools.find(tool=>tool.type==="youtube")?.config.placement)} card={project.gameTools.find(tool=>tool.type==="youtube")?.config.clipCard as YouTubeClipCard | undefined}/>}</section>}{!project.controls.length && !trivia && <p>No controls were published for this project.</p>}{sequenceRunning&&<button type="button" className="dash-stop" onClick={()=>sequence.current?.abort()}>Stop sequence</button>}</section>{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="cliffhanger").map(t=><CliffhangerHostPanel key={t.id} tool={t} slug={slug} hostKey={hostKey}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="city-crime-scene").map(t=><CityCrimeSceneHostPanel key={t.id} tool={t} slug={slug} hostKey={hostKey}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="city-crime-scene").map(t=><CityCrimeSceneHostStage key={`stage-${t.id}`} tool={t} slug={slug} hostKey={hostKey} assets={project.assets}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==="question-card"||t.type==="blank-card")&&!(project.id===YIPPEE_KI_YAY_PROJECT_ID&&t.type==="question-card")).map(t=><QuestionHostPanel key={t.id} project={project} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==="random-picker"&&t.config?.dashboardOnly!==true).map(t=><PickerHostPanel key={t.id} project={project} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==="bank").map(t=><BankHostPanel key={t.id} tool={t} state={banks.states[t.id]} onCommand={banks.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="dj-deck").map(t=><DjDeckHostPanel key={t.id} project={project} tool={t} state={audio.deckStates[t.id]} onCommand={audio.command}/>)}{cards.error&&<p role="alert">{cards.error}</p>}{trivia && <section className="dash-remote-module"><h2>{trivia.name}</h2>{categories.length === 5 ? <><div className="published-trivia-grid">{categories.map((category:any, ci:number)=><div className="published-trivia-column" key={`${category.name}-${ci}`}><strong>{category.name}</strong>{(category.questions || []).slice(0,5).map((question:any, qi:number)=>{const key=`${ci}:${qi}`; const used=usedTrivia[key] || Boolean(question.used); return <button type="button" key={key} disabled={used} onClick={()=>triviaAction("question",ci,qi)}>{used ? "USED" : question.value}</button>})}</div>)}</div><div className="published-controls"><button type="button" disabled={!activeTrivia} onClick={()=>activeTrivia && triviaAction("answer",activeTrivia.categoryIndex,activeTrivia.questionIndex)}><span className="dash-key-text"><strong>SHOW ANSWER</strong></span></button><button type="button" disabled={!activeTrivia} onClick={()=>triviaAction("close")}><span className="dash-key-text"><strong>BACK TO BOARD</strong></span></button></div></> : <p>Generate five trivia categories in the builder before publishing.</p>}</section>}<section><h2>Overlay URL</h2><code>{typeof window !== "undefined" ? `${window.location.origin}${overlayPath}` : ""}</code><p>Use this URL as the browser source in your livestream software.</p></section></main>;
+  return <main className={`published-dashboard runtime-${project.theme}`}><header className="web-research-host-header"><div><small>TTCGameLab · HOST DASHBOARD</small><h1>{project.name}</h1><p>Control the approved live experience.</p></div><div className="web-research-host-actions"><a href={overlayPath} target="_blank" rel="noopener noreferrer">Open Overlay ↗</a></div></header><section className="dash-remote"><RemoteTopBar name={project.name}/><div className="published-reset"><button type="button" onClick={()=>void resetTurn()}>Reset turn</button>{!resetConfirm?<button type="button" onClick={()=>setResetConfirm(true)}>Reset game</button>:<div role="alert"><p>Reset the whole game to its opening? Everything showing on the overlay will clear, and every tool goes back to its starting state.</p><button type="button" onClick={()=>void resetGame()}>Yes, reset game</button><button type="button" onClick={()=>setResetConfirm(false)}>Keep playing</button></div>}</div><p role="status" className="dash-screen">{status}</p><h2>Live controls</h2><div className="dash-top-controls" aria-label="Live host controls — everything at hand"><div className="dash-control-box" aria-label="Overlay controls"><div className="published-controls">{project.controls.filter(control=>!control.sequenceOnly&&!isBackgroundMuteSequence(project,control)).map(control => <button type="button" key={control.id} style={controlButtonStyle(control)} onClick={() => trigger(control)}>{controlGlyph(project,control) && <span className="dash-glyph" aria-hidden="true">{controlGlyph(project,control)}</span>}<span className="dash-key-text"><strong>{controlLabel(project,control,cards.states)}</strong></span></button>)}</div>{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <><div className="dash-zone-label" aria-hidden="true">Clip</div><YouTubeLiveControls slug={slug} hostKey={hostKey} /></>}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&infoTypes.includes(t.type)).map(t=><GameInfoHostPanel key={t.id} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}</div>{/* The right column (Jessica, 2026-12-22): the sound board box is cut down to end right below its pads, and the timer-value picker sits below it in the space that was empty inside the stretched sound board box. */}<div className="dash-right-column">{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="sound-board").map(t=><SoundBoardHostPanel key={t.id} project={project} tool={t} state={audio.soundStates[t.id]} onCommand={audio.command}/>)}{/* The timer-value picker (Jessica, 2026-12-18; always on the dashboard since 2026-12-20): the host picks 5/10/15/20/30, and the single timer button then starts and pauses it. It used to appear only while a question card was showing, so it vanished the moment the last card cleared — and the picker is the only way to set the value, so the host could not set it before calling a card or between cards. It is always on the dashboard now, whenever the timer tool exists. The picker renders nothing for a timer with no value buttons, so other projects are untouched. It sits in the right column below the sound board, under "Gamer Timer settings" (Jessica, 2026-12-21 20:06 CST — her exact words for the label). */}{timerTool && <><div className="dash-zone-label" aria-hidden="true">Gamer Timer settings</div><TimerValuePicker key={timerTool.id} project={project} tool={timerTool} onTrigger={trigger} /></>}</div></div>{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <section className="dash-remote-module"><h2>Private YouTube tool</h2>{<YouTubeHostPanel canShow={true} hideDirectOverlayControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} hideLiveControls={project.id === YIPPEE_KI_YAY_PROJECT_ID} slug={slug} hostKey={hostKey} placement={safeYoutubePlacement(project.gameTools.find(tool=>tool.type==="youtube")?.config.placement)} card={project.gameTools.find(tool=>tool.type==="youtube")?.config.clipCard as YouTubeClipCard | undefined}/>}</section>}{!project.controls.length && !trivia && <p>No controls were published for this project.</p>}{sequenceRunning&&<button type="button" className="dash-stop" onClick={()=>sequence.current?.abort()}>Stop sequence</button>}</section>{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="cliffhanger").map(t=><CliffhangerHostPanel key={t.id} tool={t} slug={slug} hostKey={hostKey}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="city-crime-scene").map(t=><CityCrimeSceneHostPanel key={t.id} tool={t} slug={slug} hostKey={hostKey}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="city-crime-scene").map(t=><CityCrimeSceneHostStage key={`stage-${t.id}`} tool={t} slug={slug} hostKey={hostKey} assets={project.assets}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&(t.type==="question-card"||t.type==="blank-card")&&!(project.id===YIPPEE_KI_YAY_PROJECT_ID&&t.type==="question-card")).map(t=><QuestionHostPanel key={t.id} project={project} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==="random-picker"&&t.config?.dashboardOnly!==true).map(t=><PickerHostPanel key={t.id} project={project} tool={t} state={cards.states[t.id]} onCommand={cards.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==="bank").map(t=><BankHostPanel key={t.id} tool={t} state={banks.states[t.id]} onCommand={banks.command}/>)}{project.gameTools.filter(t=>t.enabled&&t.inToolbox&&t.type==="dj-deck").map(t=><DjDeckHostPanel key={t.id} project={project} tool={t} state={audio.deckStates[t.id]} onCommand={audio.command}/>)}{cards.error&&<p role="alert">{cards.error}</p>}{trivia && <section className="dash-remote-module"><h2>{trivia.name}</h2>{categories.length === 5 ? <><div className="published-trivia-grid">{categories.map((category:any, ci:number)=><div className="published-trivia-column" key={`${category.name}-${ci}`}><strong>{category.name}</strong>{(category.questions || []).slice(0,5).map((question:any, qi:number)=>{const key=`${ci}:${qi}`; const used=usedTrivia[key] || Boolean(question.used); return <button type="button" key={key} disabled={used} onClick={()=>triviaAction("question",ci,qi)}>{used ? "USED" : question.value}</button>})}</div>)}</div><div className="published-controls"><button type="button" disabled={!activeTrivia} onClick={()=>activeTrivia && triviaAction("answer",activeTrivia.categoryIndex,activeTrivia.questionIndex)}><span className="dash-key-text"><strong>SHOW ANSWER</strong></span></button><button type="button" disabled={!activeTrivia} onClick={()=>triviaAction("close")}><span className="dash-key-text"><strong>BACK TO BOARD</strong></span></button></div></> : <p>Generate five trivia categories in the builder before publishing.</p>}</section>}{/* Web search (Jessica, 2026-12-22): the web search goes to the
+  very bottom of the dashboard. The host needs the game controls
+  up top with no scrolling; the search is not a during-game
+  control, so it goes last. */}<GoogleSearch slug={slug} hostKey={hostKey}/></main>;
 }
 
 

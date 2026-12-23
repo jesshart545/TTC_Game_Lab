@@ -15,7 +15,7 @@ import {freshCardState,type CardState,type CardAction} from '../lib/question-car
 // Rather button, the wheel's random draw stands. A staged choice does
 // not count against the no-repeat rule, so it stays available for later
 // random draws — the same as a manual pick.
-export default function WyrChoosePopup({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>}){
+export default function WyrChoosePopup({project,tool,state,onCommand}:{project:Project;tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>|Promise<CardState>}){
  const cards=pickerCards(project,tool);
  const current=state||freshCardState();
  const [open,setOpen]=useState(false);

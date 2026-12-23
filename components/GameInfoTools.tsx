@@ -219,7 +219,7 @@ export function GameInfoOverlay({tool,project,state,frameVisible=true}:{tool:Gam
  })}</section>;
 }
 
-export function GameInfoHostPanel({tool,state,onCommand}:{tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>}){
+export function GameInfoHostPanel({tool,state,onCommand}:{tool:GameTool;state?:CardState;onCommand:(id:string,action:CardAction,text?:string)=>void|Promise<void>|Promise<CardState>}){
  const [points,setPoints]=useState(1),[prize,setPrize]=useState(''),[winner,setWinner]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reset,setReset]=useState(false);
  const entries=gameEntries(tool),strikes=strikeScoreboard(tool);if(tool.type==='game-tool-list')return null;
  async function run(action:CardAction,text=''){setBusy(true);setError('');try{await onCommand(tool.id,action,text);if(action==='award'){setPrize('');setWinner('');}setReset(false);}catch(e){setError(e instanceof Error?e.message:'The update could not be saved.');}finally{setBusy(false);}}

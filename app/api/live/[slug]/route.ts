@@ -735,7 +735,14 @@ export async function POST(request: Request, context: Context) {
   }
   const payload={outcomes};
   const rows = await live.db`INSERT INTO live_events (project_id, control_id, event_type,payload) VALUES (${live.project.id}, ${control.id}, ${"control"},${payload}) RETURNING id`;
-  return NextResponse.json({ ok: true, id: Number(rows[0].id) });
+  // Published-dashboard wheel draw (Yippee Ki Yay, Jessica,
+  // 2026-12-22): the host spins the wheel from the published
+  // dashboard and must see what was drawn — for a clip category,
+  // the drawn title, so they know what to search for on YouTube.
+  // The outcomes carry the landed segment; returning them here
+  // lets the dashboard learn it in the same round-trip as the
+  // spin, with no extra poll and no staging state.
+  return NextResponse.json({ ok: true, id: Number(rows[0].id), outcomes });
 }
 
 

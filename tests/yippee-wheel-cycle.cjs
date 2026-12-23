@@ -137,8 +137,10 @@ async function driveCycle(variant) {
 // ---------- the paused wheel renders paused ----------
 // Press 1 must LOOK paused: "Ready to spin", the idle sheen, the disc
 // still, no result revealed and no landed readout — while a spinning
-// wheel still reads "Spinning…" and a landed one still names the
-// category and the spin count.
+// wheel still reads "Spinning…". A landed wheel shows NO text below
+// it (Jessica, 2026-12-22): no result name, no landed-category line
+// — the winning segment is still highlighted on the disc itself —
+// and it still counts the spin.
 {
   const exportsObject = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/ChanceTools.tsx', 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: exportsObject, require: id => id.endsWith('.css') ? {} : require(id), Math });
@@ -155,9 +157,10 @@ async function driveCycle(variant) {
   assert(html.includes('Spinning'), 'a spinning wheel still reads Spinning…');
   assert(html.includes('chance-wheel is-spinning'), 'a spinning wheel carries the spinning flapper');
   html = renderToStaticMarkup(React.createElement(WheelDisplay, { entries: six, result: 'PICK FIVE', elapsed: 4000, spinCount: 1, faceSrc: '/game-art/wheel-face-default.jpg' }));
-  assert(html.includes('LANDED CATEGORY #2 PICK FIVE'), 'a landed wheel still names the landed category');
+  assert(!html.includes('LANDED CATEGORY'), 'a landed wheel shows no landed-category text below it');
+  assert(!html.includes('>PICK FIVE</strong>'), 'a landed wheel shows no result name below it');
   assert(html.includes('Total spins: 1'), 'a landed wheel still counts the one spin');
-  console.log('PASS: a paused wheel renders paused, a spinning wheel still spins, and a landed wheel still lands.');
+  console.log('PASS: a paused wheel renders paused, a spinning wheel still spins, and a landed wheel shows no readout.');
 }
 
 // ---------- the cycle resyncs when the wheel is gone ----------
