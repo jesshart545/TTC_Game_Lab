@@ -139,8 +139,12 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
       <label>Fit<select value={clip?.fit ?? "cover"} disabled={!clip} onChange={e => updateClip({ fit: e.target.value === "contain" ? "contain" : "cover" })}><option value="cover">Cover — fill the frame, crop the rest</option><option value="contain">Contain — fit the whole video inside</option></select></label>
     </div>
     <div className="youtube-clip-settings">
-      <label>Start (seconds)<input type="number" min={0} value={clip?.startSeconds ?? 0} disabled={!clip} onChange={e => updateClip({ startSeconds: Math.max(0, Number(e.target.value) || 0) })} /></label>
-      <label>Duration (seconds)<input type="number" min={1} value={clip?.durationSeconds ?? 30} disabled={!clip} onChange={e => updateClip({ durationSeconds: Math.max(1, Number(e.target.value) || 30) })} /></label>
+      {/* Plainly ask for the starting second and how long the video
+        should play (Jessica, 2026-12-22): these are the Clip
+        Card's own time inputs — the only ones on Yippee, now that
+        the search area's orphaned Start/End row is hidden there. */}
+      <label>Start at second<input type="number" min={0} value={clip?.startSeconds ?? 0} disabled={!clip} onChange={e => updateClip({ startSeconds: Math.max(0, Number(e.target.value) || 0) })} /></label>
+      <label>Play for (seconds)<input type="number" min={1} value={clip?.durationSeconds ?? 30} disabled={!clip} onChange={e => updateClip({ durationSeconds: Math.max(1, Number(e.target.value) || 30) })} /></label>
       <label>Volume<input type="range" min={0} max={100} value={clip?.volume ?? 50} disabled={!clip} onChange={e => updateClip({ volume: Number(e.target.value) })} />{clip?.volume ?? 50}%</label>
       <label><input type="checkbox" checked={clip?.muted ?? true} disabled={!clip} onChange={e => updateClip({ muted: e.target.checked })} /> Muted</label>
     </div>

@@ -239,7 +239,7 @@ const plain = v => JSON.parse(JSON.stringify(v));
   }
   assert.ok(panel.includes('Click the video frame or the bow to select it'), 'the panel tells the host to click, drag and resize by handle');
   assert.ok(panel.includes('Fit'), 'the clip fit choice stays');
-  assert.ok(panel.includes('Start (seconds)') && panel.includes('Duration (seconds)'), 'the clip start/duration stay');
+  assert.ok(panel.includes('Start at second') && panel.includes('Play for (seconds)'), 'the clip start/duration stay, plainly asking for the starting second and how long it plays (Jessica, 2026-12-22)');
   assert.ok(panel.includes('Stage Clip Card'), 'staging the card stays');
   console.log('PASS: the clip and bow are sized by perimeter handles and moved by dragging — no separate sizing or positioning controls in the panel.');
 }
