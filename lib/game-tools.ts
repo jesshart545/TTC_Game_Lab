@@ -1,5 +1,6 @@
 import type {GameTool,GameToolType,ProjectEvent,Project} from './project';
 import {cityCrimeSceneDefaults} from './city-crime-scene';
+import {isBackgroundOnlySequence} from './sequences';
 import type {CardState} from './question-cards';
 export type GameEntry={id:string;name:string;imageKey?:string;meaning?:string;score?:number;immunities?:number};
 export function strikeScoreboard(tool:GameTool){return tool.type==='scoreboard'&&tool.config.scoreMode==='strikes';}
@@ -165,6 +166,12 @@ export function convertPrizeWheelTools(project:Project):Project{
  return {...project,gameTools:gameTools as GameTool[],...(snapshot?{publishedSnapshot:{...snapshot,gameTools:snapshotTools as GameTool[]}}:{})};
 }
 export function controlLabel(project:Project,control:ProjectEvent,states:Record<string,CardState>){
+ // "Clear Board" (Jessica, 2026-12-22 — renamed from "Background
+ // only"): the button is labelled from what it does, not from its
+ // stored label, so the already-published game shows the new name
+ // without a data rewrite — the stored label is still "Background
+ // only" in the live snapshot.
+ if(isBackgroundOnlySequence(project,control))return 'Clear Board';
  const match=control.action.match(/^cards\.toggle\.(.+)$/);if(!match)return control.label;
  const tool=project.gameTools.find(t=>t.id===match[1]);
  // The draw/remove label swap belongs to the random picker's toggle

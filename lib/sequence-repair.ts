@@ -516,7 +516,8 @@ function repairCycleSequenceModes(project: Project): Project {
   return working || project;
 }
 
-/** The "Background only" button for Yippee Ki Yay, as project data.
+/** The "Clear Board" button for Yippee Ki Yay, as project data
+ *  (Jessica, 2026-12-17 as "Background only", renamed 2026-12-22).
  *
  * There is no button editor in the project UI — Jewel is the only
  * editor, and she failed on every attempt to add it (in-app Jewel
@@ -535,7 +536,7 @@ function repairCycleSequenceModes(project: Project): Project {
  * other project is left untouched, because nothing appears on a
  * dashboard or overlay until the user puts it there from the
  * Library. Idempotent: existing buttons are reused by action, and
- * a sequence named "Background only" is never duplicated. */
+ * a sequence named "Clear Board" is never duplicated. */
 function seedBackgroundOnly(project: Project): Project {
   if (project.id !== YIPPEE_PROJECT_ID) return project;
   const controls = [...(project.controls || [])];
@@ -551,11 +552,11 @@ function seedBackgroundOnly(project: Project): Project {
   };
   const show = ensureButton('overlay.background-only', 'Show only the background', 'Hide every result and show only the background.');
   const restore = ensureButton('overlay.background-only.restore', 'Bring everything back', 'Bring back everything that was showing.');
-  const hasSequence = controls.some(c => c.action === 'sequence' && (c.label === 'Background only' || (c.chain || []).some(s => s.refId === show.id && s.kind === 'control')));
+  const hasSequence = controls.some(c => c.action === 'sequence' && ((c.label === 'Clear Board' || c.label === 'Background only') || (c.chain || []).some(s => s.refId === show.id && s.kind === 'control')));
   if (!hasSequence) {
     controls.push({
       id: crypto.randomUUID(),
-      label: 'Background only',
+      label: 'Clear Board',
       action: 'sequence',
       detail: 'Press once to show only the background; press again to bring everything back.',
       buttonMode: 'chain',
@@ -575,7 +576,7 @@ function seedBackgroundOnly(project: Project): Project {
  * There is no button editor in the project UI — Jewel is the only
  * editor, and she failed on every attempt to add it (in-app Jewel
  * has been down since 2026-12-17 ~03:04 CST). The button therefore
- * has to be seeded by code, the way the Background only button is
+ * has to be seeded by code, the way the Clear Board button is
  * seeded (seedBackgroundOnly above).
  *
  * The runtime already handles both actions (components/

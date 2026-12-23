@@ -218,7 +218,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 // ---------------------------------------------------------------------------
 // healProjectDocument: the ONE heal every writer must call — the
 // document AND its publishedSnapshot (sequences, wheel segments, the
-// Yippee Background-only seed). Wired into POST /api/projects (the
+// Yippee Clear Board seed). Wired into POST /api/projects (the
 // choke point for Jewel, the AI, clones and stale bundles), the
 // project load/save helpers, and the builder page.
 // ---------------------------------------------------------------------------
@@ -233,16 +233,16 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   }
   const wheel = healed.gameTools.find(t => t.id === 'wheel-1');
   assert.deepEqual([...wheel.config.segments], ['TRIVIA', 'PICK FIVE', 'TV THEME SONGS', 'MOVIE CLIP', 'WOULD YOU RATHER', 'NAME THAT ARTIST'], 'the wheel segments are canonicalized in locked order');
-  // The Background-only button is seeded for Yippee: two hidden
+  // The Clear Board button is seeded for Yippee: two hidden
   // single-action buttons plus the visible per-press 2-step sequence.
   const showOnly = healed.controls.find(c => c.action === 'overlay.background-only');
   const bringBack = healed.controls.find(c => c.action === 'overlay.background-only.restore');
   assert.ok(showOnly && showOnly.sequenceOnly, 'the "Show only the background" button is seeded as a hidden single-action button');
   assert.ok(bringBack && bringBack.sequenceOnly, 'the "Bring everything back" button is seeded as a hidden single-action button');
-  const backgroundOnly = healed.controls.find(c => c.action === 'sequence' && c.label === 'Background only');
-  assert.ok(backgroundOnly, 'the visible "Background only" sequence is seeded');
-  assert.equal(backgroundOnly.chain.map(s => s.refId).join(','), [showOnly.id, bringBack.id].join(','), 'the Background only sequence presses show-only then bring-back');
-  assert.equal(controlConnectionError(healed, backgroundOnly), null, 'the Background only sequence passes the publishing check');
+  const backgroundOnly = healed.controls.find(c => c.action === 'sequence' && c.label === 'Clear Board');
+  assert.ok(backgroundOnly, 'the visible "Clear Board" sequence is seeded');
+  assert.equal(backgroundOnly.chain.map(s => s.refId).join(','), [showOnly.id, bringBack.id].join(','), 'the Clear Board sequence presses show-only then bring-back');
+  assert.equal(controlConnectionError(healed, backgroundOnly), null, 'the Clear Board sequence passes the publishing check');
   // The published snapshot is healed the same way — the live server
   // resolves a posted controlId against the SAVED project and the
   // published overlay renders the snapshot, so a repair that lives
@@ -253,12 +253,17 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
     assert.equal(controlConnectionError(snapshot, snapshot.controls.find(c => c.id === id)), null, `${id} passes the publishing check in the snapshot`);
   }
   assert.deepEqual([...snapshot.gameTools.find(t => t.id === 'wheel-1').config.segments], ['TRIVIA', 'PICK FIVE', 'TV THEME SONGS', 'MOVIE CLIP', 'WOULD YOU RATHER', 'NAME THAT ARTIST'], 'the wheel segments are canonicalized in the snapshot');
-  assert.ok(snapshot.controls.some(c => c.action === 'sequence' && c.label === 'Background only'), 'the Background only sequence is seeded in the snapshot');
+  assert.ok(snapshot.controls.some(c => c.action === 'sequence' && c.label === 'Clear Board'), 'the Clear Board sequence is seeded in the snapshot');
   // Idempotent: healing the healed project changes nothing, and a
   // second heal never duplicates the seeded button or sequence.
   const healedAgain = healProjectDocument(healed);
   assert.equal(healedAgain, healed, 'healing a healed project returns the same reference');
-  assert.equal(healed.controls.filter(c => c.action === 'sequence' && c.label === 'Background only').length, 1, 'the Background only sequence is never duplicated');
+  assert.equal(healed.controls.filter(c => c.action === 'sequence' && c.label === 'Clear Board').length, 1, 'the Clear Board sequence is never duplicated');
+  // A project healed before the rename carries the old label — the
+  // seed still recognises it and never duplicates the sequence.
+  const legacy = { ...healed, controls: healed.controls.map(c => c.id === backgroundOnly.id ? { ...c, label: 'Background only' } : c) };
+  const healedLegacy = healProjectDocument(legacy);
+  assert.equal(healedLegacy.controls.filter(c => c.action === 'sequence' && (c.label === 'Clear Board' || c.label === 'Background only')).length, 1, 'a pre-rename "Background only" sequence is recognised, not duplicated');
   // Any other project is left alone by the seed: nothing appears on
   // a dashboard or overlay until the user puts it there.
   const other = { id: 'project-other', name: 'Other', slug: 'other', kind: 'gameshow', assets: [], gameTools: [], controls: [] };
@@ -1154,7 +1159,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
 // must exist, under its true name. "Game Start" is misleading
 // (it makes the host believe the button runs the game, and it
 // doesn't), so it is renamed "Play Opener" — same id, same
-// chain, same one-press mode. "Background only" stays —
+// chain, same one-press mode. "Clear Board" stays —
 // fallback only, in case the background doesn't come back up
 // as it should. And the two buttons in scope show their title
 // only: no description text under them on any dashboard (the
@@ -1188,7 +1193,7 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
         { id: 's-g2', kind: 'control', refId: 'play-music', label: 'Play intro music', timing: { mode: 'delay', seconds: 0.01 } },
         { id: 's-g3', kind: 'control', refId: 'hide-countdown', label: 'Hide countdown', timing: { mode: 'immediate' } },
       ]},
-      { id: 'seq-bg-only', label: 'Background only', action: 'sequence', detail: 'Press once to show only the background; press again to bring everything back.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
+      { id: 'seq-bg-only', label: 'Clear Board', action: 'sequence', detail: 'Press once to show only the background; press again to bring everything back.', buttonMode: 'chain', sequenceMode: 'per-press', chain: [
         { id: 's-bg1', kind: 'control', refId: 'btn-toggle-1', label: 'Show only the background', timing: { mode: 'immediate' } },
         { id: 's-bg2', kind: 'control', refId: 'btn-toggle-1', label: 'Bring everything back', timing: { mode: 'immediate' } },
       ]},
@@ -1233,21 +1238,21 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.deepEqual([...opener.chain.map(s => s.refId)], ['play-countdown', 'play-music', 'hide-countdown'], 'the opener keeps its chain steps untouched');
   assert.deepEqual([...sequenceControls(healed, opener).map(s => s.control.action)], ['asset.play.countdown-clip', 'asset.play.intro-music', 'result.hide.play-countdown'], 'one press on the opener plays the countdown clip once, then the music, then hides the countdown');
   assert.equal(controlConnectionError(healed, opener), null, 'the opener passes the publishing check');
-  // "Background only" stays — fallback only. The heal still only
+  // "Clear Board" stays — fallback only. The heal still only
   // flags the three timer/opener buttons, but the dashboards hide
   // every button's description at render (Jessica, 2026-12-19
-  // 19:11 CST), so "Background only" shows title only too,
+  // 19:11 CST), so "Clear Board" shows title only too,
   // without needing the flag.
-  assert.ok(visibleLabels.includes('Background only'), '"Background only" is still on the dashboard');
-  const bgOnly = healed.controls.find(c => c.label === 'Background only');
-  assert.equal(bgOnly.titleOnly, undefined, 'the heal does not set titleOnly on "Background only" — the dashboards hide its description at render anyway');
+  assert.ok(visibleLabels.includes('Clear Board'), '"Clear Board" is still on the dashboard');
+  const bgOnly = healed.controls.find(c => c.label === 'Clear Board');
+  assert.equal(bgOnly.titleOnly, undefined, 'the heal does not set titleOnly on "Clear Board" — the dashboards hide its description at render anyway');
   // The snapshot mirrors the document.
   const snapshotVisible = healed.publishedSnapshot.controls.filter(c => !c.sequenceOnly).map(c => c.label);
   assert.ok(!snapshotVisible.includes('Show/Hide Timer'), 'no visible "Show/Hide Timer" button remains in the snapshot either');
   assert.ok(!snapshotVisible.includes('Game Start'), 'no visible "Game Start" button remains in the snapshot either');
   assert.ok(!snapshotVisible.includes('Change Timer Value'), 'no visible "Change Timer Value" button remains in the snapshot either — the retiming button is gone there too');
   assert.ok(!snapshotVisible.includes('Start/Stop Timer'), 'no visible "Start/Stop Timer" button remains in the snapshot either');
-  assert.ok(snapshotVisible.includes('Background only'), '"Background only" is in the snapshot too');
+  assert.ok(snapshotVisible.includes('Clear Board'), '"Clear Board" is in the snapshot too');
   assert.ok(snapshotVisible.includes('Start / Pause Timer'), 'the start/pause toggle is in the snapshot too');
   assert.ok(snapshotVisible.includes('Play Opener'), 'the opener is in the snapshot too, renamed');
   assert.equal(healed.publishedSnapshot.controls.find(c => c.id === 'seq-game-start').label, 'Play Opener', 'the snapshot opener is renamed too');
@@ -1314,5 +1319,5 @@ assert.equal(repaired.controls.filter(c=>c.action==='bank.toggle.bank-1').length
   assert.ok(!publishedSrc.includes('Reveal the current clue answer') && !publishedSrc.includes('Close the clue and continue the game'), 'the published trivia buttons show their titles only too');
   const referenceSrc = fs.readFileSync('app/reference/page.tsx', 'utf8');
   assert.ok(!referenceSrc.includes('|| control.detail}'), 'the reference practice page never renders a button description either');
-  console.log('PASS: one start/pause timer button and NO retiming button ("Change Timer Value" is gone, "Start/Stop Timer" sequence comes out with it) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Background only" stays, every dashboard button shows title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
+  console.log('PASS: one start/pause timer button and NO retiming button ("Change Timer Value" is gone, "Start/Stop Timer" sequence comes out with it) — "Show/Hide Timer" is gone, "Game Start" is renamed "Play Opener" with its opening chain intact, "Clear Board" stays, every dashboard button shows title only on every dashboard, the picker follows the saved value on both dashboards, and the heal is idempotent and Yippee-only.');
 }

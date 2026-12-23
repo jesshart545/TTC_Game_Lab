@@ -37,6 +37,16 @@ export async function GET(_request: Request, context: { params: Promise<{ slug: 
     status: "Published", theme: snapshot.theme, updatedAt: snapshot.updatedAt,
     prompt: "", messages: [], controls: snapshot.controls, overlay: snapshot.overlay,
     wheel: snapshot.wheel, gameTools, compositions, assets,
+    // Asset pools (Jessica, 2026-12-22): the Would You Rather image
+    // picker resolves its pictures through its pool
+    // (lib/card-lists pickerCards reads project.assetPools), and the
+    // DJ deck resolves pool tracks the same way — without the pools
+    // the published dashboard showed "0 unused images remain" and
+    // no "Choose Would You Rather" button, while staging (which
+    // reads the draft, pools included) showed 24. The pools carry
+    // only ids, names and asset keys for assets already served, so
+    // nothing host-only leaks by including them.
+    assetPools: snapshot.assetPools,
   };
   return NextResponse.json({ project }, { headers: { "Cache-Control": "no-store" } });
 }
