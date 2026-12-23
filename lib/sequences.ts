@@ -61,6 +61,21 @@ export function isBackgroundMuteSequence(project:Project,control:ProjectEvent):b
   return actions.length===2&&actions[0]==='overlay.background-mute'&&actions[1]==='overlay.background-unmute';
  }catch{return false;}
 }
+/** Whether a control is the "Clear Board" per-press sequence
+ *  (Jessica, 2026-12-22): exactly two steps, hide-everything-but-
+ *  the-background then bring-everything-back. The dashboards use
+ *  this to label the button "Clear Board" whatever its stored label
+ *  says — the stored label was "Background only" before the rename,
+ *  so a render-time mapping (not a data rewrite) is what renames
+ *  the button on the already-published game. */
+export function isBackgroundOnlySequence(project:Project,control:ProjectEvent):boolean{
+ if(control.action!=='sequence'||!control.chain?.length)return false;
+ try{
+  const steps=sequenceControls(project,control);
+  const actions=steps.map(s=>s.control.action);
+  return actions.length===2&&actions[0]==='overlay.background-only'&&actions[1]==='overlay.background-only.restore';
+ }catch{return false;}
+}
 /** Where a host's per-press position survives a reload, a remount or
  *  a new tab: the dashboard and the draft builder both keep their
  *  progress in this browser-storage entry (one entry per browser,

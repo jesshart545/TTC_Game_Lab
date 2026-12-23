@@ -151,9 +151,11 @@ type Props = {
   cardStates: Record<string, CardState>;
   // Whether the looping background video's sound is muted right
   // now (Jessica, 2026-12-20 18:58 CST). The "Mute background"
-  // button reads its state from this — "Mute background" while the
-  // sound is on, "Unmute background" while it is muted — so the
-  // host can tell at a glance.
+  // button used to read its state from this — "Mute background"
+  // while the sound is on, "Unmute background" while it is muted.
+  // The button itself is gone from the dashboard (Jessica,
+  // 2026-12-22), so this is kept only as state for the runtime
+  // flag, which still exists and still works.
   backgroundMuted?: boolean;
   // The timer's actual current target — where the timer video plays
   // ('question' for the dynamite spot, 'clip' for the clip card) —
@@ -281,7 +283,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
   const key = (asset: ProjectAsset) => asset.storageKey || asset.name;
   const assetsByKey = useMemo(() => new Map((project.assets || []).map(a => [key(a), a])), [project.assets]);
   const controls = project.controls || [];
-  const visibleControls = useMemo(() => controls.filter(c => !c.sequenceOnly), [controls]);
+  const visibleControls = useMemo(() => controls.filter(c => !c.sequenceOnly && !isBackgroundMuteSequence(project, c)), [controls, project]);
   const control = selection?.kind === "control" ? controls.find(c => c.id === selection.id) : undefined;
   const asset = selection?.kind === "asset" ? assetsByKey.get(selection.id) : control?.action.startsWith("asset.show.") ? assetsByKey.get(control.action.slice(11)) : undefined;
   const tool = (project.gameTools || []).find(t => selection?.kind === "tool" ? t.id === selection.id : control?.toolIds?.includes(t.id));
@@ -598,7 +600,7 @@ export default function StageReview({ jewelPanel, onEnterJewel, sequenceRunning,
                       onTrigger(c);
                     }}>
                     {glyph && <span className="dash-glyph" aria-hidden="true">{glyph}</span>}
-                    <span className="dash-key-text">{isBackgroundMuteSequence(project, c) ? (backgroundMuted ? "Unmute background" : "Mute background") : controlLabel(project, c, cardStates)}</span>
+                    <span className="dash-key-text">{controlLabel(project, c, cardStates)}</span>
                   </button>
                 </div>
                 );

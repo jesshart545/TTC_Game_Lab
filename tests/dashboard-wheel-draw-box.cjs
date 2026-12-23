@@ -13,8 +13,9 @@ const fs = require('node:fs');
 //
 // A restore, not a redesign: no wiring, handler, state logic or
 // behavior is touched — the screen still shows the same
-// feedback, fed the same way, and the published reset buttons
-// stay exactly where they are, at the bottom.
+// feedback, fed the same way. Jessica moved the reset buttons
+// back to the top (2026-12-22), so on the published dashboard
+// the box now sits below them, in the same spot as staging.
 
 const review = fs.readFileSync('components/StageReview.tsx', 'utf8');
 const published = fs.readFileSync('app/published/[slug]/page.tsx', 'utf8');
@@ -38,11 +39,12 @@ assert(review.includes('{sequenceError || feedback}'), 'the display box still sh
 assert(page.includes('feedback={lastWheelDraw ?? eventLog[0]}'), 'the staging dashboard is still fed the last wheel draw for the display box');
 
 // (c) Published: the box renders unconditionally — never gated
-// on the status being truthy — and sits above the control
-// boxes. The reset buttons are untouched, still at the bottom.
+// on the status being truthy — and sits below the reset buttons
+// (back at the top, Jessica 2026-12-22) and above the control
+// boxes: the same spot as staging.
 assert(published.includes('<p role="status" className="dash-screen">{status}</p>'), 'the published dashboard renders the wheel-draw display box');
 assert(!published.includes('{status && <p role="status" className="dash-screen">'), 'the published display box is not gated on the status being truthy');
 assert(published.split('<p role="status" className="dash-screen">{status}</p>').length - 1 === 1, 'the published display box renders exactly once');
 assert(published.indexOf('dash-screen') < published.indexOf('dash-top-controls'), 'the published display box sits above the control boxes');
-assert(published.indexOf('dash-screen') < published.indexOf('published-reset'), 'the published display box sits above the reset buttons at the bottom');
-assert(published.includes('<div className="published-reset">'), 'the published reset buttons are still there, at the bottom');
+assert(published.indexOf('dash-screen') > published.indexOf('published-reset'), 'the published display box sits below the reset buttons, back at the top');
+assert(published.includes('<div className="published-reset">'), 'the published reset buttons are still there, at the top');

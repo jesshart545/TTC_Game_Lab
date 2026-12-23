@@ -52,7 +52,8 @@ export function placementForNewControl(project: Project, tool?: GameTool): Overl
  const shift = (n % 6) * 8;
  return { ...initialResult, x: Math.min(75, initialResult.x + shift), y: Math.min(70, initialResult.y + shift) };
 }
-/** Background only (Jessica, 2026-12-17): a dashboard button that
+/** Clear Board (Jessica, 2026-12-17 as "Background only", renamed
+ *  2026-12-22): a dashboard button that
  *  hides everything on the overlay except the looping background
  *  video. Press 1 hides every overlay element (scoreboard, timer,
  *  question card/frame, YouTube frame, wheel, dice, and the rest);
@@ -85,7 +86,7 @@ export function addBackgroundOnlyControl(project: Project): { project: Project; 
   if (!button) {
     button = {
       id: crypto.randomUUID(),
-      label: 'Background only',
+      label: 'Clear Board',
       action: 'sequence',
       detail: 'Press once to show only the looping background video. Press again to bring back what was showing.',
       sequenceMode: 'per-press',
@@ -108,7 +109,7 @@ export function addBackgroundOnlyControl(project: Project): { project: Project; 
  *  clip card render through their own players, never the background
  *  video). Built as a per-press sequence over two hidden
  *  single-action controls (the same multi-press model as the
- *  Background only button): step 1 mutes, step 2 unmutes, then it
+ *  Clear Board button): step 1 mutes, step 2 unmutes, then it
  *  repeats from the beginning. The mute/unmute themselves only flip
  *  a render flag (components/RuntimeActionLayers), so the video is
  *  never paused or stopped. Idempotent: calling it again returns

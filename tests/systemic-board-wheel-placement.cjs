@@ -657,7 +657,10 @@ console.log('PASS: shown tools render bare — transparent, borderless, content-
   const youtubeAt = published.indexOf('{project.gameTools.some(t=>t.type==="youtube"&&t.enabled) && <section className="dash-remote-module">');
   const resetAt = published.indexOf('className="published-reset"');
   assert.ok(controlsAt > -1 && youtubeAt > controlsAt, 'the YouTube module renders directly after the controls grid on the published dashboard');
-  assert.ok(resetAt > youtubeAt, 'the YouTube module sits before the reset chrome, with the controls');
+  // The reset buttons used to sit at the bottom, after the YouTube
+  // module; Jessica moved them back to the top (2026-12-22), so
+  // they now sit above the controls instead.
+  assert.ok(resetAt > -1 && resetAt < controlsAt, 'the reset chrome sits at the top, above the controls');
   const stage = fs.readFileSync(path.resolve('components/StageReview.tsx'), 'utf8');
   const stageYoutubeAt = stage.indexOf('{youtube && (');
   const stageExtrasAt = stage.indexOf('{dashboardExtras?.()}');

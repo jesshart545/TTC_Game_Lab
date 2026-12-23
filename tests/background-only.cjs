@@ -1,8 +1,8 @@
 const fs = require('fs'), vm = require('vm'), assert = require('node:assert/strict'), ts = require('typescript'), load = require('./load.cjs');
 
-// The "Background only" button (Jessica, 2026-12-17): one dashboard
-// button that hides everything on the overlay except the looping
-// background video. Press 1 hides every overlay element; press 2
+// The "Clear Board" button (Jessica, 2026-12-17 as "Background
+// only", renamed 2026-12-22): one dashboard button that hides
+// everything on the overlay except the looping background video. Press 1 hides every overlay element; press 2
 // brings back exactly what was showing. It is a hide-only view —
 // nothing is removed, cleared or deleted, and the background video
 // keeps looping. These tests fail if any part of that stops working.
@@ -25,7 +25,7 @@ assert.equal(JSON.stringify(baseProject), before, 'the builder does not mutate t
 assert.equal(first.project.controls.length, 4, 'the builder adds exactly three controls to a project that has one');
 const visible = first.project.controls.find(c => c.id === first.controlId);
 assert.ok(visible, 'the builder returns the visible button id');
-assert.equal(visible.label, 'Background only', 'the visible button is clearly named Background only');
+assert.equal(visible.label, 'Clear Board', 'the visible button is clearly named Clear Board');
 assert.equal(visible.action, 'sequence', 'the visible button is a sequence');
 assert.equal(visible.sequenceMode, 'per-press', 'press 1 hides, press 2 restores, then it repeats');
 assert.equal(visible.chain.length, 2, 'the button has two steps');
@@ -131,5 +131,5 @@ function runtimeFor(project) {
   assert.ok(staging.includes('if(runtime.backgroundOnly)return <>{bg && <OverlayAsset asset={bg} background playing'), 'the staging preview returns only the background video when background-only is on');
   assert.ok(staging.includes('{!runtime.backgroundOnly && (<><StandingTools'), 'the staging preview hides the standing tools, runs, engines and YouTube player when background-only is on');
 
-  console.log('PASS: Background only hides every overlay element except the looping background video on press 1, brings back exactly what was showing on press 2, deletes nothing, repeats, resets, and is a reusable per-press button.');
+  console.log('PASS: Clear Board hides every overlay element except the looping background video on press 1, brings back exactly what was showing on press 2, deletes nothing, repeats, resets, and is a reusable per-press button.');
 })().catch(e => { console.error(e); process.exit(1); });
