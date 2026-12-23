@@ -265,7 +265,7 @@ function makeExecutor(project, states) {
     const projectsRoute = fs.readFileSync('app/api/projects/route.ts', 'utf8');
     assert(projectsRoute.includes('resolvePublishHostKey'), 'the publish route decides the host key through resolvePublishHostKey');
     assert(!projectsRoute.includes('randomBytes'), 'the publish route never mints a key inline on republish');
-    assert(projectsRoute.includes('hostKeyRetained'), 'the publish route reports a retained key so the builder can reissue');
+    assert(projectsRoute.includes('hostKeyRetained'), 'the publish route reports a retained key so the builder knows the key was kept');
     const hostKeyRoute = fs.readFileSync('app/api/projects/[id]/host-key/route.ts', 'utf8');
     assert(hostKeyRoute.includes('requireCreator'), 'the reissue route requires a signed-in creator');
     assert(hostKeyRoute.includes('owner_id'), 'the reissue route checks project ownership');
@@ -273,7 +273,8 @@ function makeExecutor(project, states) {
     assert(hostKeyRoute.includes('mintHostKey'), 'the reissue route mints the fresh key');
     const builder = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
     assert(builder.includes('reissueHostKey'), 'the builder reissues when it holds no key');
-    assert(builder.includes('saved.hostKey || await reissueHostKey()'), 'publish reissues when the server retained the key');
+    assert(!builder.includes('saved.hostKey || await reissueHostKey()'), 'publish never reissues when the server retained the key (Jessica, 2026-12-22: the dashboard link must always carry the current key when updates go through, so the host link never goes stale)');
+    assert(builder.includes('if (saved.hostKey) {'), 'publish only stores the key the server returned');
     assert(builder.includes('ensureHostKey'), 'the dashboard link actions confirm the key before opening or copying');
     assert(builder.includes('onClick={() => void openDashboard()}'), 'Open dashboard confirms the key instead of linking a possibly key-less URL');
     const dashboard = fs.readFileSync('app/published/[slug]/page.tsx', 'utf8');
