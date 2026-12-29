@@ -12,11 +12,13 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 // The Jewel outage bulletin (Jessica, 2026-12-17): a site-wide service
 // notice on the main opening page while Jewel is temporarily out of
-// service. It must sit above every other bulletin (including the
-// subscription announcement) and show to every visitor, signed in or
-// not. It is in code, not in the bulletins table, so it shows whether
-// or not any owner bulletin exists. These tests fail if it stops
-// rendering first, or if its wording changes.
+// service. Jessica directed its removal on 2026-12-29 (the outage notice
+// was deleted from the admin bulletins the same day, and Jewel is back
+// up) — the notice must NOT render on either opening page anymore. The
+// component file is kept in place so the notice can be restored if
+// Jewel's status changes; only its renders are removed. These tests
+// fail if the notice comes back onto Home or the landing, or if its
+// wording changes (the component's exact words are still pinned).
 
 const HEADLINE = 'Jewel is experiencing a temporary outage';
 const BODY = "We appreciate everyone's patience and are working to resolve this issue in a timely fashion.";
@@ -33,23 +35,22 @@ assert(component.includes('size: "large"'), 'the notice is large — the dominan
 assert(component.includes('textAlign: "center"'), 'the notice is centered');
 console.log('PASS: the Jewel outage bulletin carries Jessica’s exact words through the shared bulletin component.');
 
-// ---------- Part 2: ordering — first on both opening pages ----------
+// ---------- Part 2: removed from both opening pages ----------
+// Jessica directed the removal on 2026-12-29. Neither opening page may
+// import or render the outage bulletin anymore; the owner bulletins
+// underneath are untouched.
 const home = read('app/home-page.tsx');
-assert(home.includes('import JewelOutageBulletin from "../components/JewelOutageBulletin"'), 'Home imports the outage bulletin');
-assert(home.includes('<JewelOutageBulletin />'), 'Home renders the outage bulletin');
-assert(home.indexOf('<JewelOutageBulletin />') < home.indexOf('renderBulletins("top")'), 'on Home the outage bulletin comes before the top owner bulletins');
-assert(home.indexOf('<JewelOutageBulletin />') < home.indexOf('renderBulletins("announcements"'), 'on Home the outage bulletin comes before the Announcements area — and the subscription announcement with it');
-assert(home.indexOf('<JewelOutageBulletin />') < home.indexOf('Welcome back.'), 'on Home the outage bulletin is the first thing in the page');
-assert(home.includes('/api/admin/bulletins'), 'Home still loads the owner bulletins underneath it');
-console.log('PASS: on the signed-in Home the outage bulletin is first, above every owner bulletin.');
+assert(!home.includes('import JewelOutageBulletin from "../components/JewelOutageBulletin"'), 'Home does not import the outage bulletin');
+assert(!home.includes('<JewelOutageBulletin />'), 'Home does not render the outage bulletin');
+assert(home.includes('/api/admin/bulletins'), 'Home still loads the owner bulletins');
+console.log('PASS: on the signed-in Home the outage bulletin is gone; owner bulletins still load.');
 
 const landing = read('app/landing.tsx');
-assert(landing.includes('import JewelOutageBulletin from "../components/JewelOutageBulletin"'), 'the public landing imports the outage bulletin');
-assert(landing.includes('<JewelOutageBulletin />'), 'the public landing renders the outage bulletin');
-assert(landing.indexOf('<JewelOutageBulletin />') < landing.indexOf('<SiteHeader />'), 'on the public landing the outage bulletin is the first thing on the page');
+assert(!landing.includes('import JewelOutageBulletin from "../components/JewelOutageBulletin"'), 'the public landing does not import the outage bulletin');
+assert(!landing.includes('<JewelOutageBulletin />'), 'the public landing does not render the outage bulletin');
 assert(!landing.includes('/api/admin/bulletins'), 'the public landing still never loads owner bulletins');
-assert(!landing.includes('renderBulletins'), 'the public landing still never renders owner bulletins — the outage bulletin is the only bulletin there');
-console.log('PASS: on the signed-out landing the outage bulletin is first, and it is the only bulletin there.');
+assert(!landing.includes('renderBulletins'), 'the public landing still never renders owner bulletins');
+console.log('PASS: on the signed-out landing the outage bulletin is gone; no bulletins render there.');
 
 // ---------- Part 3: it actually renders — banner, exact words, first ----------
 function compile(file, requireMap) {
