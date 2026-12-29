@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { triviaHistory, repeatedTrivia, type TriviaIdentity } from "../../../lib/trivia-history";
 import { recordFailure } from "../../../lib/failure-log";
+import { getMembership } from "../../../lib/membership-server";
+import { SUBSCRIBE_PATH, canGenerate, subscriptionRequiredMessage } from "../../../lib/membership";
 export const maxDuration=300;
 
 const DEFAULT_CATEGORIES = ["Science", "History", "Pop Culture", "Gaming", "Space"];
@@ -73,6 +75,13 @@ async function sourceContext(topic: string, category: string) {
 export async function POST(request: Request) {
   const user=await requireCreator();
   if(!user)return jsonError("Sign in to generate trivia.",401);
+  // Paid memberships (Jessica, 2026-12-28): generated trivia
+  // questions are new generations within the project — refused for a
+  // trial ended unpaid, before any provider is called.
+  const membership = await getMembership(user.id);
+  if (!canGenerate(membership?.status ?? null)) {
+    return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("generate") }, { status: 402 });
+  }
   let saved:Awaited<ReturnType<typeof triviaHistory>>;
   try{saved=await triviaHistory(user.id)}catch(error){await recordFailure({kind:"trivia",source:"trivia/history",message:error instanceof Error?error.message:String(error),email:user.email});return jsonError("Trivia history is unavailable. Please try again shortly.",503)}
   const body = await request.json().catch(() => ({}));

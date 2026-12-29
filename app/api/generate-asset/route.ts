@@ -1,6 +1,8 @@
 import { videoDuration } from "../../../lib/video-duration";
 import { musicDuration } from "../../../lib/music-duration";
 import { isCreditError, notifyAdminOfCreditIssue } from "../../../lib/admin-alerts";
+import { signedInUserMayGenerate } from "../../../lib/membership-server";
+import { SUBSCRIBE_PATH, subscriptionRequiredMessage } from "../../../lib/membership";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { ACE_STEP_MODEL, KOKORO_MODEL, generateKokoroVoice, submitAceStepMusic } from "../../../lib/gradio-space";
 import { AGNES_IMAGE_MODEL, AGNES_VIDEO_MODEL, encodeAgnesImageResultId, generateAgnesImage, submitAgnesVideo } from "../../../lib/agnes-media";
@@ -106,6 +108,14 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
   const type = typeof body?.type === "string" ? body.type : "image";
+  // Paid memberships (Jessica, 2026-12-28): a trial ended unpaid
+  // cannot create new generations — image, video, voice, music or
+  // sound effects. The refusal happens before any provider is called,
+  // so no generation credit is spent. The 402 carries the subscribe
+  // prompt (never a billing detail) and the /subscribe path.
+  if (!(await signedInUserMayGenerate())) {
+    return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("generate") }, { status: 402 });
+  }
   if (!prompt) return jsonError("A prompt is required.", 400);
 
   if (type === "image") {

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireCreator } from "../../../lib/auth/server";
 import { triviaHistory, repeatedTrivia, type TriviaIdentity } from "../../../lib/trivia-history";
 import { randomInt } from "node:crypto";
+import { getMembership } from "../../../lib/membership-server";
+import { SUBSCRIBE_PATH, canGenerate, subscriptionRequiredMessage } from "../../../lib/membership";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -83,6 +85,13 @@ async function generatedFallback(category:string,count:number,excluded:TriviaIde
 export async function POST(request:Request){
   const user=await requireCreator();
   if(!user)return NextResponse.json({error:"Sign in to generate trivia."},{status:401});
+  // Paid memberships (Jessica, 2026-12-28): a generated trivia list
+  // is a new generation within the project — refused for a trial
+  // ended unpaid, before any provider is called.
+  const membership = await getMembership(user.id);
+  if (!canGenerate(membership?.status ?? null)) {
+    return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("generate") }, { status: 402 });
+  }
   let saved:Awaited<ReturnType<typeof triviaHistory>>;
   try{saved=await triviaHistory(user.id)}catch{return NextResponse.json({error:"Trivia history is unavailable. Please try again shortly."},{status:503})}
   const body=await request.json().catch(()=>({}));

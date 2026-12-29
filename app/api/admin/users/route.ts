@@ -3,6 +3,8 @@ import {requireCreator,isAdmin} from '../../../../lib/auth/server';
 import {getDb,getAuthDb} from '../../../../lib/db';
 import {isSiteOwner} from '../../../../lib/site-owner';
 import {presenceByUserId,presenceView} from '../../../../lib/presence';
+import {ensureMembershipSchema} from '../../../../lib/membership-server';
+import {resolveMembership, membershipLabel} from '../../../../lib/membership';
 
 export async function GET(){
  const user=await requireCreator();
@@ -13,6 +15,22 @@ export async function GET(){
  try{
   const rows=await authDb`SELECT id,email,name,"createdAt" FROM neon_auth.user ORDER BY "createdAt" DESC LIMIT 500`;
   const users=rows.map((r:any)=>({id:String(r.id),email:String(r.email||''),name:r.name?String(r.name):null,createdAt:r.createdAt?new Date(r.createdAt).toISOString():null}));
+  // Membership is admin-only (billing detail never reaches end
+  // users): each row's status resolves from the memberships table
+  // and the sign-up date against the Jan 1, 2027 switch-on, the
+  // same rule the site enforces — read-only here, nothing is
+  // stamped by listing the users.
+  try{
+   await ensureMembershipSchema(db);
+   const ids=users.map(u=>u.id);
+   const mrows=ids.length?await db`SELECT user_id,status,trial_ends_at FROM memberships WHERE user_id = ANY(${ids})`:[];
+   const byId=new Map((mrows as any[]).map((m:any)=>[String(m.user_id),m]));
+   for(const u of users){
+    const createdAtMs=u.createdAt?Date.parse(u.createdAt):null;
+    const resolved=resolveMembership({createdAtMs,row:byId.get(u.id)??null,nowMs:Date.now()});
+    (u as any).membership=resolved.status?{status:resolved.status,label:membershipLabel(resolved.status),trialEndsAt:resolved.trialEndsAtMs?new Date(resolved.trialEndsAtMs).toISOString():null}:{status:null,label:'Unknown',trialEndsAt:null};
+   }
+  }catch{/* membership lookup failing never blocks the user list */}
   // Presence is the SITE OWNER's alone (Jessica, 2026-11-30): the
   // presence field is attached only when the viewer is her account.
   // Every other admin — and every other caller — gets the user list

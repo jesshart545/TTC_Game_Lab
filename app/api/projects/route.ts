@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAuthDb, getDb } from "../../../lib/db";
 import { requireCreator, isAdmin } from "../../../lib/auth/server";
+import { getMembership } from "../../../lib/membership-server";
+import { SUBSCRIBE_PATH, canCreateProject, canPublish, subscriptionRequiredMessage } from "../../../lib/membership";
 import { ensureProtectionSchema } from "../../../lib/project-protection";
 import { readCityCrimeSceneConfig, sanitizeCityCrimeSceneForOverlay, canUseCityCrimeScene, stripCityCrimeSceneTools } from "../../../lib/city-crime-scene";
 import { scrubQuizQuestionsForPublish, scrubTriviaBoardForPublish } from "../../../lib/quiz";
@@ -92,6 +94,21 @@ async function postProjects(request: Request) {
   // If the owner lookup itself fails, the saver's verdict stands.
   const existingRows = await db`SELECT id, name, owner_id FROM projects WHERE id = ${id} LIMIT 1`;
   const storedOwnerId = existingRows[0]?.owner_id ? String(existingRows[0].owner_id) : null;
+  // Paid memberships (Jessica, 2026-12-28): a trial ended unpaid can
+  // still open and edit what they already built, but cannot create a
+  // NEW project or publish/go live until they subscribe. The gate
+  // reads the membership once here: creation is a missing row, and
+  // publish is the publish flag on this same save — both are refused
+  // before any write, so a refused publish leaves the draft exactly
+  // as it was. A lookup failure fails open (status null passes).
+  const membership = await getMembership(user.id);
+  const membershipStatus = membership?.status ?? null;
+  if (existingRows.length === 0 && !canCreateProject(membershipStatus)) {
+    return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("create") }, { status: 402 });
+  }
+  if (incoming.publish === true && body.publishedSnapshot && !canPublish(membershipStatus)) {
+    return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("publish") }, { status: 402 });
+  }
   let keepCcss = canUseCityCrimeScene(user?.email);
   if (storedOwnerId && storedOwnerId !== user.id) {
     try {

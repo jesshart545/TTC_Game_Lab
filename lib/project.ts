@@ -304,12 +304,33 @@ export function repairGameStartOnePress(project: Project): Project {
   return { ...repaired, publishedSnapshot: repairedSnapshot };
 }
 
+/** Thrown when a save or publish is refused because the account's
+ * free trial ended without a subscription (HTTP 402 from
+ * /api/projects). Callers show error.message — a plain subscribe
+ * prompt naming /subscribe — and can test for it with
+ * isSubscriptionRequiredError to render a Subscribe link. */
+export class SubscriptionRequiredError extends Error {
+  subscribeUrl = "/subscribe";
+  constructor(message: string) {
+    super(message);
+    this.name = "SubscriptionRequiredError";
+  }
+}
+
+export function isSubscriptionRequiredError(error: unknown): error is SubscriptionRequiredError {
+  return error instanceof SubscriptionRequiredError;
+}
+
 export async function saveProjectToServer(project: Project, publish = false, hostKey?: string): Promise<{ ok: boolean; hostKey?: string; hostKeyRetained?: boolean }> {
   const response = await fetch("/api/projects", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ project: { ...healProjectDocument(repairGameStartOnePress(project)), name: titleFromProjectTools(project), updatedAt: new Date().toISOString() }, publish, hostKey }),
   });
+  if (response.status === 402) {
+    const data = await response.json().catch(() => ({} as any));
+    throw new SubscriptionRequiredError(typeof data?.error === "string" && data.error ? data.error : "Your free trial has ended. Subscribe at /subscribe to keep creating.");
+  }
   if (!response.ok) throw new Error("Could not save project to Neon.");
   return response.json();
 }

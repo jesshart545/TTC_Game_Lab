@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { recordFailure } from "../../../lib/failure-log";
 import { MUSE_IMAGE_MODEL, generateMuseImage } from "../../../lib/muse-media";
+import { signedInUserMayGenerate } from "../../../lib/membership-server";
+import { SUBSCRIBE_PATH, subscriptionRequiredMessage } from "../../../lib/membership";
 
 export const runtime = "nodejs";
 
@@ -28,6 +30,12 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
     const imageUrl = typeof body?.imageUrl === "string" ? body.imageUrl.trim() : "";
+    // Paid memberships (Jessica, 2026-12-28): a generative image edit
+    // is a new generation — refused for a trial ended unpaid, before
+    // any provider is called.
+    if (!(await signedInUserMayGenerate())) {
+      return NextResponse.json({ subscriptionRequired: true, subscribeUrl: SUBSCRIBE_PATH, error: subscriptionRequiredMessage("generate") }, { status: 402 });
+    }
     if (!prompt) return jsonError("An edit instruction is required.", 400);
     if (!imageUrl) return jsonError("A source image is required.", 400);
 
