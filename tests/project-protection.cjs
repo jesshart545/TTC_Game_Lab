@@ -151,6 +151,13 @@ function routeRequire(extra = {}) {
     if (id.endsWith('lib/failure-log')) return { recordFailure: async () => {}, noteOperationSuccess: async () => {} };
     if (id.endsWith('lib/sequence-repair')) return require('./load.cjs')('lib/sequence-repair.ts');
     if (id.endsWith('lib/live-host-key')) return require('./load.cjs')('lib/live-host-key.ts');
+    // Paid memberships (2026-12-28): the projects route gates creation
+    // and publishing on membership. These tests are not about
+    // membership, so the lookup is stubbed unavailable (fail open —
+    // the production behavior when the lookup fails) and the pure
+    // rules load for real.
+    if (id.endsWith('lib/membership-server')) return { getMembership: async () => null };
+    if (id.endsWith('lib/membership')) return require('./load.cjs')('lib/membership.ts');
     return extra[id] ?? require(id);
   };
 }

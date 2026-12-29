@@ -13,6 +13,13 @@ function load(file, mocks = {}) {
   vm.runInNewContext(code, { exports, Buffer, URL, AbortSignal, process: { env: { FAL_KEY: 'test', RUNWAYML_API_SECRET: 'test' } },
     require(name) {
       if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
+      // Paid memberships (2026-12-28): the generate-asset route gates
+      // generations on membership. These tests run with no session,
+      // and the production gate allows a session-less call (fail
+      // open), so the gate is stubbed to allow and the pure rules
+      // load for real.
+      if (name.endsWith('lib/membership-server')) return { signedInUserMayGenerate: async () => true };
+      if (name.endsWith('lib/membership')) return load('lib/membership.ts', mocks);
       if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'), mocks);
       return require(name);
     }, ...mocks });

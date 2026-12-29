@@ -68,6 +68,13 @@ function usersRoute(currentUser) {
     '../../../../lib/db': { getDb: () => fakeDb, getAuthDb: () => fakeDb },
     '../../../../lib/site-owner': owner,
     '../../../../lib/presence': presence,
+    // Paid memberships (2026-12-28): the users route resolves each
+    // account's membership for the admin column. The schema ensure is
+    // a no-op here and the pure rules load for real; the fake db
+    // returns no membership rows, so the 2026 sign-up dates resolve
+    // to lifetime by the cutoff rule.
+    '../../../../lib/membership-server': { ensureMembershipSchema: async () => {} },
+    '../../../../lib/membership': repoLoad(path.join(root, 'lib/membership.ts')),
   });
 }
 

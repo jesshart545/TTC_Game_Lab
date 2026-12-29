@@ -15,6 +15,13 @@ function route(file, fetch) {
     require(id) {
       if (id === 'next/server') return { NextResponse: { json: (data, options) => Response.json(data, options) } };
       if (id.endsWith('/assistant-provider')) return { assistantProvider: () => ({ url: 'https://test/ai', key: 'test-only', models: ['test'] }) };
+      // Paid memberships (2026-12-28): the generate-asset route gates
+      // generations on membership. These tests run with no session,
+      // and the production gate allows a session-less call (fail
+      // open), so the gate is stubbed to allow and the pure rules
+      // load for real.
+      if (id.endsWith('lib/membership-server')) return { signedInUserMayGenerate: async () => true };
+      if (id.endsWith('lib/membership')) return load('lib/membership.ts');
       return id.startsWith('.') ? load(path.join(path.dirname(file), id + '.ts')) : require(id);
     },
   });

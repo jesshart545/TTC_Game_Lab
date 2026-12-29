@@ -8,6 +8,7 @@ import OwnerHealthNotice from "../components/OwnerHealthNotice";
 import BulletinCard from "../components/BulletinCard";
 import JewelOutageBulletin from "../components/JewelOutageBulletin";
 import type { Bulletin } from "../lib/bulletins";
+import { daysLeftInTrial } from "../lib/membership";
 import "./home.css";
 
 /* The main site HOME page — the front door every signed-in creator lands
@@ -48,6 +49,10 @@ export default function HomePage() {
   const [accountEmail, setAccountEmail] = useState("");
   const [viewerIsAdmin, setViewerIsAdmin] = useState(false);
   const [bulletins, setBulletins] = useState<HomeBulletin[]>([]);
+  // Paid memberships (Jessica, 2026-12-28): the trial countdown and
+  // the subscribe prompt show to trial and trial-ended members only.
+  // Lifetime and subscribed members never see a payment prompt.
+  const [membership, setMembership] = useState<{ status: string | null; trialEndsAt: string | null } | null>(null);
   // Owner-only site-health notification: the count comes from the
   // owner-gated /api/admin/health endpoint. Every other account is
   // refused there, the count stays null, and no notification renders.
@@ -61,6 +66,7 @@ export default function HomePage() {
       if (cancelled) return;
       if (typeof data?.email === "string") setAccountEmail(data.email);
       setViewerIsAdmin(data?.admin === true);
+      if (data?.membership) setMembership(data.membership);
     }).catch(() => {});
     // Owner-posted bulletins for everyone signed in; when there are
     // none the section below renders nothing at all.
@@ -122,6 +128,15 @@ export default function HomePage() {
           </div>
         </div>
       </header>
+
+      {/* Trial countdown / subscribe prompt — trial and trial-ended
+          members only. Lifetime and subscribed members never see it. */}
+      {membership?.status === "trial" && <div role="status" style={{ margin: "0 0 20px", padding: "12px 16px", borderRadius: 12, border: "1px solid #4a3d1a", background: "#241d08", color: "#f3e2a0", lineHeight: 1.5 }}>
+        Your free trial {membership.trialEndsAt ? <>has <strong>{daysLeftInTrial(Date.parse(membership.trialEndsAt), Date.now())} {daysLeftInTrial(Date.parse(membership.trialEndsAt), Date.now()) === 1 ? "day" : "days"}</strong> left</> : "is running"} — <Link href="/subscribe" style={{ color: "#ffe27a", fontWeight: 700 }}>Subscribe</Link> to keep creating when it ends.
+      </div>}
+      {membership?.status === "trial_ended" && <div role="status" style={{ margin: "0 0 20px", padding: "12px 16px", borderRadius: 12, border: "1px solid #4a3d1a", background: "#241d08", color: "#f3e2a0", lineHeight: 1.5 }}>
+        Your free trial has ended. <Link href="/subscribe" style={{ color: "#ffe27a", fontWeight: 700 }}>Subscribe</Link> to create new projects, create new generations, and publish and go live. Everything you already built is still yours.
+      </div>}
 
       <div className="rd-main">
         {/* The outage bulletin is always first — above every other bulletin. */}
