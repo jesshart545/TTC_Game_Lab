@@ -627,14 +627,17 @@ export function ControlAppearancePreview({control,project,state,states}:{control
 }
 
 
-function MediaRun({asset,onEnd}:{asset:ProjectAsset;onEnd:()=>void}) {
+function MediaRun({asset,onEnd,silent=false}:{asset:ProjectAsset;onEnd:()=>void;silent?:boolean}) {
   const media=useRef<HTMLMediaElement|null>(null);
   const [blocked,setBlocked]=useState(false);
   const [failed,setFailed]=useState(false);
   // Whether this asset is meant to have sound at all (its own
   // sound flag, defaulting to on for video/audio). A sound-off
-  // asset plays muted by design and never attempts an unlock.
-  const soundOn=asset.edits?.sound??["audio","video"].includes(mediaKind(asset));
+  // asset plays muted by design and never attempts an unlock. A
+  // silent surface (the published overlay, whose sound all plays
+  // through the game's audio page) forces every run muted the
+  // same way.
+  const soundOn=!silent&&(asset.edits?.sound??["audio","video"].includes(mediaKind(asset)));
   // A fired media run (Play Opener countdown, Drop video) must play
   // WITH sound, not sit paused on a black frame until the overlay
   // is clicked (Jessica, 2026-12-22). playWithSound (lib/
@@ -714,7 +717,7 @@ function FrameTimer({project,runs,frameVisible,cardShowing,timerVideo}:{project:
  return <StyledTimer tool={{...tool,config:{...tool.config,placement:DYNAMITE_BOX,appearance:{...(tool.config.appearance as Record<string,unknown>||{}),transparentBackground:false}}}} remaining={remaining} total={total}/>;
 }
 
-export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState> }) {
+export default function RuntimeActionLayers({ runtime, project, live = false, ccssEntitled, onTimerExpired, liveCardStates, silent = false }: { runtime: ReturnType<typeof useRuntimeActions>; project: Project; live?: boolean; ccssEntitled?: boolean; onTimerExpired?: (toolId: string) => void; liveCardStates?: Record<string, CardState>; silent?: boolean }) {
   // A run keeps the control exactly as it was when fired. In the
   // draft/review surfaces the project on screen is the living one,
   // so render each run with its control's CURRENT record: a
@@ -761,8 +764,8 @@ export default function RuntimeActionLayers({ runtime, project, live = false, cc
     {project.gameTools.filter(t=>t.enabled&&t.inOverlayBuild&&t.type==='blank-board').map(tool=><section key={tool.id} aria-label={tool.name} style={{position:'absolute',inset:0,zIndex:5}}><BoardSurface tool={tool} project={project}/></section>)}
     {displayRuns.map(run => run.tool ? null : run.compositionId ? (() => {
       const composition = project.compositions?.find(c => c.id === run.compositionId);
-      return composition ? <CompositionPlayer key={run.id} composition={composition} assets={project.assets} placement={run.control.overlayResult || defaultOverlayResult} startedAt={run.at} onEnd={() => runtime.remove(run.id)}/> : null;
-    })() : run.asset ? <div key={run.id} style={{position:"absolute",...(run.control.overlayResult?{left:run.control.overlayResult.x+"%",top:run.control.overlayResult.y+"%",width:run.control.overlayResult.width+"%",height:run.control.overlayResult.height+"%"}:{inset:0}),zIndex:run.control.overlayResult?.layer??20,...motionStyle(run)}}>{["video","audio"].includes(mediaKind(run.asset)) ? <MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)}/> : <img src={run.asset.url} alt={run.asset.name} style={{width:"100%",height:"100%",objectFit:"contain",...overlayAssetStyle({...run.asset,edits:{...run.asset.edits,placement:undefined}})}}/>}</div> : null)}
+      return composition ? <CompositionPlayer key={run.id} composition={composition} assets={project.assets} placement={run.control.overlayResult || defaultOverlayResult} startedAt={run.at} onEnd={() => runtime.remove(run.id)} silent={silent}/> : null;
+    })() : run.asset ? <div key={run.id} style={{position:"absolute",...(run.control.overlayResult?{left:run.control.overlayResult.x+"%",top:run.control.overlayResult.y+"%",width:run.control.overlayResult.width+"%",height:run.control.overlayResult.height+"%"}:{inset:0}),zIndex:run.control.overlayResult?.layer??20,...motionStyle(run)}}>{["video","audio"].includes(mediaKind(run.asset)) ? <MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)} silent={silent}/> : <img src={run.asset.url} alt={run.asset.name} style={{width:"100%",height:"100%",objectFit:"contain",...overlayAssetStyle({...run.asset,edits:{...run.asset.edits,placement:undefined}})}}/>}</div> : null)}
   </>;
 }
 

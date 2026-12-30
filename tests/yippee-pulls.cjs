@@ -267,12 +267,20 @@ function makeExecutor(project, states) {
     assert(!projectsRoute.includes('randomBytes'), 'the publish route never mints a key inline on republish');
     assert(projectsRoute.includes('hostKeyRetained'), 'the publish route reports a retained key so the builder knows the key was kept');
     const hostKeyRoute = fs.readFileSync('app/api/projects/[id]/host-key/route.ts', 'utf8');
-    assert(hostKeyRoute.includes('requireCreator'), 'the reissue route requires a signed-in creator');
-    assert(hostKeyRoute.includes('owner_id'), 'the reissue route checks project ownership');
-    assert(hostKeyRoute.includes('publishedSnapshot'), 'the reissue route only issues a key for a published project');
-    assert(hostKeyRoute.includes('mintHostKey'), 'the reissue route mints the fresh key');
+    assert(hostKeyRoute.includes('requireCreator'), 'the host-key route requires a signed-in creator');
+    assert(hostKeyRoute.includes('owner_id'), 'the host-key route checks project ownership');
+    assert(hostKeyRoute.includes('publishedSnapshot'), 'the host-key route only serves a key for a published project');
+    const hostKeyGet = hostKeyRoute.slice(hostKeyRoute.indexOf('export async function GET'), hostKeyRoute.indexOf('export async function POST'));
+    assert(hostKeyGet.includes('export async function GET'), 'the host-key route has a GET that returns the current key to the owner');
+    assert(hostKeyGet.includes('decryptHostKey'), 'the GET recovers the current key from the encrypted stored copy');
+    assert(!hostKeyGet.includes('mintHostKey'), 'the GET never mints — recovering the link can never rotate it');
+    const hostKeyPost = hostKeyRoute.slice(hostKeyRoute.indexOf('export async function POST'));
+    assert(hostKeyPost.indexOf('reset') < hostKeyPost.indexOf('mintHostKey'), 'the POST checks the explicit reset confirmation before it mints anything');
+    assert(hostKeyPost.includes('encryptHostKey'), 'the reset stores an encrypted copy so the new link stays recoverable');
     const builder = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
-    assert(builder.includes('reissueHostKey'), 'the builder reissues when it holds no key');
+    assert(builder.includes('fetchCurrentHostKey'), 'the builder recovers the current key when it holds none');
+    assert(!builder.includes('reissueHostKey'), 'the builder no longer reissues on its own — recovery replaced silent reissue');
+    assert(builder.includes('Reset dashboard link'), 'the builder labels the one explicit reset action plainly');
     assert(!builder.includes('saved.hostKey || await reissueHostKey()'), 'publish never reissues when the server retained the key (Jessica, 2026-12-22: the dashboard link must always carry the current key when updates go through, so the host link never goes stale)');
     assert(builder.includes('if (saved.hostKey) {'), 'publish only stores the key the server returned');
     assert(builder.includes('ensureHostKey'), 'the dashboard link actions confirm the key before opening or copying');
@@ -290,5 +298,5 @@ function makeExecutor(project, states) {
     assert(runtime.includes('saveSequenceProgress'), 'the draft runtime saves per-press progress after each press');
   }
 
-  console.log('PASS: the Trivia 3-press cycle (draw, reveal, hide) lands through the real card engine and survives remounts and step rewrites; Pick Five and Would You Rather land draw then hide; the Wheel lands show+spin, spin, hide; republishing never rotates the host key and the builder reissues only when it holds none, so a dashboard opened from the builder works.');
+  console.log('PASS: the Trivia 3-press cycle (draw, reveal, hide) lands through the real card engine and survives remounts and step rewrites; Pick Five and Would You Rather land draw then hide; the Wheel lands show+spin, spin, hide; republishing never rotates the host key, the builder recovers the current key when it holds none, and only an explicit owner reset mints a new one, so a dashboard opened from the builder works.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

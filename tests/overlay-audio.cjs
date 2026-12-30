@@ -84,14 +84,18 @@ function compile(file) {
   console.log('PASS: a soundboard pad press sounds on the overlay at the host volume, and an expired URL falls back to the asset route.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
 
-// ---------- (b) the routing: the engine is mounted on both overlays ----------
-// The soundboard engine must be on the overlay page — the published
-// overlay (the audience hears it) and the staging overlay (the
-// practice room) — reading the shared sound state, not the dashboard.
+// ---------- (b) the routing: the engine is mounted where the sound lives ----------
+// The soundboard engine must be on the page that plays the sound —
+// the game's audio page (through the shared audio outputs) and the
+// staging overlay (the practice room) — reading the shared sound
+// state, not the dashboard. The published overlay is silent by
+// design (Jessica, 2026-12-29) and mounts no engine at all.
 {
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-  assert(published.includes('<SoundBoardEngine'), 'the published overlay mounts the soundboard engine');
-  assert(published.includes('state={audio.soundStates[t.id]}'), 'the published overlay engine reads the live sound state the dashboard writes');
+  assert(!published.includes('<SoundBoardEngine'), 'the published overlay mounts no soundboard engine — it is silent by design');
+  const audioOutputs = fs.readFileSync('components/LiveAudioOutputs.tsx', 'utf8');
+  assert(audioOutputs.includes('<SoundBoardEngine'), 'the audio outputs mount the soundboard engine');
+  assert(audioOutputs.includes('state={audio.soundStates[t.id]}'), 'the audio outputs engine reads the live sound state the dashboard writes');
   const staging = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   assert(staging.includes('<SoundBoardEngine'), 'the staging overlay mounts the soundboard engine');
   assert(staging.includes('state={runtime.soundStates[t.id]}'), 'the staging overlay engine reads the runtime sound state');
@@ -114,5 +118,5 @@ function compile(file) {
   const composition = fs.readFileSync('components/CompositionPlayer.tsx', 'utf8');
   assert(composition.includes('window.addEventListener("pointerdown", enableAudio)'), 'the composition player unmutes on a gesture');
   assert(!/<button[^>]*>Enable audio/.test(composition), 'the composition player has no Enable audio button');
-  console.log('PASS: the soundboard engine and the composition player are mounted on both overlays, and no overlay video sits behind an Enable audio button.');
+  console.log('PASS: the soundboard engine is mounted on the audio page and the staging overlay, the composition player is mounted on both overlays, and no overlay video sits behind an Enable audio button.');
 }

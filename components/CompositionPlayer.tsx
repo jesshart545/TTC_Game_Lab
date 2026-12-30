@@ -10,9 +10,14 @@ export const defaultOverlayResult: OverlayResult = {
   entrance: "fade", exit: "fade", entranceSeconds: .3, exitSeconds: .3, layer: 10,
 };
 
-export default function CompositionPlayer({ composition, assets, startedAt, placement = defaultOverlayResult, onEnd }: {
+export default function CompositionPlayer({ composition, assets, startedAt, placement = defaultOverlayResult, onEnd, silent = false }: {
   composition: AssetComposition; assets: ProjectAsset[]; startedAt: number;
   placement?: OverlayResult; onEnd: () => void;
+  /** The published overlay renders compositions silently (Jessica,
+   *  2026-12-29): every sound plays through the game's audio page,
+   *  so a silent player keeps every clip muted and never unmutes.
+   *  Other surfaces leave this off and keep the sound. */
+  silent?: boolean;
 }) {
   const [time, setTime] = useState(0);
   const media = useRef<Record<string, HTMLMediaElement | null>>({});
@@ -35,6 +40,7 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
       const fadeOut = clip.fadeOut ? Math.min(1, (clip.start + clip.duration - time) / clip.fadeOut) : 1;
       element.volume = Math.max(0, Math.min(1, (clip.volume ?? 1) * fadeIn * fadeOut));
       element.playbackRate = clip.playbackRate || 1;
+      if (silent) element.muted = true;
       // A video clip that tries to autoplay with sound is blocked
       // with no gesture, and the swallowed rejection left it paused
       // on a black frame while the composition timer ran on — the
@@ -56,12 +62,12 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
       // overlay a moment ago, or a browser source that allows
       // autoplay with sound. Without activation it stays muted and
       // the visuals play on; a failed attempt re-mutes at once.
-      if (element.muted && typeof navigator !== 'undefined' && (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation?.isActive) {
+      if (!silent && element.muted && typeof navigator !== 'undefined' && (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation?.isActive) {
         element.muted = false;
         void element.play().catch(() => { element.muted = true; void element.play().catch(() => {}); });
       }
     }
-  }, [time, composition]);
+  }, [time, composition, silent]);
   // Sound on the overlay (Jessica, 2026-12-20): a video clip that
   // fell back to muted when its autoplay with sound was blocked
   // must come back with sound the moment anyone gestures on the
@@ -75,6 +81,7 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
   // visible UI. Audio tracks retry play here too: a blocked audio
   // clip stays paused until a gesture, and this is the gesture.
   useEffect(() => {
+    if (silent) return;
     const enableAudio = () => {
       for (const clip of composition.clips) {
         const element = media.current[clip.id]; if (!element) continue;
@@ -85,7 +92,7 @@ export default function CompositionPlayer({ composition, assets, startedAt, plac
     window.addEventListener("pointerdown", enableAudio);
     window.addEventListener("keydown", enableAudio);
     return () => { window.removeEventListener("pointerdown", enableAudio); window.removeEventListener("keydown", enableAudio); };
-  }, [composition]);
+  }, [composition, silent]);
   const source = (clip: CompositionClip) => assets.find(a => a.storageKey && a.storageKey === clip.storageKey)?.url || clip.url;
   const remaining = Math.max(0, composition.duration - time);
   const enter = Math.min(1, time / Math.max(.01, placement.entranceSeconds));

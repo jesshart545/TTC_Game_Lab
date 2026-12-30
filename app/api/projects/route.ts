@@ -10,7 +10,7 @@ import { canUseRadioKind } from "../../../lib/project-kinds";
 import { creatorEmailForViewer } from "../../../lib/creator-identity";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { healProjectDocument } from "../../../lib/sequence-repair";
-import { resolvePublishHostKey } from "../../../lib/live-host-key";
+import { resolvePublishHostKey, encryptHostKey } from "../../../lib/live-host-key";
 
 export async function GET() {
   const user = await requireCreator();
@@ -185,17 +185,22 @@ async function postProjects(request: Request) {
   // project and account are now self-resolved.
   await noteOperationSuccess({ kind: "save", email: user.email, projectId: id });
   if (incoming.publish === true && body.publishedSnapshot) {
-    await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
+    await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, token_encrypted TEXT)`;
+    await db`ALTER TABLE live_hosts ADD COLUMN IF NOT EXISTS token_encrypted TEXT`;
     const existing = await db`SELECT token_hash FROM live_hosts WHERE project_id = ${id}`;
     // Never rotate the host key as a side effect of publishing (see
-    // lib/live-host-key resolvePublishHostKey): the plaintext key
-    // lives only in the publishing browser, so minting a new key here
+    // lib/live-host-key resolvePublishHostKey): minting a new key here
     // silently invalidated every dashboard link already handed out
     // and left the published dashboard sending a dead key that every
-    // live route rejects. A fresh key comes only from the explicit
-    // owner reissue (POST /api/projects/[id]/host-key).
+    // live route rejects. The key changes only through the explicit
+    // owner reset (POST /api/projects/[id]/host-key). When this
+    // publish knows the plaintext key (first publish, or the supplied
+    // key still matches), its encrypted copy is stored or refreshed
+    // so the builder can always show the owner the current working
+    // dashboard link; a retained key keeps the copy already stored.
     const resolved = resolvePublishHostKey(String(existing[0]?.token_hash || ""), typeof incoming.hostKey === "string" ? incoming.hostKey : "");
-    await db`INSERT INTO live_hosts (project_id, token_hash) VALUES (${id}, ${resolved.hash}) ON CONFLICT (project_id) DO UPDATE SET token_hash = EXCLUDED.token_hash`;
+    const encrypted = resolved.hostKey ? encryptHostKey(resolved.hostKey) : null;
+    await db`INSERT INTO live_hosts (project_id, token_hash, token_encrypted) VALUES (${id}, ${resolved.hash}, ${encrypted}) ON CONFLICT (project_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, token_encrypted = COALESCE(EXCLUDED.token_encrypted, live_hosts.token_encrypted)`;
     return NextResponse.json({ ok: true, id, ...(resolved.hostKey ? { hostKey: resolved.hostKey } : { hostKeyRetained: true }) });
   }
   return NextResponse.json({ ok: true, id });

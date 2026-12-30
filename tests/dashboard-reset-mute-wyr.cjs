@@ -147,7 +147,7 @@ const gateClose = overlay.indexOf('</>)}</main>');
 const bgAsset = overlay.indexOf('asset={backgroundAsset} background playing');
 assert.ok(gateOpen !== -1 && gateClose !== -1 && gateOpen < gateClose, 'the published overlay has its background-only gate');
 assert.ok(bgAsset !== -1 && bgAsset < gateOpen, 'the background video renders outside — before — the gate, so it keeps looping');
-for (const marker of ['<RuntimeActionLayers', '<YouTubeOverlayPlayer', '<DjDeckEngine', '<SoundBoardEngine', 'runtime-trivia', 'runtime-jeopardy', 'runtime-project-assets', '{chainAsset &&']) {
+for (const marker of ['<RuntimeActionLayers', '<YouTubeOverlayPlayer', 'runtime-trivia', 'runtime-jeopardy', 'runtime-project-assets', '{chainAsset &&']) {
   const at = overlay.indexOf(marker);
   assert.ok(at !== -1 && gateOpen < at && at < gateClose, `the published overlay renders ${marker} inside the background-only gate, never outside it`);
 }
