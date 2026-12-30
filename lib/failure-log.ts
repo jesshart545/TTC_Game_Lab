@@ -299,8 +299,8 @@ export type FailureRow = {
   resolve: string;
   detail?: string;
   signature?: string;
-  self_resolved_at?: string | null;
-  created_at?: string;
+  self_resolved_at?: string | Date | null;
+  created_at?: string | Date;
 };
 
 export type FailureGroup = {
@@ -314,13 +314,49 @@ export type FailureGroup = {
   detail: string;
   count: number;
   resolved: boolean;
+  /** Earliest occurrence in the group (ISO string), or null when no
+   * row carried a usable timestamp. */
+  firstAt: string | null;
+  /** Most recent occurrence in the group (ISO string), or null. */
+  lastAt: string | null;
+  /** When a resolved group cleared (its latest self_resolved_at, ISO
+   * string); always null for open groups. */
+  resolvedAt: string | null;
 };
+
+/** Normalize a timestamp from a log row (the driver may hand back a
+ * Date or a string) to an ISO string, or null when unusable. ISO
+ * strings from toISOString compare correctly as plain strings, which
+ * is what makes the min/max tracking in groupFailures order-proof. */
+function toIsoString(value: string | Date | null | undefined): string | null {
+  if (value == null) return null;
+  const d = value instanceof Date ? value : new Date(String(value));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** A log timestamp in plain language, America/Chicago — the same
+ * wording the Site health page shows, so the audit and the page agree.
+ * "Dec 20, 2026". Null when there is no usable timestamp. */
+export function formatFailureDate(value: string | Date | null | undefined): string | null {
+  const iso = toIsoString(value);
+  if (!iso) return null;
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(iso));
+}
 
 export function groupFailures(rows: FailureRow[]): FailureGroup[] {
   const groups = new Map<string, FailureGroup>();
   for (const row of rows) {
     const resolved = !!row.self_resolved_at;
     const key = `${row.signature || failureSignature({ kind: row.kind, projectId: row.project_id, email: row.account_email })}|${row.cls}|${resolved ? "resolved" : "open"}`;
+    // Rows normally arrive oldest first, but the group's dates are
+    // tracked as explicit min/max so they stay correct in any order.
+    const createdIso = toIsoString(row.created_at);
+    const resolvedIso = resolved ? toIsoString(row.self_resolved_at) : null;
     const existing = groups.get(key);
     if (existing) {
       existing.count += 1;
@@ -329,6 +365,9 @@ export function groupFailures(rows: FailureRow[]): FailureGroup[] {
       existing.resolve = row.resolve || existing.resolve;
       existing.detail = row.detail || existing.detail;
       if (row.project_name) existing.projectName = row.project_name;
+      if (createdIso && (!existing.firstAt || createdIso < existing.firstAt)) existing.firstAt = createdIso;
+      if (createdIso && (!existing.lastAt || createdIso > existing.lastAt)) existing.lastAt = createdIso;
+      if (resolvedIso && (!existing.resolvedAt || resolvedIso > existing.resolvedAt)) existing.resolvedAt = resolvedIso;
     } else {
       groups.set(key, {
         kind: row.kind,
@@ -341,6 +380,9 @@ export function groupFailures(rows: FailureRow[]): FailureGroup[] {
         detail: row.detail || "",
         count: 1,
         resolved,
+        firstAt: createdIso,
+        lastAt: createdIso,
+        resolvedAt: resolvedIso,
       });
     }
   }
@@ -356,7 +398,17 @@ export function formatFailureGroup(group: FailureGroup): string {
   const outcome = group.resolved
     ? "Cleared on its own — a later try worked."
     : `Not resolved yet. Needed: ${group.resolve}`;
-  return `• ${project}${account} — ${group.plain}${tag} — ×${group.count} — ${outcome}`;
+  // The dates, in the same plain wording the Site health page shows.
+  const first = formatFailureDate(group.firstAt);
+  const last = formatFailureDate(group.lastAt);
+  const happened = first
+    ? last && last !== first
+      ? ` First happened ${first} · Most recent ${last}.`
+      : ` Happened ${first}.`
+    : "";
+  const clearedDate = group.resolved ? formatFailureDate(group.resolvedAt) : null;
+  const cleared = clearedDate ? ` Cleared ${clearedDate}.` : "";
+  return `• ${project}${account} — ${group.plain}${tag} — ×${group.count} — ${outcome}${happened}${cleared}`;
 }
 
 const KIND_LABELS: Record<string, string> = {

@@ -165,6 +165,43 @@ test('failures with no project say so plainly, and no audit line is a bare error
   }
 });
 
+test('grouped failures carry their first, most recent, and cleared dates', () => {
+  const base = { kind: 'jewel', source: 'jewel/muse', account_email: 'maker@example.test', project_id: 'project-7', project_name: 'Neon Nights', cls: 'provider-outage', summary: 'A Jewel request could not finish.', resolve: 'Nothing to fix.', detail: '', signature: 'jewel|project-7|maker@example.test' };
+  // Deliberately out of order: the group's dates are min/max, not
+  // first-row/last-row, so they stay correct however rows arrive.
+  const open = failureLog.groupFailures([
+    { ...base, created_at: '2026-12-28T18:00:00.000Z', self_resolved_at: null },
+    { ...base, created_at: '2026-12-20T18:00:00.000Z', self_resolved_at: null },
+    { ...base, created_at: '2026-12-25T18:00:00.000Z', self_resolved_at: null },
+  ]);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].count, 3);
+  assert.equal(open[0].firstAt, '2026-12-20T18:00:00.000Z', 'firstAt is the earliest occurrence');
+  assert.equal(open[0].lastAt, '2026-12-28T18:00:00.000Z', 'lastAt is the most recent occurrence');
+  assert.equal(open[0].resolvedAt, null, 'an open group has no cleared date');
+  assert.match(failureLog.formatFailureGroup(open[0]), /First happened Dec 20, 2026 · Most recent Dec 28, 2026\./, 'the audit line carries the same plain dates as the page');
+
+  const single = failureLog.groupFailures([{ ...base, created_at: '2026-12-20T18:00:00.000Z', self_resolved_at: null }]);
+  assert.equal(single[0].firstAt, single[0].lastAt);
+  assert.match(failureLog.formatFailureGroup(single[0]), /Happened Dec 20, 2026\./);
+  assert(!failureLog.formatFailureGroup(single[0]).includes('First happened'), 'a single occurrence is not dressed up as a range');
+
+  // Timestamps may arrive as Date objects from the database driver.
+  const dateObjects = failureLog.groupFailures([{ ...base, created_at: new Date('2026-12-20T18:00:00.000Z'), self_resolved_at: null }]);
+  assert.equal(dateObjects[0].firstAt, '2026-12-20T18:00:00.000Z');
+
+  const resolved = failureLog.groupFailures([
+    { ...base, created_at: '2026-12-21T18:00:00.000Z', self_resolved_at: '2026-12-29T18:00:00.000Z' },
+    { ...base, created_at: '2026-12-22T18:00:00.000Z', self_resolved_at: '2026-12-27T18:00:00.000Z' },
+  ]);
+  assert.equal(resolved.length, 1);
+  assert.equal(resolved[0].resolved, true);
+  assert.equal(resolved[0].firstAt, '2026-12-21T18:00:00.000Z');
+  assert.equal(resolved[0].lastAt, '2026-12-22T18:00:00.000Z');
+  assert.equal(resolved[0].resolvedAt, '2026-12-29T18:00:00.000Z', 'the cleared date is the latest self-resolution in the group');
+  assert.match(failureLog.formatFailureGroup(resolved[0]), /Cleared Dec 29, 2026\./, 'the audit line says when the group cleared');
+});
+
 test('the mailbox sweep is retired — the rundown lives in the dashboard, not the mailbox', () => {
   const fs = require('node:fs');
   const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
