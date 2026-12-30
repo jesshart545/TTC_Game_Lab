@@ -194,13 +194,20 @@ function runtimeFor(project) {
   await React.act(async () => { root.unmount(); });
   console.log('PASS: the background video element mutes only its sound when forceMuted is on, keeps looping, ignores gestures while host-muted, and unmutes when forceMuted is off.');
 
-  // Both overlays pass the runtime flag to the background video.
+  // The background's sound lives on the audio page now (Jessica,
+  // 2026-12-29): the published overlay is silent by design and
+  // force-mutes its background outright, while the audio outputs
+  // pass the runtime flag — so the dashboard's background mute
+  // still governs the sound the audience hears. The staging
+  // preview keeps passing the flag to its own background video.
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-  assert.ok(published.includes('asset={backgroundAsset} background playing forceMuted={runtime.backgroundMuted}'), 'the published overlay passes the muted flag to the background video');
+  assert.ok(published.includes('asset={backgroundAsset} background playing forceMuted/>'), 'the published overlay force-mutes its background video — the overlay is silent by design');
+  const audioOutputs = fs.readFileSync('components/LiveAudioOutputs.tsx', 'utf8');
+  assert.ok(audioOutputs.includes('forceMuted={runtime.backgroundMuted}'), 'the audio outputs pass the muted flag to the background, so the host mute still governs the sound');
   const staging = fs.readFileSync('app/project/[id]/page.tsx', 'utf8');
   const stagingMuted = (staging.match(/forceMuted=\{runtime\.backgroundMuted\}/g) || []).length;
   assert.equal(stagingMuted, 2, 'the staging preview passes the muted flag to the background video in both branches (background-only and normal)');
-  console.log('PASS: both overlays pass the muted flag to the background video.');
+  console.log('PASS: the published overlay is silent, the audio page carries the background sound under the host mute flag, and the staging preview passes the flag as before.');
 })().catch(e => { console.error(e); process.exit(1); });
 
 // ---------- Part D: the seed (Yippee Ki Yay, idempotent, gated) ----------

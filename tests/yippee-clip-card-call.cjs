@@ -185,7 +185,7 @@ function liveShapedProject() {
   assert.equal(drop.action.startsWith('asset.show.'), true, 'the Drop button plays the clip with one press');
   assert(!healed.controls.some(c => c.action === 'result.hide.' + DROP_BUTTON_ID), 'nothing hides the Drop button — it hides when the clip finishes');
   const runtime = fs.readFileSync('components/RuntimeActionLayers.tsx', 'utf8');
-  assert(runtime.includes('<MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)}/>'), 'a finished video run removes itself from the overlay');
+  assert(runtime.includes('<MediaRun asset={run.asset} onEnd={()=>runtime.remove(run.id)} silent={silent}/>'), 'a finished video run removes itself from the overlay');
   assert(runtime.includes('onEnded={onEnd}'), 'the media run reports when its video ends');
   console.log('PASS: the Yippee clip and the opener are one-press-to-play with auto-hide on finish; the Clip Card is the only button with a hide press.');
 }

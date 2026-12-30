@@ -21,10 +21,11 @@ function loadPlayerApi() {
   });
   return apiPromise;
 }
-export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = false, interactive = false, onPrivateControls, timerVideo }: { state: YouTubeState | null; slug?: string; monitor?: boolean; interactive?: boolean; onPrivateControls?: (controls:PrivatePlaybackControls|null)=>void; onStatus?: (feedback: {playbackId:string;status:string;position:number;errorCode?:number}) => void; /** The timer video for the clip card's timer screen — passed by the page from the runtime; rendered only when the host's toggle is Clip. */ timerVideo?: ClipCardTimerVideo | null }) {
+export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = false, interactive = false, onPrivateControls, timerVideo, forceMuted = false }: { state: YouTubeState | null; slug?: string; monitor?: boolean; interactive?: boolean; onPrivateControls?: (controls:PrivatePlaybackControls|null)=>void; onStatus?: (feedback: {playbackId:string;status:string;position:number;errorCode?:number}) => void; /** The timer video for the clip card's timer screen — passed by the page from the runtime; rendered only when the host's toggle is Clip. */ timerVideo?: ClipCardTimerVideo | null; /** The published overlay is silent by design (Jessica, 2026-12-29): every sound plays through the game's audio page instead, so the overlay's player is force-muted — it starts muted, stays muted, and no gesture or dashboard unmute request can unmute it. Other surfaces (the audio page, the dashboard monitor) leave this off and keep the sound. */ forceMuted?: boolean }) {
   const root = useRef<HTMLDivElement>(null), player = useRef<Player | null>(null);
   const latest = useRef(state); latest.current = state;
   const privateCallback = useRef(onPrivateControls); privateCallback.current = onPrivateControls;
+  const forceMutedRef = useRef(forceMuted); forceMutedRef.current = forceMuted;
   const statusCallback = useRef(onStatus); statusCallback.current = onStatus;
   const [ready, setReady] = useState(false), [hidden, setHidden] = useState(false), [error, setError] = useState("");
   const soundMuted = useRef(true), autoplayBlocked = useRef(false), failed = useRef(false);
@@ -86,7 +87,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
         // paused, when the host displays it. A card never takes the
         // native `end` playerVar: reaching its configured duration
         // pauses and holds the card visible (below), it never ends it.
-        playerVars: { autoplay: latest.current?.backstage ? 0 : 1, mute: latest.current?.startMuted === true ? 1 : 0, start: latest.current?.position ?? 0, ...(latest.current?.end != null && !latest.current?.card ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
+        playerVars: { autoplay: latest.current?.backstage ? 0 : 1, mute: (forceMutedRef.current || latest.current?.startMuted === true) ? 1 : 0, start: latest.current?.position ?? 0, ...(latest.current?.end != null && !latest.current?.card ? {end:latest.current.end} : {}), playsinline: 1, controls: monitor || interactive ? 1 : 0, rel: 0, origin: window.location.origin },
         events: {
           onReady: () => { clearInterval(readinessTimer);if (!cancelled && !failed.current) { setReady(true); if (monitor && player.current) {const p=player.current;privateCallback.current?.({play:(volume)=>{p.setVolume(volume);p.unMute();p.playVideo();},pause:()=>p.pauseVideo()});} } },
           onStateChange: (event: { data: number }) => {
@@ -130,7 +131,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
   // never runs for the dashboard monitor, which has its own explicit
   // play-with-sound button under the host's dashboard click.
   useEffect(() => {
-    if (monitor || !active || !ready) return;
+    if (monitor || forceMuted || !active || !ready) return;
     const enable = () => {
       const p = player.current;
       if (!p || !p.isMuted() || p.getPlayerState() !== 1) return;
@@ -139,13 +140,14 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     window.addEventListener("pointerdown", enable);
     window.addEventListener("keydown", enable);
     return () => { window.removeEventListener("pointerdown", enable); window.removeEventListener("keydown", enable); };
-  }, [monitor, active, ready, playbackId]);
+  }, [monitor, forceMuted, active, ready, playbackId]);
   const loadedId = useRef("");
   useEffect(() => {
     const p = player.current;
     if (!p || !ready || !state || !active) return;
     setHidden(false);
     p.setVolume(state.volume);
+    if (forceMuted) { p.mute(); soundMuted.current = true; }
     if (loadedId.current !== state.playbackId) {
       loadedId.current = state.playbackId;
       // Start muted only when the host asked for muted: otherwise the
@@ -178,7 +180,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     // by an unmute request). If Chrome refuses by pausing the clip
     // for unmuting without a gesture, the interval below restores
     // muted playback at once instead of leaving the show frozen.
-    if (state.unmuteRequestedAt && state.unmuteRequestedAt !== lastUnmuteRequest.current) {
+    if (!forceMuted && state.unmuteRequestedAt && state.unmuteRequestedAt !== lastUnmuteRequest.current) {
       lastUnmuteRequest.current = state.unmuteRequestedAt;
       if (p.getPlayerState() === 1 && p.isMuted()) {
         p.unMute(); p.setVolume(state.volume); p.playVideo();
@@ -222,7 +224,7 @@ export default function YouTubeOverlayPlayer({ state, slug, onStatus, monitor = 
     }, 200);
     return () => clearInterval(timer);
   }, [ready, state?.playbackId, state?.action, state?.at, active]);
-  useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true)player.current.mute();/* Never unmute here: unmuting without a user gesture pauses the video (Chrome autoplay policy), and no gesture can ever reach the overlay page. Muted playback is the fallback, not a state to escape from. */}},[ready,state?.volume,state?.startMuted]);
+  useEffect(()=>{if (ready && player.current && state) {player.current.setVolume(state.volume);if(state.startMuted === true || forceMuted)player.current.mute();/* Never unmute here: unmuting without a user gesture pauses the video (Chrome autoplay policy), and no gesture can ever reach the overlay page. Muted playback is the fallback, not a state to escape from. */}},[ready,state?.volume,state?.startMuted,forceMuted]);
   if (!active || !state) return null;
   // A Clip Card renders as one finished object — frame, fitted video,
   // bow sticker — in its 1280x720 card space, scaled by the card view

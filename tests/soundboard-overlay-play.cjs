@@ -99,11 +99,16 @@ function compile(file) {
   assert(staging.includes('state={runtime.soundStates[t.id]}'), 'the always-mounted staging engine reads the runtime sound state the dashboard writes');
   assert(staging.includes('onPadEnded={(toolId, padId) => { try { runtime.soundCommand(toolId, "stop-pad", padId); }'), 'the staging engine reports a pad ending through the runtime command');
   assert(!fs.readFileSync('components/StageReview.tsx', 'utf8').includes('SoundBoardEngine'), 'StageReview itself carries no engine — the sound comes from the overlay side, never from the dashboard');
-  // Published: the overlay engine retries on its own (the poll
-  // re-runs the effect) and reports a pad ending to the server.
+  // Published: the overlay is silent by design (Jessica, 2026-12-29)
+  // — it mounts no engine and sends no report. The sound, and the
+  // pad-ending report with it, live in the shared audio outputs the
+  // game's audio page renders.
   const published = fs.readFileSync('app/published/[slug]/overlay/page.tsx', 'utf8');
-  assert(published.includes('onPadEnded={reportPadEnded}'), 'the published overlay engine reports a pad ending');
-  assert(published.includes('action: "pad-ended"'), 'the published overlay reports the ending as pad-ended, not as a host command');
+  assert(!published.includes('SoundBoardEngine'), 'the published overlay mounts no soundboard engine — it is silent');
+  assert(!published.includes('reportPadEnded') && !published.includes('action: "pad-ended"'), 'the published overlay sends no pad-ended report — it plays no pads');
+  const audioOutputs = fs.readFileSync('components/LiveAudioOutputs.tsx', 'utf8');
+  assert(audioOutputs.includes('onPadEnded'), 'the audio outputs mount the engine with its pad-ending report');
+  assert(audioOutputs.includes('action: "pad-ended"'), 'the audio outputs report the ending as pad-ended, not as a host command');
   // The engine: a blocked play does not spend its nonce, a failed URL
   // swap re-runs the effect, and a clip ending fires the report.
   const engine = fs.readFileSync('components/SoundBoardPlayer.tsx', 'utf8');
@@ -115,8 +120,8 @@ function compile(file) {
   // the host-key gate, and it never starts a sound or changes volume.
   const route = fs.readFileSync('app/api/live/[slug]/audio/route.ts', 'utf8');
   assert(route.includes('body.action === "pad-ended"'), 'the audio route accepts a pad-ended report');
-  assert(route.indexOf('body.action === "pad-ended"') < route.indexOf('if (!await validLiveHost'), 'pad-ended is handled before the host-key gate, so the keyless overlay can report it');
+  assert(route.indexOf('body.action === "pad-ended"') < route.indexOf('if (!await validLiveHost'), 'pad-ended is handled before the host-key gate, so the keyless audio page can report it');
   assert(route.includes('changeAudio(live.db, live.project, body.toolId, "stop-pad", undefined, body.arg)'), 'pad-ended maps to the stop-pad transition — it can only stop a playing pad');
   assert(!/pad-ended[^]*start|pad-ended[^]*play-pad/.test(route.split('body.action === "pad-ended"')[1].split('if (!await validLiveHost')[0]), 'the pad-ended branch starts nothing');
-  console.log('PASS: the soundboard engine stays mounted on the staging page, the published overlay reports pad endings, and pad-ended can only ever stop a playing pad.');
+  console.log('PASS: the soundboard engine stays mounted on the staging page, the audio page reports pad endings, the published overlay is silent, and pad-ended can only ever stop a playing pad.');
 }
