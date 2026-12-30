@@ -301,8 +301,9 @@ export function summarizeFullBackup(payload: BackupPayload): FullBackupSummary {
 export async function buildBackupPayload(db: Db): Promise<BackupPayload> {
   await ensureProtectionSchema(db);
   const projects = await db`SELECT id, slug, name, description, status, theme, prompt, data, owner_id, updated_at, deleted_at, deleted_by FROM projects ORDER BY id`;
-  await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
-  const liveHosts = await db`SELECT project_id, token_hash FROM live_hosts`;
+  await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, token_encrypted TEXT)`;
+  await db`ALTER TABLE live_hosts ADD COLUMN IF NOT EXISTS token_encrypted TEXT`;
+  const liveHosts = await db`SELECT project_id, token_hash, token_encrypted FROM live_hosts`;
   await db`CREATE TABLE IF NOT EXISTS live_cards (project_id TEXT NOT NULL, tool_id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 0, data JSONB NOT NULL, PRIMARY KEY(project_id,tool_id))`;
   const liveCards = await db`SELECT project_id, tool_id, version, data FROM live_cards`;
   // Full-site section (v2): every table, exported by exportAllTables. A
@@ -811,8 +812,9 @@ export async function restoreProjectFromBackup(db: Db, snapshotId: number, proje
   await db`INSERT INTO projects (id, slug, name, description, status, theme, prompt, data, owner_id, updated_at, deleted_at, deleted_by) VALUES (${String(entry.id)}, ${String(entry.slug)}, ${String(entry.name)}, ${String(entry.description ?? "")}, ${String(entry.status ?? "Draft")}, ${String(entry.theme ?? "cyan")}, ${String(entry.prompt ?? "")}, ${asJsonObject(entry.data) ?? {}}, ${(entry.owner_id as string | null) ?? null}, NOW(), NULL, NULL)`;
   const host = (payload.liveHosts || []).find(row => row.project_id === projectId);
   if (host) {
-    await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)`;
-    await db`INSERT INTO live_hosts (project_id, token_hash) VALUES (${projectId}, ${String(host.token_hash)}) ON CONFLICT (project_id) DO NOTHING`;
+    await db`CREATE TABLE IF NOT EXISTS live_hosts (project_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL, token_encrypted TEXT)`;
+    await db`ALTER TABLE live_hosts ADD COLUMN IF NOT EXISTS token_encrypted TEXT`;
+    await db`INSERT INTO live_hosts (project_id, token_hash, token_encrypted) VALUES (${projectId}, ${String(host.token_hash)}, ${host.token_encrypted ? String(host.token_encrypted) : null}) ON CONFLICT (project_id) DO NOTHING`;
   }
   const cards = (payload.liveCards || []).filter(row => row.project_id === projectId);
   if (cards.length) {

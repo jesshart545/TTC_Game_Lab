@@ -74,7 +74,7 @@ function makeDb(store) {
       store.projects.set(row.id, row);
       return [];
     }
-    if (q.includes('SELECT project_id, token_hash FROM live_hosts')) return [...store.liveHosts.entries()].map(([project_id, token_hash]) => ({ project_id, token_hash }));
+    if (q.includes('SELECT project_id, token_hash, token_encrypted FROM live_hosts')) return [...store.liveHosts.entries()].map(([project_id, token_hash]) => ({ project_id, token_hash, token_encrypted: null }));
     if (q.includes('SELECT project_id, tool_id, version, data FROM live_cards')) return store.liveCards.map(c => ({ ...c }));
     if (q.includes('FROM projects')) {
       const byIdOrSlug = (a, b) => [...store.projects.values()].find(r => r.id === a || r.slug === b);
@@ -264,7 +264,7 @@ const params = id => ({ params: Promise.resolve({ id }) });
     const p1 = payload.projects.find(p => p.id === 'b1');
     for (const key of ['id', 'slug', 'name', 'description', 'status', 'theme', 'prompt', 'data', 'owner_id']) assert.ok(key in p1, 'payload project missing ' + key);
     assert.equal(p1.data.assets[0].storageKey, 'projects/b1/bg.png'); // asset metadata (not binaries)
-    assert.deepEqual(payload.liveHosts, [{ project_id: 'b1', token_hash: 'hosthash' }]);
+    assert.deepEqual(payload.liveHosts, [{ project_id: 'b1', token_hash: 'hosthash', token_encrypted: null }]);
     assert.deepEqual(payload.liveCards, [{ project_id: 'b1', tool_id: 'tool-9', version: 3, data: { used: [1] } }]);
     const snap = await protection.createBackupSnapshot(db);
     assert.equal(snap.projectCount, 2);
