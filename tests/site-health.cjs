@@ -107,6 +107,9 @@ test('the rundown endpoint serves the owner groups in the audit shape, open apar
   assert.equal(media.resolved, false);
   assert.match(media.plain, /could not be copied to the off-site backup/);
   assert.ok(media.resolve.length > 0, 'an open group carries its resolve line');
+  assert.ok(media.firstAt && media.lastAt, 'an open group carries its first and most recent dates');
+  assert.ok(media.firstAt <= media.lastAt, 'the first date never comes after the most recent');
+  assert.equal(media.resolvedAt, null, 'an open group has no cleared date');
   const jewel = data.open.find(g => g.kind === 'jewel');
   assert.equal(jewel.projectName, 'Neon Nights');
   assert.equal(jewel.projectId, 'project-7');
@@ -116,7 +119,37 @@ test('the rundown endpoint serves the owner groups in the audit shape, open apar
   assert.equal(data.resolved.length, 1);
   assert.equal(data.resolved[0].kind, 'generation-video');
   assert.equal(data.resolved[0].resolved, true);
+  const clipRow = failures.find(r => r.project_id === 'project-9');
+  assert.equal(data.resolved[0].firstAt, clipRow.created_at, 'a cleared group still reports when it happened');
+  assert.equal(data.resolved[0].resolvedAt, clipRow.self_resolved_at, 'a cleared group reports when it cleared');
   assert(![...data.open, ...data.resolved].some(g => g.projectId === 'project-old'), 'a resolution older than 7 days drops off the rundown');
+});
+
+test('the rundown reports the exact first, most recent, and cleared dates', async () => {
+  const { db, failures } = makeFakeDb();
+  await seed(db);
+  const media = failures.filter(r => r.kind === 'backup-media');
+  media[0].created_at = '2026-12-20T18:00:00.000Z';
+  media[1].created_at = '2026-12-28T18:00:00.000Z';
+  const clip = failures.find(r => r.project_id === 'project-9');
+  clip.created_at = '2026-12-21T18:00:00.000Z';
+  clip.self_resolved_at = '2026-12-29T18:00:00.000Z';
+  const stale = failures.find(r => r.project_id === 'project-old');
+  stale.self_resolved_at = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+
+  currentUser = OWNER;
+  const route = loadHealthRoute(db);
+  const response = await route.GET();
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  const mediaGroup = data.open.find(g => g.kind === 'backup-media');
+  assert.equal(mediaGroup.firstAt, '2026-12-20T18:00:00.000Z', 'firstAt is the earliest occurrence in the group');
+  assert.equal(mediaGroup.lastAt, '2026-12-28T18:00:00.000Z', 'lastAt is the most recent occurrence in the group');
+  assert.equal(mediaGroup.resolvedAt, null);
+  assert.equal(data.resolved.length, 1);
+  assert.equal(data.resolved[0].firstAt, '2026-12-21T18:00:00.000Z');
+  assert.equal(data.resolved[0].lastAt, '2026-12-21T18:00:00.000Z');
+  assert.equal(data.resolved[0].resolvedAt, '2026-12-29T18:00:00.000Z', 'resolvedAt is when the group cleared');
 });
 
 test('the rundown endpoint refuses everyone but the owner', async () => {
@@ -171,4 +204,8 @@ test('the notification and page are wired owner-only, end to end', () => {
   assert(page.indexOf('Needs attention') < page.indexOf('Cleared on their own'), 'unresolved groups render before self-resolved ones');
   assert(page.includes('Not resolved yet. Needed: '), 'open groups state what is needed');
   assert(page.includes('Cleared on its own — a later try worked.'), 'resolved groups say they cleared on their own');
+  assert(page.includes('First happened'), 'the health page shows when each group first happened');
+  assert(page.includes('Most recent'), 'the health page shows each group\'s most recent occurrence');
+  assert(page.includes('Cleared {cleared}'), 'the health page shows when a cleared group cleared');
+  assert(page.includes('America/Chicago'), 'the health page dates are Chicago dates');
 });

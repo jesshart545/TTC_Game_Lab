@@ -22,12 +22,32 @@ type FailureGroupView = {
   detail: string;
   count: number;
   resolved: boolean;
+  firstAt: string | null;
+  lastAt: string | null;
+  resolvedAt: string | null;
 };
+
+/** A log timestamp in plain language, America/Chicago — "Dec 20, 2026".
+ * The same wording lib/failure-log.ts uses in the audit text. */
+function formatChicagoDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(d);
+}
 
 function GroupCard({ group }: { group: FailureGroupView }) {
   const project = group.projectId || group.projectName
     ? `${group.projectName || "Unnamed project"} (${group.projectId || "no id"})`
     : "not tied to a project";
+  const first = formatChicagoDate(group.firstAt);
+  const last = formatChicagoDate(group.lastAt);
+  const cleared = group.resolved ? formatChicagoDate(group.resolvedAt) : null;
   return (
     <article style={{ border: "1px solid #2b2444", borderRadius: 12, padding: "12px 16px", marginBottom: 10 }}>
       <div style={{ fontWeight: 700 }}>{group.plain}</div>
@@ -36,6 +56,14 @@ function GroupCard({ group }: { group: FailureGroupView }) {
         {group.email ? <> · {group.email}</> : null}
         {" "}· ×{group.count}
       </div>
+      {first && (
+        <div style={{ opacity: 0.8, marginTop: 4 }}>
+          {last && last !== first
+            ? <>First happened {first} · Most recent {last}</>
+            : <>Happened {first}</>}
+        </div>
+      )}
+      {cleared && <div style={{ opacity: 0.8, marginTop: 4 }}>Cleared {cleared}</div>}
       {group.detail && <div style={{ opacity: 0.65, marginTop: 4 }}>{group.detail}</div>}
       <p style={{ marginTop: 6 }}>
         {group.resolved
