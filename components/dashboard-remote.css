@@ -732,3 +732,96 @@
 .dash-remote .dash-top-controls .timer-value-picker button {
   font-size: 11px;
 }
+
+/* ---- Mobile format (Jessica, 2026-12-29) -----------------------
+   The published dashboard opens on whatever device the host has:
+   on a phone it takes a mobile format — the boxed remote areas
+   stack in their usual order, every key is finger-sized, and the
+   page chrome stops eating the screen — while larger screens keep
+   the desktop format above exactly as it is. Layout and size
+   only: the same controls, in the same order, doing the same
+   things. Every rule is scoped to .published-dashboard, so the
+   Set the Stage review keeps its rehearsal size. */
+@media (max-width: 700px) {
+  main.published-dashboard {
+    padding: 10px;
+  }
+
+  main.published-dashboard section {
+    max-width: none;
+    margin: 14px 0;
+    padding: 12px;
+  }
+
+  main.published-dashboard header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 14px;
+  }
+
+  main.published-dashboard h1 {
+    font-size: 22px;
+  }
+
+  /* The boxed areas stack, in the same order as the desktop row. */
+  .published-dashboard .dash-remote .dash-top-controls {
+    grid-template-columns: 1fr;
+  }
+
+  /* Finger-sized keys: the desktop top zone squeezes its keys to
+     fit a 1920x959 screen with no scrolling; on a phone the keys
+     return to a full press height and the page scrolls instead —
+     nothing is squeezed and nothing is cut off. */
+  .published-dashboard .dash-remote .dash-top-controls .published-controls {
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  }
+
+  .published-dashboard .dash-remote .dash-top-controls .published-controls > button,
+  .published-dashboard .dash-remote-module .published-controls > button {
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .published-dashboard .dash-remote .dash-top-controls .sound-pads {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  .published-dashboard .dash-remote .dash-top-controls .sound-pads button {
+    min-height: 48px;
+    padding: 8px 6px;
+  }
+
+  .published-dashboard .dash-remote .dash-top-controls .card-host button,
+  .published-dashboard .card-host button {
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .published-dashboard .dash-remote .dash-top-controls .timer-value-picker button {
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .published-dashboard .dash-remote .youtube-live-controls > button {
+    min-height: 48px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+
+  .published-dashboard .dash-remote .published-reset > button {
+    min-height: 48px;
+    padding: 10px 18px;
+    font-size: 13px;
+  }
+
+  .published-dashboard .dash-remote .dash-stop {
+    min-height: 48px;
+  }
+
+  .published-dashboard .dash-remote-module .published-trivia-grid button {
+    min-height: 48px;
+  }
+}
