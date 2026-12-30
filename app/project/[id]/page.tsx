@@ -782,7 +782,13 @@ export default function ProjectWorkspace() {
       setWorkflowStep(Math.max(0, Math.min(2, found.workflow?.stage ?? 0)));
       setWorkshopStep(Math.max(0, Math.min(2, found.workflow?.workshopStep ?? 0)));
       setDraft(found.workflow?.promptDraft || "");
-      setHostKey(window.localStorage.getItem(`ttc-host-key-${found.id}`) || "");
+      const localHostKey = window.localStorage.getItem(`ttc-host-key-${found.id}`) || "";
+      setHostKey(localHostKey);
+      // A browser that never held this game's key (fresh device,
+      // cleared storage) recovers the CURRENT key from the server, so
+      // the private dashboard URL shown in this builder is the
+      // working link. Recovering never creates or changes the key.
+      if (!localHostKey && found.publishedSnapshot) void fetchCurrentHostKey(found.id);
       const tool = (found.gameTools || []).find(t => t.name === "Trivia Board");
       setTriviaConfig(tool?.config || null);
       setTriviaTopics(Array.isArray(tool?.config?.categories) ? tool.config.categories.map((c:any)=>String(c.name)) : []);
@@ -792,34 +798,66 @@ export default function ProjectWorkspace() {
   const projectUrl = useMemo(() => project ? (process.env.NEXT_PUBLIC_PROJECT_BASE_DOMAIN ? `https://${project.slug}.${process.env.NEXT_PUBLIC_PROJECT_BASE_DOMAIN}` : `/published/${project.slug}`) : "", [project]);
   const privateDashboardUrl = projectUrl && hostKey ? `${projectUrl}?key=${encodeURIComponent(hostKey)}` : projectUrl;
   const HOST_KEY_PATTERN = /^[a-f0-9]{64}$/;
-  async function reissueHostKey(): Promise<string> {
-    // Explicit owner reissue (POST /api/projects/[id]/host-key): the
-    // server stores only the key's hash, so a key this browser lost
-    // can never be recovered — a fresh one is minted, and any older
-    // dashboard link stops working. The fresh link is handed out by
-    // the caller below, so the dashboard it opens actually works.
+  async function fetchCurrentHostKey(forProjectId?: string): Promise<string | null> {
+    // Recover the CURRENT dashboard key from the server (GET
+    // /api/projects/[id]/host-key). The server stores the key
+    // encrypted so the owner can always be shown the current working
+    // private dashboard link, whatever browser they are on. This
+    // NEVER creates or changes the key — a browser that lost its
+    // local copy gets the existing link back instead of silently
+    // minting a new one and killing every link already handed out.
+    const targetId = forProjectId || project?.id;
+    if (!targetId) return null;
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(targetId)}/host-key`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !HOST_KEY_PATTERN.test(data.hostKey || "")) return null;
+      window.localStorage.setItem(`ttc-host-key-${targetId}`, data.hostKey);
+      setHostKey(data.hostKey);
+      return data.hostKey;
+    } catch { return null; }
+  }
+  async function resetHostKey(): Promise<string> {
+    // The ONLY way a dashboard key changes: the explicit owner reset
+    // (POST /api/projects/[id]/host-key with { reset: true }), sent
+    // solely by the labeled Reset dashboard link action after the
+    // owner confirms old links will stop working. Nothing else in
+    // the builder calls the POST.
     if (!project) throw new Error("Publish the project first to create its private dashboard link.");
-    const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/host-key`, { method: "POST" });
+    const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/host-key`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reset: true }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !HOST_KEY_PATTERN.test(data.hostKey || "")) throw new Error("The server did not return host access.");
     window.localStorage.setItem(`ttc-host-key-${project.id}`, data.hostKey);
     setHostKey(data.hostKey);
     return data.hostKey;
   }
+  async function resetDashboardLink() {
+    if (!project) { setDashboardLinkStatus("Publish the project first to create its private dashboard link."); return; }
+    const confirmed = window.confirm("Reset the dashboard link? A new private dashboard link will be made, and every dashboard link you already handed out will stop working. Only do this if a link went to the wrong person or cannot be recovered.");
+    if (!confirmed) return;
+    try {
+      await resetHostKey();
+      setDashboardLinkStatus("Dashboard link reset. Copy the new private dashboard URL — the old links no longer work.");
+    } catch { setDashboardLinkStatus("The dashboard link could not be reset. Try again."); }
+  }
   async function ensureHostKey(): Promise<string> {
-    // The dashboard link the builder opens or copies must carry a key
-    // the live server still accepts. This browser's stored key is
-    // reused only while the server accepts it (publishing never
-    // rotates it now); a dead or missing key is reissued instead of
-    // handing out a link that leaves the published dashboard inert.
+    // The dashboard link the builder opens or copies must carry the
+    // key the live server still accepts. This browser's stored key is
+    // reused while the server accepts it; a dead or missing local key
+    // is RECOVERED from the server's stored copy — never replaced
+    // here. Minting a replacement is reserved for the explicit owner
+    // reset, so opening or copying from any browser can never kill a
+    // link another device is using.
     if (project) {
       const stored = hostKey || window.localStorage.getItem(`ttc-host-key-${project.id}`) || "";
       if (HOST_KEY_PATTERN.test(stored)) {
         const check = await fetch(`/api/live/${encodeURIComponent(project.slug)}/cards`, { headers: { "x-host-key": stored }, cache: "no-store" }).catch(() => null);
         if (!check || check.ok) { if (stored !== hostKey) setHostKey(stored); return stored; }
       }
+      const recovered = await fetchCurrentHostKey();
+      if (recovered) return recovered;
     }
-    return reissueHostKey();
+    throw new Error("This game's dashboard link cannot be shown on this browser yet. Use Reset dashboard link below to make a new one.");
   }
   async function openDashboard() {
     if (!project) return;
@@ -831,9 +869,9 @@ export default function ProjectWorkspace() {
       const url = new URL(`${projectUrl}?key=${encodeURIComponent(key)}`, window.location.origin).toString();
       if (win) win.location.href = url;
       else setDashboardLinkStatus("Private dashboard link ready — use Copy private dashboard URL if the tab did not open.");
-    } catch {
+    } catch (error) {
       if (win) win.close();
-      setDashboardLinkStatus("Publish the project first to create its private dashboard link.");
+      setDashboardLinkStatus(error instanceof Error && error.message ? error.message : "Publish the project first to create its private dashboard link.");
     }
   }
   async function copyDashboardLink() {
@@ -843,7 +881,14 @@ export default function ProjectWorkspace() {
       const url = new URL(`${projectUrl}?key=${encodeURIComponent(key)}`, window.location.origin).toString();
       try { await navigator.clipboard.writeText(url); setDashboardLinkStatus("Private dashboard link copied. Send it to your phone or tablet."); }
       catch { window.prompt("Copy this private dashboard link for your phone or tablet:", url); }
-    } catch { setDashboardLinkStatus("Publish the project first to create its private dashboard link."); }
+    } catch (error) { setDashboardLinkStatus(error instanceof Error && error.message ? error.message : "Publish the project first to create its private dashboard link."); }
+  }
+
+  async function copyAudioLink() {
+    if (!project) { setDashboardLinkStatus("Publish the project first to create its audio link."); return; }
+    const url = new URL(projectUrl + "/audio", window.location.origin).toString();
+    try { await navigator.clipboard.writeText(url); setDashboardLinkStatus("Audio URL copied. Open it in a regular browser window, tap the sound button there, and let your streaming software hear that window."); }
+    catch { window.prompt("Copy this audio link:", url); }
   }
 
   async function previewYoutube(command: Record<string, unknown>): Promise<YouTubeState> {
@@ -2640,13 +2685,16 @@ export default function ProjectWorkspace() {
       // one — that silently invalidates every dashboard link already
       // handed out (Jessica, 2026-12-22: the dashboard link must
       // always carry the current key when updates go through, so the
-      // host's link never goes stale). The retained key stays valid,
-      // so the dashboard link keeps working. A fresh key comes only
-      // from an explicit owner reissue, never as a side effect of
-      // publishing.
+      // host's link never goes stale). The retained key stays valid;
+      // this browser recovers it from the server's stored copy so the
+      // link shown here is the current working one. A key changes
+      // only through the explicit owner reset, never as a side effect
+      // of publishing.
       if (saved.hostKey) {
         window.localStorage.setItem(`ttc-host-key-${next.id}`, saved.hostKey);
         setHostKey(saved.hostKey);
+      } else if (!hostKey) {
+        void fetchCurrentHostKey(next.id);
       }
       setProject(next);
       setAssetStatus("Approved preview published to the host dashboard and audience overlay.");
@@ -3025,7 +3073,7 @@ export default function ProjectWorkspace() {
         />
       )}
 
-      {workflowStep === 2 && <div className="workshop-publish-links">{project.publishedSnapshot ? <><h3>Your published experience</h3><p>The dashboard controls your overlay. Keep its host link private.</p><div><button type="button" className="outline-btn" onClick={copyDashboardLink}>Copy private dashboard URL</button><button type="button" className="outline-btn" onClick={() => void openDashboard()}>Open dashboard</button><Link className="outline-btn" href={projectUrl + "/overlay"} target="_blank" rel="noreferrer">Open overlay</Link><button type="button" className="outline-btn" onClick={async () => {try {await navigator.clipboard.writeText(new URL(projectUrl + "/overlay",window.location.origin).toString());setDashboardLinkStatus("Overlay URL copied. Add it as a browser source in your streaming software.");} catch {setDashboardLinkStatus("Open the overlay and copy its address.");}}}>Copy overlay URL</button></div><p className="publish-url-line">Overlay URL (for your streaming software): <code>{new URL(projectUrl + "/overlay", window.location.origin).toString()}</code></p><p className="publish-url-line">Private dashboard URL (keep it secret): <code>{new URL(privateDashboardUrl, window.location.origin).toString()}</code></p></> : <p>Your two URLs will be available after publishing.</p>}{publishNotice && <p role="status">{publishNotice}</p>}{dashboardLinkStatus && <p role="status">{dashboardLinkStatus}</p>}</div>}
+      {workflowStep === 2 && <div className="workshop-publish-links">{project.publishedSnapshot ? <><h3>Your published experience</h3><p>The dashboard controls your overlay. Keep its host link private.</p><div><button type="button" className="outline-btn" onClick={copyDashboardLink}>Copy private dashboard URL</button><button type="button" className="outline-btn" onClick={() => void openDashboard()}>Open dashboard</button><button type="button" className="outline-btn" onClick={() => void resetDashboardLink()}>Reset dashboard link</button><Link className="outline-btn" href={projectUrl + "/overlay"} target="_blank" rel="noreferrer">Open overlay</Link><button type="button" className="outline-btn" onClick={async () => {try {await navigator.clipboard.writeText(new URL(projectUrl + "/overlay",window.location.origin).toString());setDashboardLinkStatus("Overlay URL copied. Add it as a browser source in your streaming software.");} catch {setDashboardLinkStatus("Open the overlay and copy its address.");}}}>Copy overlay URL</button><button type="button" className="outline-btn" onClick={() => void copyAudioLink()}>Copy audio URL</button></div><p className="publish-url-line">Overlay URL (for your streaming software): <code>{new URL(projectUrl + "/overlay", window.location.origin).toString()}</code></p><p className="publish-url-line">Audio URL (every sound your game makes plays here): <code>{new URL(projectUrl + "/audio", window.location.origin).toString()}</code></p>{hostKey ? <p className="publish-url-line">Private dashboard URL (keep it secret): <code>{new URL(privateDashboardUrl, window.location.origin).toString()}</code></p> : <p className="publish-url-line">Private dashboard URL: this browser does not have the current link yet. Open or copy the dashboard above to recover it here, or use Reset dashboard link to make a new one.</p>}</> : <p>Your two URLs will be available after publishing.</p>}{publishNotice && <p role="status">{publishNotice}</p>}{dashboardLinkStatus && <p role="status">{dashboardLinkStatus}</p>}</div>}
       {workflowStep === 2 && project.kind === "multiplayer" && <GameNightShare projectId={project.id} published={!!project.publishedSnapshot} />}
       {workflowStep === 2 && <section className="publish-review" aria-label="Before publishing" tabIndex={-1}>
         <h3>{project.publishedSnapshot ? "Publishing checks" : "Before you publish"}</h3>
