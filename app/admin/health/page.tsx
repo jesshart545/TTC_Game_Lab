@@ -12,6 +12,7 @@ import Link from "next/link";
 // the route refuses everyone else, and this page says so plainly.
 
 type FailureGroupView = {
+  signature: string;
   kind: string;
   cls: string;
   projectId: string;
@@ -41,7 +42,23 @@ function formatChicagoDate(value: string | null | undefined): string | null {
   }).format(d);
 }
 
-function GroupCard({ group }: { group: FailureGroupView }) {
+const resolveButtonStyle: React.CSSProperties = {
+  marginTop: 10,
+  padding: "8px 14px",
+  borderRadius: 10,
+  border: "1px solid #4a3f78",
+  background: "#241d3f",
+  color: "inherit",
+  cursor: "pointer",
+  fontWeight: 600,
+};
+
+function GroupCard({ group, onResolve, resolveBusy, resolveDisabled }: {
+  group: FailureGroupView;
+  onResolve?: () => void;
+  resolveBusy?: boolean;
+  resolveDisabled?: boolean;
+}) {
   const project = group.projectId || group.projectName
     ? `${group.projectName || "Unnamed project"} (${group.projectId || "no id"})`
     : "not tied to a project";
@@ -70,6 +87,16 @@ function GroupCard({ group }: { group: FailureGroupView }) {
           ? "Cleared on its own — a later try worked."
           : <>Not resolved yet. Needed: {group.resolve}</>}
       </p>
+      {!group.resolved && onResolve && (
+        <button
+          type="button"
+          style={{ ...resolveButtonStyle, opacity: resolveDisabled ? 0.6 : 1 }}
+          disabled={resolveDisabled}
+          onClick={onResolve}
+        >
+          {resolveBusy ? "Resolving…" : "Resolve this issue"}
+        </button>
+      )}
     </article>
   );
 }
@@ -79,25 +106,49 @@ export default function AdminHealthPage() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<FailureGroupView[]>([]);
   const [resolved, setResolved] = useState<FailureGroupView[]>([]);
+  // The resolution request in flight: a group signature, "all", or null.
+  const [resolving, setResolving] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch("/api/admin/health", { cache: "no-store" });
-        if (response.status === 403) { if (!cancelled) setOwner(false); return; }
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Could not load the rundown.");
-        if (cancelled) return;
-        setOwner(true);
-        setOpen(Array.isArray(data.open) ? data.open : []);
-        setResolved(Array.isArray(data.resolved) ? data.resolved : []);
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the rundown.");
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  const applyListing = (data: { open?: unknown; resolved?: unknown }) => {
+    setOwner(true);
+    setOpen(Array.isArray(data.open) ? (data.open as FailureGroupView[]) : []);
+    setResolved(Array.isArray(data.resolved) ? (data.resolved as FailureGroupView[]) : []);
+  };
+
+  const load = async () => {
+    try {
+      const response = await fetch("/api/admin/health", { cache: "no-store" });
+      if (response.status === 403) { setOwner(false); return; }
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load the rundown.");
+      applyListing(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the rundown.");
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  // Resolve one group (by signature) or every open group. The route
+  // answers with the fresh rundown, so the lists — and the counts —
+  // update from that one response.
+  const postResolution = async (body: { signature: string } | { all: true }, busyKey: string) => {
+    setResolving(busyKey);
+    try {
+      const response = await fetch("/api/admin/health", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save the resolution.");
+      applyListing(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save the resolution.");
+    } finally {
+      setResolving(null);
+    }
+  };
 
   return (
     <main className="help-page">
@@ -111,10 +162,28 @@ export default function AdminHealthPage() {
           <section>
             <h2>Needs attention ({open.length})</h2>
             {open.length === 0 && <p>Nothing is waiting. Every recorded failure has cleared on its own.</p>}
-            {open.map((group, i) => <GroupCard key={`open-${i}`} group={group} />)}
+            {open.length > 0 && (
+              <button
+                type="button"
+                style={{ ...resolveButtonStyle, marginTop: 0, marginBottom: 12, opacity: resolving !== null ? 0.6 : 1 }}
+                disabled={resolving !== null}
+                onClick={() => void postResolution({ all: true }, "all")}
+              >
+                {resolving === "all" ? "Resolving…" : "Resolve all"}
+              </button>
+            )}
+            {open.map((group, i) => (
+              <GroupCard
+                key={`open-${i}`}
+                group={group}
+                resolveBusy={resolving === group.signature}
+                resolveDisabled={resolving !== null}
+                onResolve={() => void postResolution({ signature: group.signature }, group.signature)}
+              />
+            ))}
           </section>
           <section>
-            <h2>Cleared on their own — last 7 days ({resolved.length})</h2>
+            <h2>Cleared — last 7 days ({resolved.length})</h2>
             {resolved.length === 0 && <p>Nothing cleared on its own in the last 7 days.</p>}
             {resolved.map((group, i) => <GroupCard key={`resolved-${i}`} group={group} />)}
           </section>
