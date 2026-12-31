@@ -245,6 +245,28 @@ export function safeYoutubeClipCurrent(value: unknown): YouTubeClipCurrent | nul
     muted: input.muted === undefined ? true : Boolean(input.muted),
   };
 }
+/** The pick defaults for the Yippee Ki Yay auto clip flow (Jessica,
+ *  2026-12-30): when the wheel's drawn title auto-searches YouTube
+ *  and the host picks a clip, the clip starts fitted to the card's
+ *  frame with the WHOLE video inside it (contain — fitting it by
+ *  hand during a live game takes too long), it is NOT muted (the
+ *  clip's sound plays through the game's audio page like every
+ *  other game sound), and it needs no timing setup: it starts at
+ *  the beginning and plays its full length — the card model has no
+ *  "play to the end" value, so the full length IS the video's own
+ *  length when the search reported one. These are defaults, not
+ *  locks: the host can still change the fit, the mute, the start
+ *  second and the play length afterwards and have them honored.
+ *  The bow is NOT part of this: placing and sizing the bow stays
+ *  manual, exactly as it works today. Surfaces that do not opt
+ *  into the auto flow keep the long-standing pick defaults
+ *  (cover, muted, 30 seconds) in the Clip Card panel. */
+export function autoClipPickDefaults(video: YouTubeVideo): Partial<YouTubeClipCurrent> {
+  const length = typeof video.durationSeconds === "number" && Number.isFinite(video.durationSeconds) && video.durationSeconds > 0
+    ? Math.max(1, Math.floor(video.durationSeconds))
+    : DEFAULT_CLIP_DURATION_SECONDS;
+  return { fit: "contain", muted: false, startSeconds: 0, durationSeconds: length };
+}
 /** The whole staged card from untrusted input. The permanent frame and
  *  bow assets are forced to the known package art — no arbitrary URL
  *  ever reaches the overlay. A creator-chosen video frame or sticker

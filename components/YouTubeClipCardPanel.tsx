@@ -38,7 +38,7 @@ import "./youtube.css";
  *  reported through onCardChange so the builder saves them with the
  *  project; the current clip is staged per round and travels whole
  *  with the prepare command. */
-export default function YouTubeClipCardPanel({ card: initialCard, placement, selected, region, connected, liveState, feedback, sendCommand, onCardChange }: {
+export default function YouTubeClipCardPanel({ card: initialCard, placement, selected, region, connected, liveState, feedback, sendCommand, onCardChange, pickDefaults }: {
   card?: YouTubeClipCard;
   placement: YouTubePlacement;
   selected: YouTubeVideo | null;
@@ -48,6 +48,11 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
   feedback: { playbackId: string; status: string; errorCode?: number } | null;
   sendCommand: (body: Record<string, unknown>) => Promise<YouTubeState>;
   onCardChange?: (card: YouTubeClipCard) => void;
+  // Optional per-surface pick defaults, merged over the panel's
+  // long-standing defaults when a video is picked (the Yippee auto
+  // clip flow passes autoClipPickDefaults). Absent = today's
+  // defaults exactly, on every other surface.
+  pickDefaults?: (video: YouTubeVideo) => Partial<YouTubeClipCurrent>;
 }) {
   const [card, setCard] = useState<YouTubeClipCard>(() => initialCard ?? defaultYoutubeClipCard(placement));
   const [busy, setBusy] = useState(false);
@@ -61,15 +66,19 @@ export default function YouTubeClipCardPanel({ card: initialCard, placement, sel
   // card's defaults for that video — and leaves the permanent card
   // (frame, video frame, bow, button) exactly as it is. Selecting
   // the video that is already the current clip keeps its adjustments.
+  // The defaults below are the long-standing ones; a surface that
+  // passes pickDefaults (the Yippee auto clip flow) overrides only
+  // the fields it names — the bow is never one of them: placing and
+  // sizing the bow stays manual, exactly as it works today.
   useEffect(() => {
     if (!selected) return;
     if (selectedIdRef.current === selected.id) return;
     selectedIdRef.current = selected.id;
     setCard(prev => prev.currentClip?.videoId === selected.id ? prev : {
       ...prev,
-      currentClip: { videoId: selected.id, title: selected.title, startSeconds: 0, durationSeconds: 30, fit: "cover", scale: 1, offsetX: 0, offsetY: 0, volume: 50, muted: true },
+      currentClip: { videoId: selected.id, title: selected.title, startSeconds: 0, durationSeconds: 30, fit: "cover", scale: 1, offsetX: 0, offsetY: 0, volume: 50, muted: true, ...(pickDefaults ? pickDefaults(selected) : {}) },
     });
-  }, [selected?.id]);
+  }, [selected?.id, pickDefaults]);
 
   const clip = card.currentClip;
   const frame = frameDrag ?? card.permanentCard.videoFrame;
