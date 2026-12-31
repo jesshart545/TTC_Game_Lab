@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { isAdmin, requireCreator } from "../../../lib/auth/server";
+import { hasAdminAccess, requireCreator } from "../../../lib/auth/server";
 import { getMembership } from "../../../lib/membership-server";
 
 export async function GET() {
@@ -24,5 +24,5 @@ export async function GET() {
       };
     }
   }
-  return NextResponse.json({ email: user?.email || null, admin: isAdmin(user), membership });
+  return NextResponse.json({ email: user?.email || null, admin: hasAdminAccess(user), membership });
 }

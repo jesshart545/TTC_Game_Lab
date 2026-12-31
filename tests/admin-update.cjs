@@ -64,7 +64,7 @@ function usersRoute(currentUser) {
   }
   return moduleFrom('app/api/admin/users/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: (u) => !!u && (u.role === 'admin') },
+    '../../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: (u) => !!u && (u.role === 'admin'), isTeamAdmin: () => false, hasAdminAccess: (u) => !!u && (u.role === 'admin') },
     '../../../../lib/db': { getDb: () => fakeDb, getAuthDb: () => fakeDb },
     '../../../../lib/site-owner': owner,
     '../../../../lib/presence': presence,
@@ -268,7 +268,7 @@ test('the Admin door renders only for admin accounts, in both signed-in headers'
   const workspace = fs.readFileSync(path.join(root, 'app/workspace-home.tsx'), 'utf8');
   assert(workspace.includes('{viewerIsAdmin && <Link href="/admin">Admin</Link>}'), 'Projects header shows the Admin door to admins only');
   const me = fs.readFileSync(path.join(root, 'app/api/me/route.ts'), 'utf8');
-  assert(me.includes('admin: isAdmin(user)'), '/api/me reports the existing admin check');
+  assert(me.includes('admin: hasAdminAccess(user)'), '/api/me reports the admin-surface check (full admins and team admins)');
 });
 
 test('presence plumbing: heartbeat, sign-out stamp, owner-only users column', () => {
@@ -307,7 +307,7 @@ test('mailbox views: user feedback by default set, system alerts behind their ow
   }
   const route = moduleFrom('app/api/help/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../lib/auth/server': { requireCreator: async () => ({ id: 'admin-1', email: 'ladylovelace0627@gmail.com', role: 'admin' }), isAdmin: () => true },
+    '../../../lib/auth/server': { requireCreator: async () => ({ id: 'admin-1', email: 'ladylovelace0627@gmail.com', role: 'admin' }), isAdmin: () => true, isTeamAdmin: () => false, hasAdminAccess: () => true },
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/feedback-email': { sendFeedbackEmail: async () => ({ sent: true }), sendFeedbackReply: async () => ({ sent: true }) },
     '../../../lib/site-owner': owner,

@@ -99,7 +99,7 @@ const stripeServer = read('lib/stripe-server.ts');
 {
   assert(adminUsers.includes('membership'), 'the admin user list resolves membership');
   assert(adminUsers.includes('resolveMembership'), 'the admin list uses the same cutoff rule as the gates');
-  assert(adminUsers.includes('isAdmin'), 'the admin user list stays admin-gated');
+  assert(adminUsers.includes('hasAdminAccess'), 'the admin user list stays gated to admin-surface accounts (full and team admins)');
   const adminPage = read('app/admin/users/page.tsx');
   assert(adminPage.includes('Membership'), 'the admin users table shows a Membership column');
 }

@@ -1,16 +1,18 @@
 // Site health (Jessica, 2026-12-02): the failure rundown moved OUT of
 // the support mailbox into the owner's admin dashboard. These tests pin:
-//  - the /api/admin/health data path: owner-only (not other admins, not
-//    regular users, not signed-out), groups in the audit's shape — open
-//    groups and recently self-resolved groups kept apart, identical
-//    failures collapsed into one counted group, stale resolutions gone;
+//  - the /api/admin/health data path: admin surfaces only — the owner,
+//    full admins, and team admins (Jessica, 2026-12-30; the team tier
+//    is pinned in team-admin-tier.cjs) — never regular users or the
+//    signed-out, groups in the audit's shape — open groups and recently
+//    self-resolved groups kept apart, identical failures collapsed
+//    into one counted group, stale resolutions gone;
 //  - the Home notification component: renders the attention card with
 //    the count for the owner-with-open-failures case (a positive count
-//    can only arrive via the owner-gated endpoint) and renders NOTHING
-//    for a zero or absent count — which is all any other account can
-//    ever produce, since the endpoint refuses them;
-//  - the wiring: Home fetches the owner-gated endpoint, the dashboard
-//    links the page for the owner only, the page reads the endpoint.
+//    can only arrive via the gated endpoint) and renders NOTHING for a
+//    zero or absent count — which is all a refused account can ever
+//    produce, since the endpoint refuses them;
+//  - the wiring: Home fetches the gated endpoint, the dashboard links
+//    the page for the owner and team admins, the page reads the endpoint.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,7 +65,7 @@ let currentUser = null;
 function loadHealthRoute(db) {
   return moduleFrom(path.join(root, 'app/api/admin/health/route.ts'), {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../../lib/auth/server': { requireCreator: async () => currentUser },
+    '../../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: (u) => !!u && (u.role === 'admin'), isTeamAdmin: () => false, hasAdminAccess: (u) => !!u && (u.role === 'admin') },
     '../../../../lib/db': { getDb: () => db },
     '../../../../lib/site-owner': siteOwner,
     '../../../../lib/failure-log': failureLog,
@@ -152,12 +154,11 @@ test('the rundown reports the exact first, most recent, and cleared dates', asyn
   assert.equal(data.resolved[0].resolvedAt, '2026-12-29T18:00:00.000Z', 'resolvedAt is when the group cleared');
 });
 
-test('the rundown endpoint refuses everyone but the owner', async () => {
+test('the rundown endpoint refuses accounts with no owner or admin access', async () => {
   const { db } = makeFakeDb();
   await seed(db);
   const route = loadHealthRoute(db);
   for (const user of [
-    { id: 'admin-2', email: 'other-admin@example.test', role: 'admin' }, // another admin: still refused
     { id: 'user-3', email: 'fan@example.test', role: 'user' },           // a regular account
     null,                                                                // signed out
   ]) {
@@ -167,6 +168,17 @@ test('the rundown endpoint refuses everyone but the owner', async () => {
     const data = await response.json();
     assert(!('open' in data) && !('resolved' in data), 'a refusal leaks no failure data');
   }
+});
+
+test('the rundown endpoint also serves a full admin (the admin-surface tier)', async () => {
+  const { db } = makeFakeDb();
+  await seed(db);
+  const route = loadHealthRoute(db);
+  currentUser = { id: 'admin-2', email: 'other-admin@example.test', role: 'admin' };
+  const response = await route.GET();
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.open.length, 2, 'a full admin reads the same rundown as the owner');
 });
 
 function loadNotice() {
@@ -193,12 +205,12 @@ test('the Home notification renders the attention card only for a positive owner
   assert.equal(renderToStaticMarkup(React.createElement(Notice, { openCount: null })), '', 'no count (any non-owner) renders nothing');
 });
 
-test('the notification and page are wired owner-only, end to end', () => {
+test('the notification and page are wired to the gated endpoint, end to end', () => {
   const home = fs.readFileSync(path.join(root, 'app/home-page.tsx'), 'utf8');
   assert(home.includes('fetch("/api/admin/health"'), 'Home asks the owner-gated endpoint for the count');
   assert(home.includes('<OwnerHealthNotice openCount={healthOpenCount} />'), 'Home renders the notice from that count alone');
   const dashboard = fs.readFileSync(path.join(root, 'app/admin/page.tsx'), 'utf8');
-  assert(dashboard.includes('{owner&&<li><Link href="/admin/health">Site health</Link>'), 'the dashboard links Site health for the owner only');
+  assert(dashboard.includes('{(owner||teamAdmin)&&<li><Link href="/admin/health">Site health</Link>'), 'the dashboard links Site health for the owner and team admins');
   const page = fs.readFileSync(path.join(root, 'app/admin/health/page.tsx'), 'utf8');
   assert(page.includes('fetch("/api/admin/health"'), 'the health page reads the rundown endpoint');
   assert(page.indexOf('Needs attention') < page.indexOf('Cleared — last 7 days'), 'unresolved groups render before cleared ones');

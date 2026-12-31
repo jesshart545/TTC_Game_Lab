@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCreator } from "../../../../lib/auth/server";
+import { hasAdminAccess, requireCreator } from "../../../../lib/auth/server";
 import { getDb } from "../../../../lib/db";
 import { isSiteOwner } from "../../../../lib/site-owner";
 import { listFailureGroups, resolveAllFailureGroups, resolveFailureGroup } from "../../../../lib/failure-log";
@@ -11,12 +11,13 @@ import { listFailureGroups, resolveAllFailureGroups, resolveFailureGroup } from 
 // dashboard now, and the Home page shows the owner a notification when
 // open groups are waiting.
 //
-// OWNER ONLY — the same gate as presence and bulletins (lib/site-owner):
-// not other admins, not regular accounts. Everyone else gets a 403 and
-// learns nothing about the site's failures.
+// ADMIN SURFACES ONLY — the owner, full admins, and team admins
+// (Jessica, 2026-12-30: the team tier sees the admin surfaces, site
+// issues included, but never other users' projects). Regular accounts
+// get a 403 and learn nothing about the site's failures.
 export async function GET() {
   const user = await requireCreator();
-  if (!user || !isSiteOwner(user)) {
+  if (!user || !(isSiteOwner(user) || hasAdminAccess(user))) {
     return NextResponse.json({ error: "Site owner access required." }, { status: 403 });
   }
   const db = getDb();
@@ -30,14 +31,14 @@ export async function GET() {
 
 // Manual resolution from the Site health page (Jessica, 2026-12-30):
 // the owner marks a failure group resolved — one group by signature,
-// or every open group at once — once she has dealt with it. Same owner
-// gate as the GET above. The answer is the fresh rundown, so the page
+// or every open group at once — once she has dealt with it. Same gate
+// as the GET above. The answer is the fresh rundown, so the page
 // (and the Home notification count, which reads the GET) updates from
 // the same listing. A group whose failure happens again after the
 // resolution reopens on its own; see lib/failure-log.ts.
 export async function POST(request: Request) {
   const user = await requireCreator();
-  if (!user || !isSiteOwner(user)) {
+  if (!user || !(isSiteOwner(user) || hasAdminAccess(user))) {
     return NextResponse.json({ error: "Site owner access required." }, { status: 403 });
   }
   const db = getDb();
