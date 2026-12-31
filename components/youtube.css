@@ -13,6 +13,10 @@
 .youtube-results>button[aria-pressed=true] {border:2px solid #20e8ff;background:#143b4a;}
 .youtube-results img {width:100px;height:56px;object-fit:cover;border-radius:4px;}
 .youtube-results strong,.youtube-results small {display:block;}
+.youtube-results>button.youtube-preview-toggle {justify-self:start;padding:2px 12px;}
+.youtube-preview {display:grid;gap:8px;margin-top:10px;}
+.youtube-preview iframe {width:100%;aspect-ratio:16/9;border:0;border-radius:6px;background:#000;}
+.youtube-preview>button {justify-self:start;}
 .youtube-clip-settings {display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0;}
 .youtube-player-controls {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
 .youtube-player-controls>button:first-child {background:linear-gradient(110deg,#007f99,#7242c5);}
