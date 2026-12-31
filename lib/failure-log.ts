@@ -285,6 +285,68 @@ export async function noteOperationSuccess(input: { kind: string; projectId?: st
   }
 }
 
+/* ---- manual resolution (the owner's Resolve buttons) ---- */
+
+/**
+ * Manual resolutions live apart from the log itself: one row per
+ * signature, stamped when the owner pressed Resolve on the Site health
+ * page. A manual resolution clears its group only while it is at least
+ * as recent as the group's most recent failure — a failure recorded
+ * after it reopens the group (see listFailureGroups), so a resolved
+ * issue that comes back never stays hidden.
+ */
+export async function ensureFailureResolutionsSchema(db: any): Promise<void> {
+  await db`CREATE TABLE IF NOT EXISTS jewel_failure_resolutions(signature TEXT PRIMARY KEY, resolved_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+}
+
+/** signature → latest manual resolution time (ISO string). A read
+ * failure yields an empty map: the rundown still renders, manual
+ * resolutions simply do not apply. */
+async function loadManualResolutions(db: any): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    await ensureFailureResolutionsSchema(db);
+    const rows: { signature?: string; resolved_at?: string | Date | null }[] =
+      await db`SELECT signature, resolved_at FROM jewel_failure_resolutions`;
+    for (const row of rows || []) {
+      const iso = toIsoString(row?.resolved_at);
+      if (row?.signature && iso) {
+        const prev = map.get(row.signature);
+        if (!prev || iso > prev) map.set(row.signature, iso);
+      }
+    }
+  } catch {
+    /* manual resolutions are an overlay on the rundown, never a
+       prerequisite for seeing it */
+  }
+  return map;
+}
+
+/** The owner resolved one failure group by hand: stamp its signature
+ * now. Re-resolving a group that reopened simply moves the stamp. */
+export async function resolveFailureGroup(signature: string, dbOverride?: any): Promise<void> {
+  const sig = String(signature || "");
+  if (!sig) return;
+  const db = dbOverride || (await loadDb());
+  if (!db) return;
+  await ensureFailureResolutionsSchema(db);
+  await db`INSERT INTO jewel_failure_resolutions(signature, resolved_at) VALUES(${sig}, NOW()) ON CONFLICT (signature) DO UPDATE SET resolved_at = NOW()`;
+}
+
+/** Resolve every currently-open group by hand; returns how many open
+ * groups were resolved. */
+export async function resolveAllFailureGroups(dbOverride?: any): Promise<number> {
+  const db = dbOverride || (await loadDb());
+  if (!db) return 0;
+  const listing = await listFailureGroups(db);
+  let resolved = 0;
+  for (const group of listing.open) {
+    await resolveFailureGroup(group.signature, db);
+    resolved += 1;
+  }
+  return resolved;
+}
+
 /* ---- the audit ---- */
 
 export type FailureRow = {
@@ -304,6 +366,9 @@ export type FailureRow = {
 };
 
 export type FailureGroup = {
+  /** The group's signature (kind + project + account) — the key a
+   * manual resolution is recorded against. */
+  signature: string;
   kind: string;
   cls: string;
   projectId: string;
@@ -352,7 +417,8 @@ export function groupFailures(rows: FailureRow[]): FailureGroup[] {
   const groups = new Map<string, FailureGroup>();
   for (const row of rows) {
     const resolved = !!row.self_resolved_at;
-    const key = `${row.signature || failureSignature({ kind: row.kind, projectId: row.project_id, email: row.account_email })}|${row.cls}|${resolved ? "resolved" : "open"}`;
+    const signature = row.signature || failureSignature({ kind: row.kind, projectId: row.project_id, email: row.account_email });
+    const key = `${signature}|${row.cls}|${resolved ? "resolved" : "open"}`;
     // Rows normally arrive oldest first, but the group's dates are
     // tracked as explicit min/max so they stay correct in any order.
     const createdIso = toIsoString(row.created_at);
@@ -370,6 +436,7 @@ export function groupFailures(rows: FailureRow[]): FailureGroup[] {
       if (resolvedIso && (!existing.resolvedAt || resolvedIso > existing.resolvedAt)) existing.resolvedAt = resolvedIso;
     } else {
       groups.set(key, {
+        signature,
         kind: row.kind,
         cls: row.cls,
         projectId: String(row.project_id || ""),
@@ -465,8 +532,9 @@ export type FailureGroupListing = { open: FailureGroup[]; resolved: FailureGroup
  * The live rundown behind the owner's admin Health page (2026-12-02):
  * the failure log read DIRECTLY and grouped exactly the way the audit
  * formats them — the still-open groups first-class, plus the groups that
- * cleared on their own within the last 7 days. Nothing is written and
- * nothing is stamped: the page is a live view of the log, not a sweep.
+ * cleared within the last 7 days, on their own or by the owner's hand
+ * (manual resolutions, above). The log itself is never written here:
+ * the page is a live view of it, not a sweep.
  */
 export async function listFailureGroups(db: any, opts: { now?: number; resolvedWindowMs?: number } = {}): Promise<FailureGroupListing> {
   const now = opts.now ?? Date.now();
@@ -475,7 +543,36 @@ export async function listFailureGroups(db: any, opts: { now?: number; resolvedW
   const openRows: FailureRow[] = await db`SELECT id,kind,source,account_email,project_id,project_name,cls,summary,resolve,detail,signature,self_resolved_at,created_at FROM jewel_failure_log WHERE self_resolved_at IS NULL ORDER BY created_at ASC, id ASC`;
   const cutoff = new Date(now - windowMs).toISOString();
   const resolvedRows: FailureRow[] = await db`SELECT id,kind,source,account_email,project_id,project_name,cls,summary,resolve,detail,signature,self_resolved_at,created_at FROM jewel_failure_log WHERE self_resolved_at IS NOT NULL AND self_resolved_at >= ${cutoff} ORDER BY created_at ASC, id ASC`;
-  return { open: groupFailures(openRows), resolved: groupFailures(resolvedRows) };
+  const open = groupFailures(openRows);
+  const resolved = groupFailures(resolvedRows);
+  // Manual resolutions (the owner's Resolve buttons on the Site health
+  // page): a stamp at least as recent as the group's most recent
+  // failure clears the group — it joins the cleared list, stamped with
+  // the resolution time, under the same 7-day window. A failure
+  // recorded after the stamp (lastAt past it) leaves the group open:
+  // the issue came back, so the old resolution no longer applies.
+  const manual = await loadManualResolutions(db);
+  if (!manual.size) return { open, resolved };
+  const stillOpen: FailureGroup[] = [];
+  for (const group of open) {
+    const manualAt = manual.get(group.signature);
+    if (!manualAt || !group.lastAt || manualAt < group.lastAt) {
+      stillOpen.push(group);
+      continue;
+    }
+    if (manualAt < cutoff) continue; // cleared by hand, but outside the window: drops off
+    const moved: FailureGroup = { ...group, resolved: true, resolvedAt: manualAt };
+    const existing = resolved.find(g => g.signature === moved.signature && g.cls === moved.cls);
+    if (existing) {
+      existing.count += moved.count;
+      if (moved.firstAt && (!existing.firstAt || moved.firstAt < existing.firstAt)) existing.firstAt = moved.firstAt;
+      if (moved.lastAt && (!existing.lastAt || moved.lastAt > existing.lastAt)) existing.lastAt = moved.lastAt;
+      if (moved.resolvedAt && (!existing.resolvedAt || moved.resolvedAt > existing.resolvedAt)) existing.resolvedAt = moved.resolvedAt;
+    } else {
+      resolved.push(moved);
+    }
+  }
+  return { open: stillOpen, resolved };
 }
 
 export type FailureAuditResult =

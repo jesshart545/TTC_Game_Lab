@@ -201,7 +201,7 @@ test('the notification and page are wired owner-only, end to end', () => {
   assert(dashboard.includes('{owner&&<li><Link href="/admin/health">Site health</Link>'), 'the dashboard links Site health for the owner only');
   const page = fs.readFileSync(path.join(root, 'app/admin/health/page.tsx'), 'utf8');
   assert(page.includes('fetch("/api/admin/health"'), 'the health page reads the rundown endpoint');
-  assert(page.indexOf('Needs attention') < page.indexOf('Cleared on their own'), 'unresolved groups render before self-resolved ones');
+  assert(page.indexOf('Needs attention') < page.indexOf('Cleared — last 7 days'), 'unresolved groups render before cleared ones');
   assert(page.includes('Not resolved yet. Needed: '), 'open groups state what is needed');
   assert(page.includes('Cleared on its own — a later try worked.'), 'resolved groups say they cleared on their own');
   assert(page.includes('First happened'), 'the health page shows when each group first happened');
