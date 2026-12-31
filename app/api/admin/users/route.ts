@@ -1,5 +1,5 @@
 import {NextResponse} from 'next/server';
-import {requireCreator,isAdmin} from '../../../../lib/auth/server';
+import {requireCreator,hasAdminAccess} from '../../../../lib/auth/server';
 import {getDb,getAuthDb} from '../../../../lib/db';
 import {isSiteOwner} from '../../../../lib/site-owner';
 import {presenceByUserId,presenceView} from '../../../../lib/presence';
@@ -8,7 +8,7 @@ import {resolveMembership, membershipLabel} from '../../../../lib/membership';
 
 export async function GET(){
  const user=await requireCreator();
- if(!user||!isAdmin(user))return NextResponse.json({error:'Admin access required.'},{status:403});
+ if(!user||!hasAdminAccess(user))return NextResponse.json({error:'Admin access required.'},{status:403});
  const db=getDb();
  if(!db)return NextResponse.json({error:'User list is unavailable right now. Please try again later.'},{status:503});
  const authDb=getAuthDb()??db;

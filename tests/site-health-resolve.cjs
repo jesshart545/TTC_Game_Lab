@@ -9,9 +9,11 @@
 //    the stale stamp no longer applies;
 //  - resolveAllFailureGroups resolves every open group and reports
 //    how many;
-//  - the /api/admin/health POST is owner-only (same gate as the GET),
-//    resolves one group by signature or all groups, answers with the
-//    fresh rundown, and refuses a body that names neither;
+//  - the /api/admin/health POST carries the same admin-surface gate
+//    as the GET (owner, full admins, team admins — the team tier is
+//    pinned in team-admin-tier.cjs), resolves one group by signature
+//    or all groups, answers with the fresh rundown, and refuses a
+//    body that names neither;
 //  - the page carries both resolve controls.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,7 +75,7 @@ let currentUser = null;
 function loadHealthRoute(db) {
   return moduleFrom(path.join(root, 'app/api/admin/health/route.ts'), {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../../lib/auth/server': { requireCreator: async () => currentUser },
+    '../../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: (u) => !!u && (u.role === 'admin'), isTeamAdmin: () => false, hasAdminAccess: (u) => !!u && (u.role === 'admin') },
     '../../../../lib/db': { getDb: () => db },
     '../../../../lib/site-owner': siteOwner,
     '../../../../lib/failure-log': failureLog,
@@ -152,12 +154,11 @@ test('resolveAllFailureGroups resolves every open group and returns the count', 
   assert(listing.resolved.some(g => g.kind === 'backup-media'));
 });
 
-test('the health POST refuses everyone but the owner and writes nothing for them', async () => {
+test('the health POST refuses accounts with no owner or admin access and writes nothing for them', async () => {
   const { db, resolutions } = makeFakeDb();
   await failureLog.recordFailure(JEWEL_FAILURE, db);
   const route = loadHealthRoute(db);
   for (const user of [
-    { id: 'admin-2', email: 'other-admin@example.test', role: 'admin' },
     { id: 'user-3', email: 'fan@example.test', role: 'user' },
     null,
   ]) {

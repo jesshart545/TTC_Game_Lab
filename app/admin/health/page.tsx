@@ -2,14 +2,15 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-// Site health — the owner's failure rundown (Jessica, 2026-12-02).
+// Site health — the failure rundown (Jessica, 2026-12-02).
 // Every failure recorded anywhere on the site lands in the failure log
-// (lib/failure-log.ts); this page reads it live through the owner-only
+// (lib/failure-log.ts); this page reads it live through the
 // /api/admin/health route and shows the rundown in the audit's format:
 // what happened, where, how many times, and either how it cleared on its
 // own or what is needed to resolve it. Unresolved groups come first;
-// groups that cleared on their own stay visible for 7 days. Owner only —
-// the route refuses everyone else, and this page says so plainly.
+// groups that cleared on their own stay visible for 7 days. The owner
+// and team admins can see it (Jessica, 2026-12-30) — the route refuses
+// everyone else, and this page says so plainly.
 
 type FailureGroupView = {
   signature: string;
@@ -156,7 +157,7 @@ export default function AdminHealthPage() {
       <h1>Site health</h1>
       {error && <p role="alert">{error}</p>}
       {owner === null && !error && <p>Loading…</p>}
-      {owner === false && <p role="alert">This rundown is the site owner&apos;s alone. No other account — admin or not — can see it.</p>}
+      {owner === false && <p role="alert">This rundown is for the site owner and team admins only. Your account cannot see it.</p>}
       {owner === true && (
         <>
           <section>

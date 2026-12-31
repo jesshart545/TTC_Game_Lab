@@ -92,7 +92,7 @@ function moduleFrom(file, deps = {}, globals = {}) {
   }
   const route = moduleFrom('app/api/help/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => adminFlag },
+    '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => adminFlag, isTeamAdmin: () => false, hasAdminAccess: () => adminFlag },
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/site-owner': { isSiteOwner: (u) => !!u && String(u.email || '').trim().toLowerCase() === 'ladylovelace0627@gmail.com' },
     '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },

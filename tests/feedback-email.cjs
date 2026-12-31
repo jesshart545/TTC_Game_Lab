@@ -78,7 +78,7 @@ function moduleFrom(file, deps = {}, globals = {}) {
   }
   const route = moduleFrom('app/api/help/route.ts', {
     'next/server': { NextResponse: { json: (body, options) => Response.json(body, options) } },
-    '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => false },
+    '../../../lib/auth/server': { requireCreator: async () => currentUser, isAdmin: () => false, isTeamAdmin: () => false, hasAdminAccess: () => false },
     '../../../lib/db': { getDb: () => fakeDb },
     '../../../lib/site-owner': { isSiteOwner: () => false },
     '../../../lib/failure-log': { recordFailure: async () => {}, noteOperationSuccess: async () => {} },
