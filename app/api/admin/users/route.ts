@@ -1,5 +1,5 @@
 import {NextResponse} from 'next/server';
-import {requireCreator,hasAdminAccess} from '../../../../lib/auth/server';
+import {requireCreator,hasAdminAccess,isAdmin} from '../../../../lib/auth/server';
 import {getDb,getAuthDb} from '../../../../lib/db';
 import {isSiteOwner} from '../../../../lib/site-owner';
 import {presenceByUserId,presenceView} from '../../../../lib/presence';
@@ -43,7 +43,12 @@ export async function GET(){
     (u as any).presence=presenceView(facts,now);
    }
   }
-  return NextResponse.json({users},{headers:{'Cache-Control':'no-store'}});
+  // The lifetime stamp is FULL-admin only (its endpoint gates on
+  // isAdmin), while this list also serves team admins. canStamp is
+  // computed here, server-side, so the users page can show the stamp
+  // control to exactly the accounts allowed to run it — a team admin
+  // gets false and never sees the control.
+  return NextResponse.json({users,canStamp:isAdmin(user)},{headers:{'Cache-Control':'no-store'}});
  }catch(e){
   const detail = e instanceof Error ? e.message : String(e);
   console.error('[admin/users] query failed:', detail);
