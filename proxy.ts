@@ -13,9 +13,9 @@ export async function proxy(request: NextRequest) {
       const path = request.nextUrl.pathname;
       if (((path === "/api/web-search" || path === "/api/web-research" || path === "/api/site-support") || path.startsWith("/api/live/") || path.startsWith("/api/published/"))) return NextResponse.next();
       if (path.startsWith("/_next/") || path.startsWith("/fonts/") || path.startsWith("/game-art/") || path === "/favicon.ico") return NextResponse.next();
-      if (path !== "/" && path !== "/overlay") return NextResponse.rewrite(new URL("/404", request.url));
+      if (path !== "/" && path !== "/overlay" && path !== "/audio") return NextResponse.rewrite(new URL("/404", request.url));
       const destination = request.nextUrl.clone();
-      destination.pathname = `/published/${slug}${path === "/overlay" ? "/overlay" : ""}`;
+      destination.pathname = `/published/${slug}${path === "/" ? "" : path}`;
       return NextResponse.rewrite(destination);
     }
   }

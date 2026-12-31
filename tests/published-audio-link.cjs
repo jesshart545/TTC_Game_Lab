@@ -72,5 +72,15 @@ const assert = require('node:assert/strict'), fs = require('node:fs');
     assert(!audioLine.includes('key'), 'the audio link carries no key — nothing about it can rotate or go dead');
   }
 
+  // 5. The subdomain router lets the audio address through: on a
+  // published game's own subdomain, /audio must reach the audio
+  // page — a path the router does not allow is served as a 404
+  // (this is what broke the first live check of the audio link).
+  {
+    const proxy = fs.readFileSync('proxy.ts', 'utf8');
+    assert(proxy.includes('path !== "/audio"'), 'the subdomain router allows the /audio path instead of 404ing it');
+    assert(proxy.includes('`/published/${slug}${path === "/" ? "" : path}`'), 'the subdomain router maps /audio to the published audio page for that game');
+  }
+
   console.log('PASS: every published game has an audio link beside its dashboard and overlay links; the audio page plays every sound through the shared players and owns the pad-ended report; the published overlay renders every visual and plays nothing.');
 })().catch(e => { console.error(e); process.exitCode = 1; });
