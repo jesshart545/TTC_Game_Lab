@@ -125,4 +125,19 @@ for (const [name, css] of [['visitor', visitorCss], ['member', memberCss]]) {
 }
 console.log('PASS: two separate stylesheets, two looks, CSS-only animation with reduced-motion respected.');
 
+// 7. Different animations on the two pages (Jessica, 2027-01-01:
+// "different animations on the pre sign and post sign in pages").
+// The landing banner shimmers and twinkles; the Home banner must
+// not — its greeting breathes with a glow and its sparkles rise.
+// The two stylesheets share no keyframe names at all.
+const keyframeNames = (css) => [...css.matchAll(/@keyframes\s+([a-z0-9-]+)/gi)].map((m) => m[1]);
+const visitorKeys = keyframeNames(visitorCss);
+const memberKeys = keyframeNames(memberCss);
+assert(visitorKeys.length > 0 && memberKeys.length > 0, 'both banners define their own keyframes');
+assert(!visitorKeys.some((k) => memberKeys.includes(k)), 'the two banners share no animation keyframes: ' + visitorKeys.join(',') + ' vs ' + memberKeys.join(','));
+assert(!/shimmer/i.test(memberCss), 'the Home banner does not shimmer — that motion belongs to the pre-sign-in page');
+assert(!/twinkle/i.test(memberCss), 'the Home banner does not twinkle — that motion belongs to the pre-sign-in page');
+assert(memberCss.includes('hnyb-breathe') && memberCss.includes('hnyb-rise'), 'the Home banner has its own motion: a breathing glow and rising sparkles');
+console.log('PASS: the two pages animate differently — the landing shimmers and twinkles, Home breathes and rises, and they share no keyframes.');
+
 console.log('new-year-banners: all assertions passed');

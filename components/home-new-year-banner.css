@@ -1,20 +1,23 @@
 /* New Year member banner for the signed-in Home page (Jessica,
    2027-01-01): warm gold Legacy look, left-aligned like the rest of
    Home — deliberately unlike the centered cyan-and-violet visitor
-   banner on the public landing. The wording is account-specific:
-   lifetime members get the shimmering gold greeting, brand new
-   trial members get the violet new-member version with their trial
-   countdown folded in, subscribed members get the plain gold
-   greeting. All classes are hnyb- prefixed so nothing else on the
-   page shifts. CSS motion only, and it all stops for
-   reduced-motion members. */
+   banner on the public landing. Its motion is its own too: the
+   greeting breathes with a soft glow and the sparkles slowly rise
+   and fade, a different movement from the landing banner's, at
+   Jessica's direction that the two pages not share an animation.
+   The wording is account-specific: lifetime members get the gold
+   greeting, brand new trial members get the violet new-member
+   version with their trial countdown folded in, subscribed members
+   get the plain gold greeting. All classes are hnyb- prefixed so
+   nothing else on the page shifts. CSS motion only, and it all
+   stops for reduced-motion members. */
 .hnyb { position:relative; margin:0 0 22px; padding:20px 22px 18px 24px; border-radius:14px; text-align:left; color:#f3e9cf; background:linear-gradient(120deg,#221a08 0%,#171204 70%); border:1px solid rgba(233,201,121,.5); border-left:5px solid #e9c979; box-shadow:0 10px 26px rgba(0,0,0,.35); font-family:'Inter','Segoe UI',system-ui,sans-serif; }
 .hnyb-greeting { margin:0 0 8px; font-size:clamp(21px,3.4vw,27px); font-weight:800; color:#e9c979; display:flex; align-items:flex-start; gap:10px; }
-.hnyb-greeting-text { background:linear-gradient(100deg,#e9c979 10%,#fff3c4 38%,#ffd76a 50%,#fff3c4 62%,#e9c979 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:hnyb-shimmer 7s linear infinite; }
-@keyframes hnyb-shimmer { from { background-position:0% 0; } to { background-position:220% 0; } }
-.hnyb-sparkle { flex:none; color:#ffd76a; font-size:.8em; line-height:1.5; animation:hnyb-twinkle 2.8s ease-in-out infinite alternate; }
-.hnyb-sparkle-b { animation-delay:1.4s; }
-@keyframes hnyb-twinkle { from { opacity:.35; transform:scale(.8) rotate(0deg); } to { opacity:1; transform:scale(1.15) rotate(20deg); } }
+.hnyb-greeting-text { color:#e9c979; animation:hnyb-breathe 4.6s ease-in-out infinite alternate; }
+@keyframes hnyb-breathe { from { text-shadow:0 0 2px rgba(233,201,121,.15); } to { text-shadow:0 0 16px rgba(255,215,106,.8), 0 0 34px rgba(233,201,121,.35); } }
+.hnyb-sparkle { flex:none; color:#ffd76a; font-size:.8em; line-height:1.5; animation:hnyb-rise 5.2s ease-in-out infinite alternate; }
+.hnyb-sparkle-b { animation-delay:2.4s; }
+@keyframes hnyb-rise { from { opacity:.45; transform:translateY(5px); } to { opacity:1; transform:translateY(-6px); } }
 .hnyb-star { font-size:.85em; animation:hnyb-glow 3.4s ease-in-out infinite alternate; }
 @keyframes hnyb-glow { from { opacity:.5; text-shadow:0 0 0 rgba(233,201,121,0); } to { opacity:1; text-shadow:0 0 14px rgba(233,201,121,.85); } }
 .hnyb-line { margin:0 0 8px; font-size:16px; line-height:1.6; color:#e8dfc8; max-width:760px; }
@@ -26,9 +29,10 @@
    the newcomer welcome and never as the gold Legacy banner. */
 .hnyb-trial { color:#ece9ff; background:linear-gradient(120deg,#1d1440 0%,#120b2a 70%); border-color:rgba(167,139,250,.55); border-left-color:#a78bfa; }
 .hnyb-trial .hnyb-greeting { color:#c4b5fd; }
-.hnyb-trial .hnyb-greeting-text { background:linear-gradient(100deg,#a78bfa 10%,#e9d5ff 38%,#f0abfc 50%,#e9d5ff 62%,#a78bfa 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; }
+.hnyb-trial .hnyb-greeting-text { color:#c4b5fd; animation-name:hnyb-breathe-violet; }
+@keyframes hnyb-breathe-violet { from { text-shadow:0 0 2px rgba(167,139,250,.15); } to { text-shadow:0 0 16px rgba(240,171,252,.75), 0 0 34px rgba(167,139,250,.35); } }
 .hnyb-trial .hnyb-line { color:#ddd6fe; }
 .hnyb-trial .hnyb-line strong { color:#ffffff; }
 .hnyb-trial .hnyb-countdown { color:#ddd6fe; }
 @media (max-width:620px) { .hnyb { padding:16px 16px 14px 18px; } .hnyb-line { font-size:15px; } }
-@media (prefers-reduced-motion: reduce) { .hnyb-greeting-text, .hnyb-sparkle, .hnyb-star { animation:none; } .hnyb-greeting-text { color:#e9c979; } .hnyb-trial .hnyb-greeting-text { color:#c4b5fd; } }
+@media (prefers-reduced-motion: reduce) { .hnyb-greeting-text, .hnyb-sparkle, .hnyb-star { animation:none; } }
