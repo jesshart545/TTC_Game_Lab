@@ -5,19 +5,22 @@ import { daysLeftInTrial } from "../lib/membership";
 import "./home-new-year-banner.css";
 
 /**
- * New Year banner for the signed-in Home page (Jessica, 2027-01-01),
- * keyed to the viewer's own membership — the same status that drives
- * the rest of the page picks the wording:
- *   - lifetime (free Legacy forever): her greeting, word for word,
- *     with the free-forever reassurance under it.
- *   - trial (brand new members): her greeting, a welcome, the trial
- *     terms, and their live days-left countdown with the subscribe
- *     link. The countdown lives here now — Home used to show it in a
- *     separate strip as well, and she directed one banner carrying
- *     both, never the countdown twice.
- *   - subscribed: the greeting and a thank-you — no free-forever
- *     claim, no trial pitch.
- *   - any other resolved status: the plain greeting, no claims.
+ * New Year banner for the signed-in Home page (Jessica, 2027-01-01).
+ * The film — Jessica's chosen animated banner, her own neon artwork —
+ * already carries the greeting and her "spend 2027 creating new
+ * memories" line, so no greeting is overlaid on it any more. What the
+ * component adds under the film is only the account-specific lines,
+ * keyed to the same membership status that drives the rest of the
+ * page:
+ *   - lifetime (free Legacy forever): the free-forever reassurance,
+ *     worded exactly as before.
+ *   - trial (brand new members): the welcome and trial terms, plus
+ *     their live days-left countdown with the subscribe link. The
+ *     countdown lives here — Home used to show it in a separate
+ *     strip as well, and she directed one banner carrying both,
+ *     never the countdown twice.
+ *   - subscribed and any other resolved status: a plain thank-you —
+ *     no free-forever claim, no trial pitch.
  *   - a status that has not loaded yet: no banner at all, rather
  *     than a claim the page has not verified. Only the lifetime
  *     branch ever says free forever.
@@ -31,11 +34,6 @@ function LifetimeGreeting() {
       <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
         <source src="/banners/new-year-home.mp4" type="video/mp4" />
       </video>
-      <p className="hnyb-greeting">
-        <span className="hnyb-sparkle" aria-hidden="true">✦</span>
-        <span className="hnyb-greeting-text">Happy New Year from TTCGAMELAB! Cant wait to spend 2027 creating new memories with you!</span>
-        <span className="hnyb-sparkle hnyb-sparkle-b" aria-hidden="true">✦</span>
-      </p>
       <p className="hnyb-line">
         Your account is <strong>free forever</strong> — you keep free Legacy status, the
         membership switch-on changes nothing for you, and no payment is ever needed.
@@ -54,11 +52,6 @@ function TrialGreeting({ trialEndsAt }: { trialEndsAt: string | null }) {
       <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
         <source src="/banners/new-year-home.mp4" type="video/mp4" />
       </video>
-      <p className="hnyb-greeting">
-        <span className="hnyb-sparkle" aria-hidden="true">✦</span>
-        <span className="hnyb-greeting-text">Happy New Year from TTCGAMELAB!</span>
-        <span className="hnyb-sparkle hnyb-sparkle-b" aria-hidden="true">✦</span>
-      </p>
       <p className="hnyb-line">
         Welcome in — you are brand new here, and we are glad you came. Your account
         started with a <strong>3-day free trial</strong>; after that it is 8.99 a month
@@ -77,10 +70,6 @@ function MemberGreeting() {
       <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
         <source src="/banners/new-year-home.mp4" type="video/mp4" />
       </video>
-      <p className="hnyb-greeting">
-        <span className="hnyb-star" aria-hidden="true">✦</span>
-        Happy New Year 2027!
-      </p>
       <p className="hnyb-line">
         Thank you for creating with us. Here is to everything you will make in 2027.
       </p>

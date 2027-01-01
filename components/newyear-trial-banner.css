@@ -1,20 +1,12 @@
 /* New Year visitor banner for the public landing / pre-sign-in page
-   (Jessica, 2027-01-01). The banner IS a real animated visual: a
-   looping fireworks film (cyan, violet and pink bursts over a deep
-   blue-violet sky, confetti falling) fills the whole banner, and the
-   greeting and the newcomer trial offer sit on top of it over a dark
-   scrim so they stay readable. The signed-in Home page carries a
-   completely different film (warm gold fireworks) — the two pages
+   (Jessica, 2027-01-01). The banner is the film alone: Jessica's
+   chosen animated banner — her neon artwork with the greeting and
+   the newcomer offer baked into it — fills the whole banner at the
+   film's own 16:9 shape, and no words are laid over it. The signed-in
+   Home page carries a completely different film — the two pages
    never share a visual. All classes are nytb- prefixed so nothing
-   else on the page shifts. Members who ask their system for reduced
+   else on the page shifts. Visitors who ask their system for reduced
    motion get the still poster frame instead of the film. */
-.nytb { position:relative; margin:0 auto 26px; max-width:880px; padding:30px 24px 26px; border-radius:16px; text-align:center; color:#eef2ff; background:#0d1030 url("/banners/new-year-landing.jpg") center/cover no-repeat; border:1px solid rgba(125,211,252,.55); box-shadow:0 14px 34px rgba(2,6,23,.55); font-family:'Inter','Segoe UI',system-ui,sans-serif; overflow:hidden; }
+.nytb { position:relative; margin:0 auto 26px; max-width:880px; aspect-ratio:16/9; border-radius:16px; background:#0d1030 url("/banners/new-year-landing.jpg") center/cover no-repeat; border:1px solid rgba(125,211,252,.55); box-shadow:0 14px 34px rgba(2,6,23,.55); overflow:hidden; }
 .nytb-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.nytb::before { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(180deg,rgba(5,8,32,.42),rgba(5,8,32,.62)); pointer-events:none; }
-.nytb-greeting { position:relative; z-index:2; margin:0 0 10px; font-size:clamp(26px,4.6vw,38px); font-weight:800; letter-spacing:.01em; color:#ffffff; text-shadow:0 2px 18px rgba(0,0,0,.65); animation:nytb-glow 3.6s ease-in-out infinite alternate; }
-@keyframes nytb-glow { from { text-shadow:0 2px 14px rgba(0,0,0,.65), 0 0 6px rgba(125,211,252,.35); } to { text-shadow:0 2px 18px rgba(0,0,0,.65), 0 0 26px rgba(167,139,250,.85); } }
-.nytb-body { position:relative; z-index:2; margin:0 auto 18px; max-width:640px; font-size:clamp(15px,2.2vw,18px); line-height:1.55; color:#e0e7ff; text-shadow:0 1px 10px rgba(0,0,0,.7); }
-.nytb-body strong { color:#ffffff; }
-.nytb-cta { position:relative; z-index:2; display:inline-block; padding:12px 26px; border-radius:999px; background:linear-gradient(90deg,#7c3aed,#2563eb); color:#ffffff; font-weight:700; font-size:16px; text-decoration:none; box-shadow:0 8px 22px rgba(0,0,0,.5); }
-.nytb-cta:hover { filter:brightness(1.15); }
-@media (prefers-reduced-motion: reduce) { .nytb-video { display:none; } .nytb-greeting { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .nytb-video { display:none; } }
