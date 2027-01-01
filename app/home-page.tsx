@@ -5,9 +5,9 @@ import { useEffect, useState } from "react";
 import SignOutButton from "./sign-out-button";
 import { TipsCard } from "./workspace-home";
 import OwnerHealthNotice from "../components/OwnerHealthNotice";
+import HomeNewYearBanner from "../components/HomeNewYearBanner";
 import BulletinCard from "../components/BulletinCard";
 import type { Bulletin } from "../lib/bulletins";
-import { daysLeftInTrial } from "../lib/membership";
 import "./home.css";
 
 /* The main site HOME page — the front door every signed-in creator lands
@@ -128,16 +128,22 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Trial countdown / subscribe prompt — trial and trial-ended
-          members only. Lifetime and subscribed members never see it. */}
-      {membership?.status === "trial" && <div role="status" style={{ margin: "0 0 20px", padding: "12px 16px", borderRadius: 12, border: "1px solid #4a3d1a", background: "#241d08", color: "#f3e2a0", lineHeight: 1.5 }}>
-        Your free trial {membership.trialEndsAt ? <>has <strong>{daysLeftInTrial(Date.parse(membership.trialEndsAt), Date.now())} {daysLeftInTrial(Date.parse(membership.trialEndsAt), Date.now()) === 1 ? "day" : "days"}</strong> left</> : "is running"} — <Link href="/subscribe" style={{ color: "#ffe27a", fontWeight: 700 }}>Subscribe</Link> to keep creating when it ends.
-      </div>}
+      {/* Trial-ended subscribe prompt — trial-ended members only.
+          Trial members no longer get a standalone countdown strip
+          here: since 2027-01-01 their countdown is folded into the
+          New Year banner below (Jessica), so they see it exactly
+          once. Lifetime and subscribed members never see a prompt. */}
       {membership?.status === "trial_ended" && <div role="status" style={{ margin: "0 0 20px", padding: "12px 16px", borderRadius: 12, border: "1px solid #4a3d1a", background: "#241d08", color: "#f3e2a0", lineHeight: 1.5 }}>
         Your free trial has ended. <Link href="/subscribe" style={{ color: "#ffe27a", fontWeight: 700 }}>Subscribe</Link> to create new projects, create new generations, and publish and go live. Everything you already built is still yours.
       </div>}
 
       <div className="rd-main">
+        {/* Members' New Year banner (Jessica, 2027-01-01): the
+            wording follows the viewer's own membership — lifetime
+            members get her free-forever greeting, trial members get
+            the new-member greeting with their trial countdown folded
+            in, subscribed members get the greeting on its own. */}
+        <HomeNewYearBanner status={membership?.status ?? null} trialEndsAt={membership?.trialEndsAt ?? null} />
         {renderBulletins("top")}
         <div className="rd-hello">Welcome back.</div>
         <h1 className="rd-h1 display">TTC Game Lab</h1>

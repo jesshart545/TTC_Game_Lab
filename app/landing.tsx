@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteHeader from "../components/SiteHeader";
+import NewYearTrialBanner from "../components/NewYearTrialBanner";
 import type { CSSProperties } from "react";
 
 /* Pre-signup landing page: explain the product, show what a creator builds,
@@ -159,6 +160,11 @@ export default function LandingPage() {
     <main style={page}>
       <div style={wrap}>
         <SiteHeader />
+
+        {/* Visitors' New Year banner (Jessica, 2027-01-01): greeting
+            plus the newcomer free-trial offer. Members never see this
+            one — Home carries their own, different banner. */}
+        <NewYearTrialBanner />
 
         <section style={hero}>
           <div style={heroCopy}>

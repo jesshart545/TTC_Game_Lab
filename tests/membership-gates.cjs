@@ -116,12 +116,18 @@ const stripeServer = read('lib/stripe-server.ts');
   assert(subscribe.includes('lifetime'), 'lifetime members are told no payment is needed, never shown a plan');
 }
 
-// ---------- (9) trial banner: trial users only ----------
+// ---------- (9) trial countdown: trial users only ----------
+// Since 2027-01-01 the countdown is folded into the trial version
+// of the Home New Year banner (Jessica): one banner carries the
+// greeting and the days left, and Home no longer renders a second,
+// standalone trial countdown on top of it.
 {
+  const homeBanner = read('components/HomeNewYearBanner.tsx');
   assert(home.includes('membership'), 'the home page reads membership from /api/me');
   assert(home.includes('trial_ended'), 'the home page prompts trial-ended members to subscribe');
   assert(home.includes('/subscribe'), 'the home page links the subscribe page');
-  assert(home.includes('daysLeftInTrial'), 'the home page shows the trial countdown in days');
+  assert(homeBanner.includes('daysLeftInTrial'), 'the home page shows trial members their trial countdown in days, inside the New Year banner');
+  assert(!home.includes('membership?.status === "trial" &&'), 'the standalone trial countdown no longer renders on Home — it lives in the New Year banner now');
 }
 
 // ---------- (10) membership table: app-owned, never on neon_auth.user ----------
