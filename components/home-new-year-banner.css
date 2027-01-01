@@ -1,38 +1,57 @@
 /* New Year member banner for the signed-in Home page (Jessica,
    2027-01-01): warm gold Legacy look, left-aligned like the rest of
    Home — deliberately unlike the centered cyan-and-violet visitor
-   banner on the public landing. Its motion is its own too: the
-   greeting breathes with a soft glow and the sparkles slowly rise
-   and fade, a different movement from the landing banner's, at
-   Jessica's direction that the two pages not share an animation.
-   The wording is account-specific: lifetime members get the gold
-   greeting, brand new trial members get the violet new-member
-   version with their trial countdown folded in, subscribed members
-   get the plain gold greeting. All classes are hnyb- prefixed so
-   nothing else on the page shifts. CSS motion only, and it all
-   stops for reduced-motion members. */
-.hnyb { position:relative; margin:0 0 22px; padding:20px 22px 18px 24px; border-radius:14px; text-align:left; color:#f3e9cf; background:linear-gradient(120deg,#221a08 0%,#171204 70%); border:1px solid rgba(233,201,121,.5); border-left:5px solid #e9c979; box-shadow:0 10px 26px rgba(0,0,0,.35); font-family:'Inter','Segoe UI',system-ui,sans-serif; }
-.hnyb-greeting { margin:0 0 8px; font-size:clamp(21px,3.4vw,27px); font-weight:800; color:#e9c979; display:flex; align-items:flex-start; gap:10px; }
+   banner on the public landing. Its animation is the bold one she
+   asked for, and it is its own: a wide band of gold light sweeps
+   across the banner, the greeting breathes with a strong glow, and
+   a field of small gold lights rises through the whole banner from
+   bottom to top. The landing banner moves differently on purpose —
+   the two pages never share a motion. The wording is
+   account-specific: lifetime members get the gold greeting, brand
+   new trial members get the violet new-member version with their
+   trial countdown folded in, subscribed members get the plain gold
+   greeting. All classes are hnyb- prefixed so nothing else on the
+   page shifts. CSS motion only, and it all stops for
+   reduced-motion members. */
+.hnyb { position:relative; margin:0 0 22px; padding:20px 22px 18px 24px; border-radius:14px; text-align:left; color:#f3e9cf; background:linear-gradient(120deg,#221a08 0%,#171204 70%); border:1px solid rgba(233,201,121,.5); border-left:5px solid #e9c979; box-shadow:0 10px 26px rgba(0,0,0,.35); font-family:'Inter','Segoe UI',system-ui,sans-serif; overflow:hidden; }
+.hnyb::after { content:""; position:absolute; top:-30%; bottom:-30%; left:0; width:26%; background:linear-gradient(100deg,rgba(255,215,106,0),rgba(255,215,106,.17),rgba(255,215,106,0)); transform:translateX(-280%) skewX(-16deg); pointer-events:none; animation:hnyb-beam 6.5s ease-in-out infinite; }
+@keyframes hnyb-beam { 0% { transform:translateX(-280%) skewX(-16deg); } 42%, 100% { transform:translateX(580%) skewX(-16deg); } }
+.hnyb-field { position:absolute; inset:0; pointer-events:none; }
+.hnyb-field span { position:absolute; bottom:-14px; width:7px; height:7px; border-radius:50%; background:#ffd76a; box-shadow:0 0 10px 2px rgba(255,215,106,.55); opacity:0; animation-name:hnyb-drift; animation-timing-function:linear; animation-iteration-count:infinite; }
+.hnyb-field span:nth-child(1) { left:6%; animation-duration:8s; animation-delay:-1s; }
+.hnyb-field span:nth-child(2) { left:15%; width:5px; height:5px; animation-duration:10s; animation-delay:-5s; }
+.hnyb-field span:nth-child(3) { left:26%; width:8px; height:8px; animation-duration:9s; animation-delay:-3s; }
+.hnyb-field span:nth-child(4) { left:37%; width:6px; height:6px; animation-duration:11s; animation-delay:-7s; }
+.hnyb-field span:nth-child(5) { left:48%; width:7px; height:7px; animation-duration:8.5s; animation-delay:-.5s; }
+.hnyb-field span:nth-child(6) { left:58%; width:5px; height:5px; animation-duration:10.5s; animation-delay:-4.2s; }
+.hnyb-field span:nth-child(7) { left:68%; width:8px; height:8px; animation-duration:9.5s; animation-delay:-6.1s; }
+.hnyb-field span:nth-child(8) { left:78%; width:6px; height:6px; animation-duration:8.8s; animation-delay:-2.3s; }
+.hnyb-field span:nth-child(9) { left:87%; width:7px; height:7px; animation-duration:10.8s; animation-delay:-5.6s; }
+.hnyb-field span:nth-child(10) { left:95%; width:5px; height:5px; animation-duration:9.2s; animation-delay:-3.8s; }
+@keyframes hnyb-drift { 0% { transform:translate3d(0,0,0); opacity:0; } 10% { opacity:.95; } 85% { opacity:.8; } 100% { transform:translate3d(-22px,-270px,0); opacity:0; } }
+.hnyb-greeting { position:relative; margin:0 0 8px; font-size:clamp(21px,3.4vw,27px); font-weight:800; color:#e9c979; display:flex; align-items:flex-start; gap:10px; }
 .hnyb-greeting-text { color:#e9c979; animation:hnyb-breathe 4.6s ease-in-out infinite alternate; }
-@keyframes hnyb-breathe { from { text-shadow:0 0 2px rgba(233,201,121,.15); } to { text-shadow:0 0 16px rgba(255,215,106,.8), 0 0 34px rgba(233,201,121,.35); } }
+@keyframes hnyb-breathe { from { text-shadow:0 0 3px rgba(233,201,121,.2); } to { text-shadow:0 0 22px rgba(255,215,106,.9), 0 0 44px rgba(233,201,121,.45); } }
 .hnyb-sparkle { flex:none; color:#ffd76a; font-size:.8em; line-height:1.5; animation:hnyb-rise 5.2s ease-in-out infinite alternate; }
 .hnyb-sparkle-b { animation-delay:2.4s; }
 @keyframes hnyb-rise { from { opacity:.45; transform:translateY(5px); } to { opacity:1; transform:translateY(-6px); } }
 .hnyb-star { font-size:.85em; animation:hnyb-glow 3.4s ease-in-out infinite alternate; }
 @keyframes hnyb-glow { from { opacity:.5; text-shadow:0 0 0 rgba(233,201,121,0); } to { opacity:1; text-shadow:0 0 14px rgba(233,201,121,.85); } }
-.hnyb-line { margin:0 0 8px; font-size:16px; line-height:1.6; color:#e8dfc8; max-width:760px; }
+.hnyb-line { position:relative; margin:0 0 8px; font-size:16px; line-height:1.6; color:#e8dfc8; max-width:760px; }
 .hnyb-line strong { color:#ffe9a8; }
-.hnyb-note { margin:0; font-size:14px; line-height:1.55; color:#b8ab8a; max-width:760px; }
-.hnyb-countdown { margin:0; font-size:15px; line-height:1.55; font-weight:600; color:#e8dfc8; }
+.hnyb-note { position:relative; margin:0; font-size:14px; line-height:1.55; color:#b8ab8a; max-width:760px; }
+.hnyb-countdown { position:relative; margin:0; font-size:15px; line-height:1.55; font-weight:600; color:#e8dfc8; }
 .hnyb-link { color:#ffd76a; font-weight:700; }
 /* Trial members: the new-member version — violet, so it reads as
    the newcomer welcome and never as the gold Legacy banner. */
 .hnyb-trial { color:#ece9ff; background:linear-gradient(120deg,#1d1440 0%,#120b2a 70%); border-color:rgba(167,139,250,.55); border-left-color:#a78bfa; }
+.hnyb-trial::after { background:linear-gradient(100deg,rgba(240,171,252,0),rgba(240,171,252,.16),rgba(240,171,252,0)); }
+.hnyb-trial .hnyb-field span { background:#f0abfc; box-shadow:0 0 10px 2px rgba(167,139,250,.55); }
 .hnyb-trial .hnyb-greeting { color:#c4b5fd; }
 .hnyb-trial .hnyb-greeting-text { color:#c4b5fd; animation-name:hnyb-breathe-violet; }
-@keyframes hnyb-breathe-violet { from { text-shadow:0 0 2px rgba(167,139,250,.15); } to { text-shadow:0 0 16px rgba(240,171,252,.75), 0 0 34px rgba(167,139,250,.35); } }
+@keyframes hnyb-breathe-violet { from { text-shadow:0 0 3px rgba(167,139,250,.2); } to { text-shadow:0 0 22px rgba(240,171,252,.85), 0 0 44px rgba(167,139,250,.45); } }
 .hnyb-trial .hnyb-line { color:#ddd6fe; }
 .hnyb-trial .hnyb-line strong { color:#ffffff; }
 .hnyb-trial .hnyb-countdown { color:#ddd6fe; }
 @media (max-width:620px) { .hnyb { padding:16px 16px 14px 18px; } .hnyb-line { font-size:15px; } }
-@media (prefers-reduced-motion: reduce) { .hnyb-greeting-text, .hnyb-sparkle, .hnyb-star { animation:none; } }
+@media (prefers-reduced-motion: reduce) { .hnyb::after, .hnyb-field span, .hnyb-greeting-text, .hnyb-sparkle, .hnyb-star { animation:none; } }
