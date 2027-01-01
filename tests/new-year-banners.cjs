@@ -140,17 +140,17 @@ assert(!/twinkle/i.test(memberCss), 'the Home banner does not twinkle — that m
 assert(memberCss.includes('hnyb-breathe') && memberCss.includes('hnyb-rise'), 'the Home banner has its own motion: a breathing glow and rising sparkles');
 console.log('PASS: the two pages animate differently — the landing shimmers and twinkles, Home breathes and rises, and they share no keyframes.');
 
-// 8. Eye-popping animated visuals (Jessica, 2027-01-01: neither
-// banner's first animation was eye-popping enough). Both banners
-// carry a full-banner moving layer of their own kind: the landing's
-// sparkles fall through it under a sweeping shine on a flowing
-// gradient, and Home's gold lights rise through it under a sweeping
-// band of light. Still two different families, still no shared
-// keyframes (pinned above).
-assert(visitor.includes('nytb-field'), 'the visitor banner renders its falling-sparkle layer');
-assert(member.includes('hnyb-field'), 'the member banner renders its rising-lights layer');
-assert(visitorCss.includes('nytb-fall') && visitorCss.includes('nytb-sweep') && visitorCss.includes('nytb-flow'), 'the landing animation is bold: falling sparkles, a shine sweep, a flowing gradient');
-assert(memberCss.includes('hnyb-drift') && memberCss.includes('hnyb-beam'), 'the Home animation is bold in its own way: rising lights and a sweeping band of light');
-console.log('PASS: both banners carry eye-popping full-banner animation, each in its own family.');
+// 8. The banners are real animated visuals, not decorated words
+// (Jessica, 2027-01-01): each banner is a looping fireworks film
+// filling the whole banner, a different film per page, with the
+// wording over it. Neither component ever touches the other page's
+// film.
+assert(visitor.includes('<video') && visitor.includes('/banners/new-year-landing.mp4'), 'the visitor banner is the landing fireworks film');
+assert(member.includes('<video') && member.includes('/banners/new-year-home.mp4'), 'the member banner is the gold fireworks film');
+assert(!visitor.includes('new-year-home.mp4') && !member.includes('new-year-landing.mp4'), 'neither banner uses the other page film');
+assert(visitor.includes('autoPlay') && visitor.includes('loop') && visitor.includes('playsInline'), 'the landing film plays on its own, loops, and stays inline on phones');
+assert(member.includes('autoPlay') && member.includes('loop') && member.includes('playsInline'), 'the Home film plays on its own, loops, and stays inline on phones');
+assert(visitorCss.includes('.nytb-video') && memberCss.includes('.hnyb-video'), 'both films fill their whole banner');
+console.log('PASS: both banners are real looping fireworks films — cyan and violet for visitors, gold for members — with the wording over them.');
 
 console.log('new-year-banners: all assertions passed');
