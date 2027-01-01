@@ -1,43 +1,20 @@
-/* New Year visitor banner for the public landing page (Jessica,
-   2027-01-01): centered, celebratory cyan-and-violet look. Its
-   animation is the bold one she asked for: the gradient background
-   slowly flows, a bright shine sweeps across the banner, the
-   greeting shimmers and gently pops, and a field of gold sparkles
-   falls through the whole banner from top to bottom. The signed-in
-   Home banner animates differently on purpose — the two pages
-   never share a motion. All classes are nytb- prefixed so nothing
-   else on the site shifts. CSS motion only, and it all stops for
-   reduced-motion visitors. */
-.nytb { position:relative; margin:26px 0 0; padding:28px 24px 26px; border-radius:18px; text-align:center; color:#eef1f6; background:linear-gradient(160deg,#0b1226 0%,#1a0f3d 55%,#082032 100%); background-size:220% 220%; border:1px solid rgba(32,232,255,.45); box-shadow:0 0 24px rgba(122,92,255,.28), 0 14px 34px rgba(0,0,0,.45); overflow:hidden; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; animation:nytb-flow 14s ease-in-out infinite alternate; }
-@keyframes nytb-flow { from { background-position:0% 0%; } to { background-position:100% 100%; } }
-.nytb::before { content:""; position:absolute; inset:-40%; background:radial-gradient(circle at 50% 0%,rgba(32,232,255,.16),rgba(32,232,255,0) 55%); pointer-events:none; animation:nytb-glow 7s ease-in-out infinite alternate; }
-@keyframes nytb-glow { from { opacity:.55; } to { opacity:1; } }
-.nytb::after { content:""; position:absolute; top:-20%; bottom:-20%; left:0; width:34%; background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.15),rgba(255,255,255,0)); transform:translateX(-240%) skewX(-14deg); pointer-events:none; animation:nytb-sweep 5.5s ease-in-out infinite; }
-@keyframes nytb-sweep { 0% { transform:translateX(-240%) skewX(-14deg); } 45%, 100% { transform:translateX(440%) skewX(-14deg); } }
-.nytb-field { position:absolute; inset:0; pointer-events:none; }
-.nytb-field span { position:absolute; top:-26px; color:#ffd76a; font-size:15px; opacity:0; animation-name:nytb-fall; animation-timing-function:linear; animation-iteration-count:infinite; }
-.nytb-field span:nth-child(1) { left:5%; font-size:13px; animation-duration:6.5s; animation-delay:-1s; }
-.nytb-field span:nth-child(2) { left:14%; font-size:18px; animation-duration:8s; animation-delay:-4s; }
-.nytb-field span:nth-child(3) { left:24%; font-size:12px; animation-duration:5.5s; animation-delay:-2.5s; }
-.nytb-field span:nth-child(4) { left:35%; font-size:17px; animation-duration:7.5s; animation-delay:-6s; }
-.nytb-field span:nth-child(5) { left:46%; font-size:14px; animation-duration:6s; animation-delay:-.5s; }
-.nytb-field span:nth-child(6) { left:56%; font-size:19px; animation-duration:8.5s; animation-delay:-3.4s; }
-.nytb-field span:nth-child(7) { left:66%; font-size:12px; animation-duration:5.8s; animation-delay:-5.2s; }
-.nytb-field span:nth-child(8) { left:76%; font-size:16px; animation-duration:7.2s; animation-delay:-1.8s; }
-.nytb-field span:nth-child(9) { left:86%; font-size:13px; animation-duration:6.8s; animation-delay:-4.6s; }
-.nytb-field span:nth-child(10) { left:94%; font-size:17px; animation-duration:7.8s; animation-delay:-2.9s; }
-@keyframes nytb-fall { 0% { transform:translate3d(0,0,0) rotate(0deg); opacity:0; } 8% { opacity:1; } 88% { opacity:1; } 100% { transform:translate3d(26px,290px,0) rotate(300deg); opacity:0; } }
-.nytb-greeting { position:relative; margin:0 0 10px; font-size:clamp(26px,4.5vw,38px); font-weight:800; letter-spacing:-.01em; display:flex; align-items:center; justify-content:center; gap:14px; animation:nytb-pop 3.2s ease-in-out infinite; }
-@keyframes nytb-pop { 0%, 100% { transform:scale(1); } 50% { transform:scale(1.035); } }
-.nytb-greeting-text { background:linear-gradient(100deg,#20e8ff 10%,#a78bfa 38%,#f0abfc 50%,#a78bfa 62%,#20e8ff 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:nytb-shimmer 6s linear infinite; }
-@keyframes nytb-shimmer { from { background-position:0% 0; } to { background-position:220% 0; } }
-.nytb-sparkle { color:#ffd76a; font-size:.72em; animation:nytb-twinkle 2.6s ease-in-out infinite alternate; }
-.nytb-sparkle-b { animation-delay:1.3s; }
-@keyframes nytb-twinkle { from { opacity:.35; transform:scale(.8) rotate(0deg); } to { opacity:1; transform:scale(1.15) rotate(20deg); } }
-.nytb-line { position:relative; margin:0 auto 18px; max-width:620px; font-size:17px; line-height:1.6; color:#c7cdd8; }
-.nytb-line strong { color:#eef1f6; }
-.nytb-cta { position:relative; margin:0; }
-.nytb-link { display:inline-block; background:linear-gradient(135deg,#20e8ff,#7a5cff); color:#04121a; font-weight:800; font-size:15px; padding:12px 26px; border-radius:12px; text-decoration:none; }
-.nytb-link:hover { filter:brightness(1.1); }
-@media (max-width:620px) { .nytb { padding:22px 16px 20px; } .nytb-line { font-size:16px; } }
-@media (prefers-reduced-motion: reduce) { .nytb, .nytb::before, .nytb::after, .nytb-field span, .nytb-greeting, .nytb-greeting-text, .nytb-sparkle { animation:none; } .nytb-greeting-text { color:#a78bfa; } }
+/* New Year visitor banner for the public landing / pre-sign-in page
+   (Jessica, 2027-01-01). The banner IS a real animated visual: a
+   looping fireworks film (cyan, violet and pink bursts over a deep
+   blue-violet sky, confetti falling) fills the whole banner, and the
+   greeting and the newcomer trial offer sit on top of it over a dark
+   scrim so they stay readable. The signed-in Home page carries a
+   completely different film (warm gold fireworks) — the two pages
+   never share a visual. All classes are nytb- prefixed so nothing
+   else on the page shifts. Members who ask their system for reduced
+   motion get the still poster frame instead of the film. */
+.nytb { position:relative; margin:0 auto 26px; max-width:880px; padding:30px 24px 26px; border-radius:16px; text-align:center; color:#eef2ff; background:#0d1030 url("/banners/new-year-landing.jpg") center/cover no-repeat; border:1px solid rgba(125,211,252,.55); box-shadow:0 14px 34px rgba(2,6,23,.55); font-family:'Inter','Segoe UI',system-ui,sans-serif; overflow:hidden; }
+.nytb-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.nytb::before { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(180deg,rgba(5,8,32,.42),rgba(5,8,32,.62)); pointer-events:none; }
+.nytb-greeting { position:relative; z-index:2; margin:0 0 10px; font-size:clamp(26px,4.6vw,38px); font-weight:800; letter-spacing:.01em; color:#ffffff; text-shadow:0 2px 18px rgba(0,0,0,.65); animation:nytb-glow 3.6s ease-in-out infinite alternate; }
+@keyframes nytb-glow { from { text-shadow:0 2px 14px rgba(0,0,0,.65), 0 0 6px rgba(125,211,252,.35); } to { text-shadow:0 2px 18px rgba(0,0,0,.65), 0 0 26px rgba(167,139,250,.85); } }
+.nytb-body { position:relative; z-index:2; margin:0 auto 18px; max-width:640px; font-size:clamp(15px,2.2vw,18px); line-height:1.55; color:#e0e7ff; text-shadow:0 1px 10px rgba(0,0,0,.7); }
+.nytb-body strong { color:#ffffff; }
+.nytb-cta { position:relative; z-index:2; display:inline-block; padding:12px 26px; border-radius:999px; background:linear-gradient(90deg,#7c3aed,#2563eb); color:#ffffff; font-weight:700; font-size:16px; text-decoration:none; box-shadow:0 8px 22px rgba(0,0,0,.5); }
+.nytb-cta:hover { filter:brightness(1.15); }
+@media (prefers-reduced-motion: reduce) { .nytb-video { display:none; } .nytb-greeting { animation:none; } }

@@ -15,7 +15,9 @@ import "./newyear-trial-banner.css";
 export default function NewYearTrialBanner() {
   return (
     <section className="nytb" aria-label="New Year offer for new accounts">
-      <div className="nytb-field" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span><span>✦</span></div>
+      <video className="nytb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-landing.jpg" aria-hidden="true">
+        <source src="/banners/new-year-landing.mp4" type="video/mp4" />
+      </video>
       <p className="nytb-greeting">
         <span className="nytb-sparkle" aria-hidden="true">✦</span>
         <span className="nytb-greeting-text">Happy New Year 2027!</span>

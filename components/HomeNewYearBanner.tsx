@@ -28,7 +28,9 @@ import "./home-new-year-banner.css";
 function LifetimeGreeting() {
   return (
     <section className="hnyb" aria-label="New Year message for members">
-      <div className="hnyb-field" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
+      <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
+        <source src="/banners/new-year-home.mp4" type="video/mp4" />
+      </video>
       <p className="hnyb-greeting">
         <span className="hnyb-sparkle" aria-hidden="true">✦</span>
         <span className="hnyb-greeting-text">Happy New Year from TTCGAMELAB! Cant wait to spend 2027 creating new memories with you!</span>
@@ -49,7 +51,9 @@ function LifetimeGreeting() {
 function TrialGreeting({ trialEndsAt }: { trialEndsAt: string | null }) {
   return (
     <section className="hnyb hnyb-trial" aria-label="New Year welcome for new members">
-      <div className="hnyb-field" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
+      <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
+        <source src="/banners/new-year-home.mp4" type="video/mp4" />
+      </video>
       <p className="hnyb-greeting">
         <span className="hnyb-sparkle" aria-hidden="true">✦</span>
         <span className="hnyb-greeting-text">Happy New Year from TTCGAMELAB!</span>
@@ -70,7 +74,9 @@ function TrialGreeting({ trialEndsAt }: { trialEndsAt: string | null }) {
 function MemberGreeting() {
   return (
     <section className="hnyb" aria-label="New Year message for members">
-      <div className="hnyb-field" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /><span /><span /></div>
+      <video className="hnyb-video" autoPlay muted loop playsInline preload="auto" poster="/banners/new-year-home.jpg" aria-hidden="true">
+        <source src="/banners/new-year-home.mp4" type="video/mp4" />
+      </video>
       <p className="hnyb-greeting">
         <span className="hnyb-star" aria-hidden="true">✦</span>
         Happy New Year 2027!
