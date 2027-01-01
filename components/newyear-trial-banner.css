@@ -1,0 +1,22 @@
+/* New Year visitor banner for the public landing page (Jessica,
+   2027-01-01): centered, celebratory cyan-and-violet look with a
+   shimmering greeting and twinkling sparkles — deliberately unlike
+   the gold member banner on the signed-in Home page. All classes are
+   nytb- prefixed so nothing else on the site shifts. CSS motion
+   only, and it all stops for reduced-motion visitors. */
+.nytb { position:relative; margin:26px 0 0; padding:28px 24px 26px; border-radius:18px; text-align:center; color:#eef1f6; background:linear-gradient(160deg,#0b1226 0%,#1a0f3d 55%,#082032 100%); border:1px solid rgba(32,232,255,.45); box-shadow:0 0 24px rgba(122,92,255,.28), 0 14px 34px rgba(0,0,0,.45); overflow:hidden; font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
+.nytb::before { content:""; position:absolute; inset:-40%; background:radial-gradient(circle at 50% 0%,rgba(32,232,255,.16),rgba(32,232,255,0) 55%); pointer-events:none; animation:nytb-glow 7s ease-in-out infinite alternate; }
+@keyframes nytb-glow { from { opacity:.55; } to { opacity:1; } }
+.nytb-greeting { position:relative; margin:0 0 10px; font-size:clamp(26px,4.5vw,38px); font-weight:800; letter-spacing:-.01em; display:flex; align-items:center; justify-content:center; gap:14px; }
+.nytb-greeting-text { background:linear-gradient(100deg,#20e8ff 10%,#a78bfa 38%,#f0abfc 50%,#a78bfa 62%,#20e8ff 90%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:nytb-shimmer 6s linear infinite; }
+@keyframes nytb-shimmer { from { background-position:0% 0; } to { background-position:220% 0; } }
+.nytb-sparkle { color:#ffd76a; font-size:.72em; animation:nytb-twinkle 2.6s ease-in-out infinite alternate; }
+.nytb-sparkle-b { animation-delay:1.3s; }
+@keyframes nytb-twinkle { from { opacity:.35; transform:scale(.8) rotate(0deg); } to { opacity:1; transform:scale(1.15) rotate(20deg); } }
+.nytb-line { position:relative; margin:0 auto 18px; max-width:620px; font-size:17px; line-height:1.6; color:#c7cdd8; }
+.nytb-line strong { color:#eef1f6; }
+.nytb-cta { position:relative; margin:0; }
+.nytb-link { display:inline-block; background:linear-gradient(135deg,#20e8ff,#7a5cff); color:#04121a; font-weight:800; font-size:15px; padding:12px 26px; border-radius:12px; text-decoration:none; }
+.nytb-link:hover { filter:brightness(1.1); }
+@media (max-width:620px) { .nytb { padding:22px 16px 20px; } .nytb-line { font-size:16px; } }
+@media (prefers-reduced-motion: reduce) { .nytb::before, .nytb-greeting-text, .nytb-sparkle { animation:none; } .nytb-greeting-text { color:#a78bfa; } }
