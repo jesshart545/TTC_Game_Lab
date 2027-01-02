@@ -17,6 +17,18 @@ export const GENERATOR_VOICES = [
   { name: "Brian", label: "Brian — steady male" },
   { name: "Liam", label: "Liam — young male" },
   { name: "Bill", label: "Bill — older male" },
+  { name: "Laura", label: "Laura — energetic female" },
+  { name: "Rachel", label: "Rachel — calm female" },
+  { name: "Matilda", label: "Matilda — narrator female" },
+  { name: "Lily", label: "Lily — British female" },
+  { name: "Charlie", label: "Charlie — Australian male" },
+  { name: "Callum", label: "Callum — husky male" },
+  { name: "River", label: "River — neutral" },
+  { name: "Will", label: "Will — upbeat male" },
+  { name: "Eric", label: "Eric — smooth male" },
+  { name: "Chris", label: "Chris — casual male" },
+  { name: "Daniel", label: "Daniel — authoritative male" },
+  { name: "Adam", label: "Adam — narrator male" },
 ] as const;
 
 export type GeneratorVoiceName = (typeof GENERATOR_VOICES)[number]["name"];
