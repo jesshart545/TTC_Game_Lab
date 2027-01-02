@@ -9,11 +9,14 @@ const { createProject } = load('lib/project.ts');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 // --- The shared voice catalog: exactly the panel's list, one source --------
-assert.deepEqual(plain(GENERATOR_VOICE_NAMES), ['Aria', 'Sarah', 'Charlotte', 'Alice', 'Jessica', 'Roger', 'George', 'Brian', 'Liam', 'Bill']);
+assert.deepEqual(plain(GENERATOR_VOICE_NAMES), ['Aria', 'Sarah', 'Charlotte', 'Alice', 'Jessica', 'Roger', 'George', 'Brian', 'Liam', 'Bill', 'Laura', 'Rachel', 'Matilda', 'Lily', 'Charlie', 'Callum', 'River', 'Will', 'Eric', 'Chris', 'Daniel', 'Adam']);
 assert.deepEqual(plain(GENERATOR_VOICES.map(v => v.label)), [
   'Aria — warm female', 'Sarah — clear female', 'Charlotte — soft female', 'Alice — bright female',
   'Jessica — friendly female', 'Roger — deep male', 'George — warm male', 'Brian — steady male',
-  'Liam — young male', 'Bill — older male',
+  'Liam — young male', 'Bill — older male', 'Laura — energetic female', 'Rachel — calm female',
+  'Matilda — narrator female', 'Lily — British female', 'Charlie — Australian male', 'Callum — husky male',
+  'River — neutral', 'Will — upbeat male', 'Eric — smooth male', 'Chris — casual male',
+  'Daniel — authoritative male', 'Adam — narrator male',
 ]);
 assert.equal(isGeneratorVoice('Sarah'), true);
 assert.equal(isGeneratorVoice('Bill'), true);
