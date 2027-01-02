@@ -1,6 +1,6 @@
 import { videoDuration } from "./video-duration";
 import { musicDuration } from "./music-duration";
-import { isGeneratorVoice } from "./generator-voices";
+import { generatorVoiceTool, isGeneratorVoice, isGeneratorVoiceTool } from "./generator-voices";
 import type { Project } from "./project";
 
 /**
@@ -20,12 +20,18 @@ import type { Project } from "./project";
  * song), voices from the one shared catalog (lib/generator-voices.ts),
  * stability clamped to the panel slider's 0–1, and sound-effect lengths
  * clamped to the panel's 2–30 seconds (5 when unnamed, the server default).
+ * A voice action may also name a voice TOOL from the same shared module:
+ * an alternate ElevenLabs endpoint, or the clone tool — which carries the
+ * reference clip as sourceKey (a saved audio or video asset) plus its
+ * exact transcript as referenceText, and needs no preset voice. The extra
+ * fields appear only when a tool is actually named, so a plain voice
+ * action keeps exactly the fields it has always carried.
  */
 
 export type JewelGenerationAction =
   | { type: "image"; prompt: string; sourceKey: string | null; aspectRatio: string }
   | { type: "video"; prompt: string; sourceKey: string | null; durationSeconds: number }
-  | { type: "voice"; prompt: string; sourceKey: string | null; voice: string | null; stability: number | null }
+  | { type: "voice"; prompt: string; sourceKey: string | null; voice: string | null; stability: number | null; voiceTool?: string; referenceText?: string }
   | { type: "music"; prompt: string; sourceKey: string | null; durationSeconds: number | null; lyrics: string; instrumental: boolean }
   | { type: "sfx"; prompt: string; sourceKey: string | null; durationSeconds: number };
 
@@ -53,13 +59,24 @@ export function checkedGenerationAction(raw: unknown, requestText: string): Jewe
     return { type: "video", prompt, sourceKey, durationSeconds: videoDuration(`${requestText} ${prompt}`, input.durationSeconds) };
   }
   if (input.type === "voice") {
-    return {
+    const action: Extract<JewelGenerationAction, { type: "voice" }> = {
       type: "voice", prompt, sourceKey,
       voice: isGeneratorVoice(input.voice) ? input.voice : null,
       stability: typeof input.stability === "number" && Number.isFinite(input.stability)
         ? Math.min(1, Math.max(0, input.stability))
         : null,
     };
+    // A named voice tool rides along only when it is one of the shared
+    // registry's tools; the clone tool also carries the reference clip's
+    // transcript. An unrecognized tool name is dropped, never passed on.
+    if (typeof input.voiceTool === "string" && isGeneratorVoiceTool(input.voiceTool)) {
+      action.voiceTool = input.voiceTool;
+      if (generatorVoiceTool(input.voiceTool).kind === "clone"
+        && typeof input.referenceText === "string" && input.referenceText.trim()) {
+        action.referenceText = input.referenceText.slice(0, 3500);
+      }
+    }
+    return action;
   }
   if (input.type === "music") {
     return {

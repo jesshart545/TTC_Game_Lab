@@ -33,7 +33,7 @@ export type ProjectAssetEdits = {
   offsetX?: number;
   offsetY?: number;
 };
-export type ProjectAssetGeneration = { type: string; prompt: string; aspectRatio?: string; durationSeconds?: number; lyrics?: string; instrumental?: boolean; voice?: string; stability?: number; sourceKey?: string | null };
+export type ProjectAssetGeneration = { type: string; prompt: string; aspectRatio?: string; durationSeconds?: number; lyrics?: string; instrumental?: boolean; voice?: string; stability?: number; voiceTool?: string; referenceText?: string; sourceKey?: string | null };
 
 /**
  * A real text layer rendered over a background asset (see
