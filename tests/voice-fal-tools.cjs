@@ -297,6 +297,12 @@ test('a clone job that never finishes is abandoned at the queue deadline with th
   assert.equal(calls.some(url => url.includes('hf.space')), false, 'Kokoro is never asked to fake the cloned voice');
 });
 
+test('the clone queue default deadline is 240000ms, so a slow fal job is not cut off early', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app/api/generate-asset/route.ts'), 'utf8');
+  assert.match(source, /const FAL_CLONE_QUEUE_DEADLINE_DEFAULT_MS = 240000;/,
+    'the default clone deadline stays 240000ms; the old 50000ms default abandoned real fal jobs as "did not finish in time"');
+});
+
 test('voice cloning without a transcript is a 400 and never reaches fal', async () => {
   let fetched = false;
   const route = loadRoute({
