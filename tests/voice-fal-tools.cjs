@@ -182,12 +182,29 @@ test('voice tool eleven-turbo-v2.5 swaps only the model', async () => {
     { text: 'A quick line', voice: 'Roger', stability: 0.4, language_code: 'en', apply_text_normalization: 'auto' });
 });
 
-test('voice cloning posts the F5-TTS shape and returns the cloned audio', async () => {
+test('voice cloning runs the F5-TTS queue: submit, poll, fetch the cloned audio', async () => {
   const calls = [];
+  let statusReads = 0;
   const route = loadRoute({
+    env: { FAL_KEY: 'test-fal', FAL_CLONE_QUEUE_POLL_MS: '1', FAL_CLONE_QUEUE_DEADLINE_MS: '5000' },
     fetch: async (url, options) => {
-      calls.push({ url: String(url), options });
-      return Response.json({ audio_url: { url: 'https://fal.media/cloned.wav' } });
+      const href = String(url);
+      calls.push({ url: href, options });
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts') {
+        return Response.json({
+          request_id: 'req-clone-1',
+          status_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1/status',
+          response_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1',
+        });
+      }
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1/status') {
+        statusReads += 1;
+        return Response.json({ status: statusReads === 1 ? 'IN_PROGRESS' : 'COMPLETED' });
+      }
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1') {
+        return Response.json({ audio_url: { url: 'https://fal.media/cloned.wav' } });
+      }
+      throw new Error('unexpected fetch: ' + href);
     },
   });
   const response = await post(route, {
@@ -200,14 +217,84 @@ test('voice cloning posts the F5-TTS shape and returns the cloned audio', async 
   assert.equal(data.url, 'https://fal.media/cloned.wav');
   assert.equal(data.model, 'fal-ai/f5-tts');
   assert.equal(data.provider, 'fal-f5-tts');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, 'https://fal.run/fal-ai/f5-tts');
+  // F5-TTS is queue-only: the submit goes to queue.fal.run (the sync
+  // fal.run endpoint answers "deprecated"), then the status is polled
+  // until COMPLETED and the result fetched from the queue.
+  assert.deepEqual(calls.map(call => call.url), [
+    'https://queue.fal.run/fal-ai/f5-tts',
+    'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1/status',
+    'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1/status',
+    'https://queue.fal.run/fal-ai/f5-tts/requests/req-clone-1',
+  ]);
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     gen_text: 'Welcome back, everyone',
     ref_audio_url: 'https://media.test/tour-clip.mp3',
     ref_text: 'Hi everyone, welcome to the tour',
     model_type: 'F5-TTS',
   });
+  assert.equal(calls[0].options.headers.Authorization, 'Key test-fal');
+  assert.equal(calls[1].options.headers.Authorization, 'Key test-fal');
+});
+
+test('a clone job that fails in the fal queue takes the never-show-the-creator path', async () => {
+  const calls = [];
+  const route = loadRoute({
+    env: { FAL_KEY: 'test-fal', FAL_CLONE_QUEUE_POLL_MS: '1', FAL_CLONE_QUEUE_DEADLINE_MS: '5000' },
+    fetch: async (url) => {
+      const href = String(url);
+      calls.push(href);
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts') {
+        return Response.json({
+          request_id: 'req-fail-1',
+          status_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-fail-1/status',
+          response_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-fail-1',
+        });
+      }
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts/requests/req-fail-1/status') {
+        return Response.json({ status: 'FAILED', error: 'the reference audio could not be read' });
+      }
+      throw new Error('unexpected fetch: ' + href);
+    },
+  });
+  const response = await post(route, {
+    type: 'voice', prompt: 'A line', voiceTool: 'f5-clone',
+    referenceAudioUrl: 'https://media.test/clip.mp3', referenceText: 'the words in the clip',
+  });
+  assert.equal(response.status, 502);
+  const data = await response.json();
+  assert.equal(data.error, 'This generation is temporarily unavailable. The site administrator has been notified.');
+  assert.equal(calls.some(url => url.includes('hf.space')), false, 'Kokoro is never asked to fake the cloned voice');
+});
+
+test('a clone job that never finishes is abandoned at the queue deadline with the same generic 502', async () => {
+  const calls = [];
+  const route = loadRoute({
+    env: { FAL_KEY: 'test-fal', FAL_CLONE_QUEUE_POLL_MS: '1', FAL_CLONE_QUEUE_DEADLINE_MS: '5' },
+    fetch: async (url) => {
+      const href = String(url);
+      calls.push(href);
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts') {
+        return Response.json({
+          request_id: 'req-hang-1',
+          status_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-hang-1/status',
+          response_url: 'https://queue.fal.run/fal-ai/f5-tts/requests/req-hang-1',
+        });
+      }
+      if (href === 'https://queue.fal.run/fal-ai/f5-tts/requests/req-hang-1/status') {
+        return Response.json({ status: 'IN_PROGRESS' });
+      }
+      throw new Error('unexpected fetch: ' + href);
+    },
+  });
+  const response = await post(route, {
+    type: 'voice', prompt: 'A line', voiceTool: 'f5-clone',
+    referenceAudioUrl: 'https://media.test/clip.mp3', referenceText: 'the words in the clip',
+  });
+  assert.equal(response.status, 502);
+  const data = await response.json();
+  assert.equal(data.error, 'This generation is temporarily unavailable. The site administrator has been notified.');
+  assert.ok(calls.filter(url => url.endsWith('/status')).length >= 2, 'the job was polled more than once before the deadline');
+  assert.equal(calls.some(url => url.includes('hf.space')), false, 'Kokoro is never asked to fake the cloned voice');
 });
 
 test('voice cloning without a transcript is a 400 and never reaches fal', async () => {
