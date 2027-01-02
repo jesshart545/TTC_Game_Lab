@@ -9,6 +9,7 @@ import { useSupportBridge, requestResearchOpen, requestJewelOpen, type SupportTu
 import { checkedAssistantMediaAction } from "../../../lib/assistant-media-actions";
 import { runEditLayerChain, type EditVideoAction, type EditLayerOutcome } from "../../../lib/edit-layer-chain";
 import { pollForEditedVideoUrl } from "../../../lib/video-edit-poll";
+import { resolveVoiceReference } from "../../../lib/voice-reference";
 import { backgroundContext, wantsBackgroundMatch } from "../../../lib/ai-background-context";
 
 import CompactConversation from "../../../components/CompactConversation";
@@ -1603,13 +1604,15 @@ export default function ProjectWorkspace() {
     if (!promptImage && type === "image" && options?.referenceUrl) promptImage = options.referenceUrl;
     // Voice cloning: when a voice generation names one of the project's
     // own saved audio or video clips as its source, hydrate that clip to
-    // the URL the clone tool reads. The page passes the tool name and
-    // the transcript through untouched — the shared voice registry is
-    // read by Jewel's action checker and the generate route, never by
-    // this page.
+    // the URL the clone tool reads. The clip resolves through
+    // lib/voice-reference — the same resolution the executor's clone
+    // guard used, so the clip that was recognized is the clip that is
+    // loaded. The page passes the tool name and the transcript through
+    // untouched — the shared voice registry is read by Jewel's action
+    // checker and the generate route, never by this page.
     let referenceAudioUrl = "";
     if (type === "voice" && referenceKey) {
-      const selectedAsset = project.assets.find(asset => (asset.storageKey || asset.name) === referenceKey);
+      const selectedAsset = resolveVoiceReference(project.assets, referenceKey);
       if (selectedAsset && (isAudio(selectedAsset) || isVideo(selectedAsset))) {
         try {
           const hydrated = await hydrateAsset(selectedAsset);
@@ -2403,9 +2406,14 @@ export default function ProjectWorkspace() {
         // an image; every other action's sourceKey keeps the image rule
         // it has always had. (The page never reads the voice registry:
         // a clip reference is recognizable from the asset itself, and
-        // the tool name passes through to the route untouched.)
+        // the tool name passes through to the route untouched.) The
+        // reference resolves through lib/voice-reference — the saved key
+        // or full name exactly, or the short name a creator would
+        // naturally use ("Voice 6" for the clip saved as "… — Voice 6")
+        // when exactly one audio or video asset carries it — and
+        // generateAsset hydrates the clip through that same resolution.
         const voiceReference = action.type === "voice" && action.sourceKey
-          ? updated.assets.find(asset => (asset.storageKey || asset.name) === action.sourceKey)
+          ? resolveVoiceReference(updated.assets, action.sourceKey)
           : undefined;
         const voiceClone = Boolean(voiceReference && (isAudio(voiceReference) || isVideo(voiceReference)));
         if (action.sourceKey && !voiceClone && !updated.assets.some(asset => (asset.storageKey || asset.name) === action.sourceKey && isImage(asset))) throw new Error("Please identify an existing image for that request.");
