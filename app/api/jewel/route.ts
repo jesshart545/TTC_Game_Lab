@@ -17,7 +17,7 @@ import { canUseCityCrimeScene, checkedCcssAttach } from "../../../lib/city-crime
 import { getAuthDb, getDb } from "../../../lib/db";
 import { getGameTemplate } from "../../../lib/game-templates";
 import { MuseApiError, MuseConnectionError, museChatCompletion, museConfigured } from "../../../lib/muse-client";
-import { assistantChatCompletion, assistantConfigured } from "../../../lib/assistant-provider";
+import { AssistantApiError, assistantChatCompletion, assistantConfigured } from "../../../lib/assistant-provider";
 import { evaluateWorkflow, validateNavigate, workflowContextBlock } from "../../../lib/workflow-progress";
 import { assetPromptText, backgroundAssets, findSignAsset, promptAsset } from "../../../lib/backdrop-text";
 import { deckMomentStaged } from "../../../lib/stage-review";
@@ -347,6 +347,11 @@ Attaching media to the case: media already saved in this project attaches by set
   // before — even when the fallback goes on to serve the creator. When the
   // fallback cannot produce a message either, the original Muse failure is
   // rethrown so the error responses below keep their exact prior meaning.
+  // The fallback's own failure is recorded in the failure log first
+  // (source "jewel/fallback", with its status and provider message) — and
+  // so are its empty reply and its absence when Muse has failed — so a
+  // dead backup is never silent again. Recording never changes a response:
+  // recordFailure cannot throw.
   // Failure-log context (2026-11-30): Jewel's failures are recorded
   // for the admin's 4-hour failure audit with the account and project
   // when known. Recording never changes any response below.
@@ -375,7 +380,23 @@ Attaching media to the case: media already saved in this project attaches by set
       try {
         const fallbackMessage = await assistantChatCompletion(completionMessages, completionOptions);
         if (fallbackMessage) return fallbackMessage;
-      } catch { /* the original Muse failure below decides the response */ }
+        // The fallback answered with nothing usable: record it before
+        // the original Muse failure decides the response, so a backup
+        // that replies empty is visible instead of silent.
+        await recordFailure({ kind: "jewel", source: "jewel/fallback", message: "The fallback AI provider returned an empty reply.", ...failureContext });
+      } catch (fallbackError) {
+        // The fallback failed too: record ITS status and provider
+        // message before the original Muse failure decides the
+        // response, so a dead backup never fails silently.
+        const status = fallbackError instanceof AssistantApiError ? fallbackError.status : undefined;
+        const providerMessage = fallbackError instanceof AssistantApiError ? (fallbackError.providerMessage || fallbackError.message) : (fallbackError instanceof Error ? fallbackError.message : String(fallbackError));
+        await recordFailure({ kind: "jewel", source: "jewel/fallback", status, message: String(providerMessage), ...failureContext });
+      }
+    } else if (museError) {
+      // Muse failed and no fallback is configured at all: record the
+      // missing backup alongside the Muse failure, so the absence of
+      // a safety net is visible too.
+      await recordFailure({ kind: "jewel", source: "jewel/fallback", status: 503, message: "The fallback AI provider is not configured, so no backup could answer.", ...failureContext });
     }
     if (museError) throw museError;
     throw new MuseApiError("META_API_KEY is not configured.", 503);
