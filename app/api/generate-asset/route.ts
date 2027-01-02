@@ -97,6 +97,96 @@ function readSecret(name: string) {
   return raw.trim().replace(/^(['"])|(['"])$/g, "");
 }
 
+/**
+ * One fal queue run for the voice-clone call. F5-TTS is a queue-only
+ * model — its synchronous fal.run endpoint answers "This endpoint is
+ * deprecated and no longer available" — so the job is submitted to
+ * queue.fal.run and polled here until it completes: the voice branch's
+ * client contract is a finished audio URL in this response, unlike
+ * image/music, whose clients poll their own status routes. The poll
+ * waits ~2s between status reads and gives up at ~50s, inside this
+ * route's 300s ceiling. The submit payload's status/result URLs are
+ * used only when they point back at the queue host for this request
+ * (the image-status route's validation); the constructed queue URLs
+ * are the fallback.
+ */
+const FAL_CLONE_QUEUE_POLL_DEFAULT_MS = 2000;
+const FAL_CLONE_QUEUE_DEADLINE_DEFAULT_MS = 50000;
+
+function falCloneQueueTiming(): { pollMs: number; deadlineMs: number } {
+  // FAL_CLONE_QUEUE_POLL_MS / FAL_CLONE_QUEUE_DEADLINE_MS override the
+  // waits, mainly so tests do not sit through the real ones (the
+  // AGNES_VIDEO_RETRY_WAITS_MS pattern in lib/agnes-media.ts).
+  const poll = Number(String(process.env.FAL_CLONE_QUEUE_POLL_MS || "").trim());
+  const deadline = Number(String(process.env.FAL_CLONE_QUEUE_DEADLINE_MS || "").trim());
+  return {
+    pollMs: Number.isFinite(poll) && poll > 0 ? poll : FAL_CLONE_QUEUE_POLL_DEFAULT_MS,
+    deadlineMs: Number.isFinite(deadline) && deadline >= 0 ? deadline : FAL_CLONE_QUEUE_DEADLINE_DEFAULT_MS,
+  };
+}
+
+type FalCloneQueueOutcome =
+  | { kind: "completed"; payload: any }
+  | { kind: "http"; status: number; payload: any }
+  | { kind: "connection" }
+  | { kind: "failed"; payload: any }
+  | { kind: "timeout" }
+  | { kind: "no-request-id"; payload: any };
+
+async function runFalCloneQueue(model: string, key: string, body: Record<string, unknown>): Promise<FalCloneQueueOutcome> {
+  let submitResponse: Response | null = null;
+  let submitPayload: any = {};
+  try {
+    submitResponse = await fetch(`https://queue.fal.run/${model}`, {
+      method: "POST",
+      headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    submitPayload = await submitResponse.json().catch(() => ({}));
+  } catch { return { kind: "connection" }; }
+  if (!submitResponse || !submitResponse.ok) return { kind: "http", status: submitResponse?.status ?? 0, payload: submitPayload };
+  const requestId = submitPayload?.request_id;
+  if (!requestId) return { kind: "no-request-id", payload: submitPayload };
+  const base = `https://queue.fal.run/${model}/requests/${encodeURIComponent(String(requestId))}`;
+  const safeQueueUrl = (provided: unknown, fallback: string): string => {
+    if (typeof provided !== "string" || !provided) return fallback;
+    try {
+      const parsed = new URL(provided);
+      if (parsed.protocol !== "https:" || parsed.hostname !== "queue.fal.run" || parsed.username || parsed.password ||
+        !parsed.pathname.includes("/requests/" + requestId)) return fallback;
+      return parsed.toString();
+    } catch { return fallback; }
+  };
+  const statusUrl = safeQueueUrl(submitPayload?.status_url, base + "/status");
+  const resultUrl = safeQueueUrl(submitPayload?.response_url, base);
+  const { pollMs, deadlineMs } = falCloneQueueTiming();
+  const deadline = Date.now() + deadlineMs;
+  for (;;) {
+    let statusResponse: Response | null = null;
+    let statusPayload: any = {};
+    try {
+      statusResponse = await fetch(statusUrl, { headers: { Authorization: `Key ${key}` }, cache: "no-store" });
+      statusPayload = await statusResponse.json().catch(() => ({}));
+    } catch { return { kind: "connection" }; }
+    if (!statusResponse || !statusResponse.ok) return { kind: "http", status: statusResponse?.status ?? 0, payload: statusPayload };
+    if (statusPayload?.status === "FAILED") return { kind: "failed", payload: statusPayload };
+    if (statusPayload?.status === "COMPLETED") {
+      let resultResponse: Response | null = null;
+      let resultPayload: any = {};
+      try {
+        resultResponse = await fetch(resultUrl, { headers: { Authorization: `Key ${key}` }, cache: "no-store" });
+        resultPayload = await resultResponse.json().catch(() => ({}));
+      } catch { return { kind: "connection" }; }
+      if (!resultResponse || !resultResponse.ok) return { kind: "http", status: resultResponse?.status ?? 0, payload: resultPayload };
+      return { kind: "completed", payload: resultPayload };
+    }
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return { kind: "timeout" };
+    await new Promise(resolve => setTimeout(resolve, Math.min(pollMs, remaining)));
+  }
+}
+
 function extractImageUrl(payload: any) {
   const item = Array.isArray(payload?.data) ? payload.data[0] : payload?.data;
   if (item?.b64_json) return `data:image/png;base64,${item.b64_json}`;
@@ -505,42 +595,55 @@ export async function POST(request: Request) {
       // provider failure takes this route's usual never-show-the-creator
       // path: the admin is alerted on a billing failure, the failure is
       // recorded, and the creator sees the generic unavailable message.
+      // The call itself runs on fal's queue (runFalCloneQueue): F5-TTS
+      // has no synchronous endpoint.
       const cloneBody = buildVoiceToolRequest(tool, {
         text: prompt,
         referenceAudioUrl: typeof body?.referenceAudioUrl === "string" ? body.referenceAudioUrl : "",
         referenceText: typeof body?.referenceText === "string" ? body.referenceText : "",
       });
       if (!cloneBody) return jsonError("Voice cloning needs a reference clip and the exact words spoken in it.", 400);
-      let cloneResponse: Response | null = null;
-      let clonePayload: any = {};
-      let cloneConnectionFailed = false;
-      try {
-        cloneResponse = await fetch(`https://fal.run/${tool.model}`, {
-          method: "POST",
-          headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" },
-          body: JSON.stringify(cloneBody),
-          cache: "no-store",
-        });
-        clonePayload = await cloneResponse.json().catch(() => ({}));
-      } catch { cloneConnectionFailed = true; }
-      if (cloneConnectionFailed || !cloneResponse || !cloneResponse.ok) {
-        const status = cloneResponse?.status ?? 0;
-        const message = providerMessage(clonePayload);
-        const billingFailure = isCreditError(status, message) || isLockError(message);
-        if (cloneConnectionFailed || isProviderOutage(status, message)) {
-          if (billingFailure) {
-            await notifyAdminOfCreditIssue("generate-asset/voice", `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
-          } else {
-            await recordGenerationFailure("voice", cloneConnectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
-          }
-          return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
-        }
-        return falError("voice", status, clonePayload, "Voice cloning through fal failed.");
+      const outcome = await runFalCloneQueue(tool.model, key, cloneBody);
+      if (outcome.kind === "completed") {
+        const cloneUrl = voiceToolAudioUrl(outcome.payload);
+        if (!cloneUrl) { await recordGenerationFailure("voice", 502, "Voice cloning returned no audio output."); return jsonError("Voice cloning returned no audio output.", 502); }
+        await noteGenerationSuccess("voice");
+        return NextResponse.json({ type, url: cloneUrl, model: tool.model, provider: tool.provider });
       }
-      const cloneUrl = voiceToolAudioUrl(clonePayload);
-      if (!cloneUrl) { await recordGenerationFailure("voice", 502, "Voice cloning returned no audio output."); return jsonError("Voice cloning returned no audio output.", 502); }
-      await noteGenerationSuccess("voice");
-      return NextResponse.json({ type, url: cloneUrl, model: tool.model, provider: tool.provider });
+      if (outcome.kind === "failed" || outcome.kind === "timeout" || outcome.kind === "no-request-id") {
+        // A queued job that failed, outlived its wait, or never started
+        // has no creator-actionable answer: the never-show-the-creator
+        // path above — the admin is alerted when the job died of a
+        // billing problem, the failure is recorded, and the creator
+        // sees the generic unavailable message.
+        const message = outcome.kind === "failed" ? providerMessage(outcome.payload) : "";
+        if (isCreditError(0, message) || isLockError(message)) {
+          await notifyAdminOfCreditIssue("generate-asset/voice", `fal.ai voice cloning job failed: ${message || "no detail"}`);
+        } else if (outcome.kind === "timeout") {
+          await recordGenerationFailure("voice", 504, "fal.ai voice cloning job did not finish in time.");
+        } else if (outcome.kind === "no-request-id") {
+          await recordGenerationFailure("voice", 502, "fal accepted the voice cloning request but returned no request id.");
+        } else {
+          await recordGenerationFailure("voice", 502, `fal.ai voice cloning job failed: ${message || "no detail"}`);
+        }
+        return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
+      }
+      // A direct fal HTTP or connection failure (on submit, status, or
+      // result): the handling the old synchronous call always had.
+      const cloneConnectionFailed = outcome.kind === "connection";
+      const clonePayload: any = outcome.kind === "http" ? outcome.payload : {};
+      const status = outcome.kind === "http" ? outcome.status : 0;
+      const message = providerMessage(clonePayload);
+      const billingFailure = isCreditError(status, message) || isLockError(message);
+      if (cloneConnectionFailed || isProviderOutage(status, message)) {
+        if (billingFailure) {
+          await notifyAdminOfCreditIssue("generate-asset/voice", `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
+        } else {
+          await recordGenerationFailure("voice", cloneConnectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
+        }
+        return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
+      }
+      return falError("voice", status, clonePayload, "Voice cloning through fal failed.");
     }
 
     const model = tool.model;
