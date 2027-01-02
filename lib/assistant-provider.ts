@@ -1,9 +1,17 @@
 /**
  * Server-only language-model configuration; existing Agnes settings remain the default.
- * This module also carries the chat-completion helper for the original AI
- * provider, mirroring lib/muse-client.ts so routes can fall back to it when
- * their primary provider cannot produce a message.
+ * This module also carries the chat-completion helper for the assistant AI
+ * provider — the engine behind the Jewel chat and the /api/ai routes.
+ * The model list is a real failover chain in EVERY configuration: the
+ * configured model first (when one is set), then the standing Agnes
+ * models in order. assistantChatCompletion iterates the chain, so one
+ * model being unavailable never takes the chat down with it — a chain
+ * that collapses to a single configured model is exactly the failure
+ * that silenced Jewel on 2027-01-01, when agnes-2.5-flash alone was
+ * configured and Agnes reported it temporarily unavailable.
  */
+const ASSISTANT_MODEL_CHAIN = ["agnes-2.5-flash", "agnes-3.0-flash", "agnes-2.0-flash"];
+
 export function assistantProvider() {
   const base = (process.env.TTC_AI_BASE_URL || "https://apihub.agnes-ai.com/v1").trim().replace(/\/+$/, "");
   const url = new URL(base);
@@ -12,9 +20,7 @@ export function assistantProvider() {
   const configuredModel = (process.env.TTC_AI_MODEL || process.env.AGNES_MODEL || "").trim();
   return {
     url: `${base}/chat/completions`, key,
-    models: process.env.TTC_AI_BASE_URL || process.env.TTC_AI_MODEL
-      ? [configuredModel || "agnes-2.5-flash"]
-      : Array.from(new Set([configuredModel, "agnes-2.5-flash"].filter(model => model && !model.startsWith("cpk-")))),
+    models: Array.from(new Set([configuredModel, ...ASSISTANT_MODEL_CHAIN].filter(model => model && !model.startsWith("cpk-")))),
   };
 }
 

@@ -63,7 +63,7 @@ const LIVE_DROP_REPLY = 'Scoreboard is saved in Imagine and Create. Customize it
   const calls = [];
   let queue = [];
   const sandbox = {
-    process: { env: { META_API_KEY: 'test-key' } },
+    process: { env: { AGNES_API_KEY: 'test-key' } },
     fetch: async (url, options) => {
       calls.push({ url: String(url), body: String(options?.body || '') });
       const next = queue.shift();

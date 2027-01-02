@@ -9,11 +9,14 @@ const repoLoad = require('./load.cjs');
 const root = path.resolve(__dirname, '..');
 
 // Loads lib/muse-client.ts, lib/assistant-provider.ts and
-// app/api/jewel/route.ts in a shared sandbox so the route uses the REAL Muse
-// client and the REAL fallback provider against a mocked fetch. Heavy pure
-// libs are loaded through the repo's own tests/load.cjs; next/server, the
-// creator auth, and admin-alerts are stubbed (admin-alerts with its exact
-// credit pattern, recording notifications instead of touching the database).
+// app/api/jewel/route.ts in a shared sandbox so the route uses the REAL
+// assistant provider — Jewel's engine since Muse was removed from the
+// chat's completion chain on 2027-01-01 — against a mocked fetch.
+// (lib/muse-client.ts is still loaded for its own unit test below; the
+// route no longer imports it.) Heavy pure libs are loaded through the
+// repo's own tests/load.cjs; next/server, the creator auth, and
+// admin-alerts are stubbed (admin-alerts with its exact credit pattern,
+// recording notifications instead of touching the database).
 function loadModule(file, sandbox, stubs) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -80,10 +83,9 @@ function byProvider({ muse, agnes }) {
     throw new Error(`Unexpected fetch URL: ${url}`);
   };
 }
-const creditDown = async () => ({ ok: false, status: 402, json: async () => ({ error: { message: 'Insufficient credit balance for this account' } }) });
 const answer = (reply) => ({ reply, changes: {}, manualSteps: [], needsClarification: false, outcome: 'answer', action: null });
 
-test('POST with no Meta key returns 503 configured:false, and GET reports unconfigured', async () => {
+test('POST with no engine key returns 503 configured:false, and GET reports unconfigured', async () => {
   const { route } = makeStack({ env: {} });
   const getResponse = await route.GET();
   assert.equal(getResponse.status, 200);
@@ -92,7 +94,7 @@ test('POST with no Meta key returns 503 configured:false, and GET reports unconf
   assert.equal(response.status, 503);
   const data = await response.json();
   assert.equal(data.configured, false);
-  assert.match(data.error, /META_API_KEY/);
+  assert.match(data.error, /AGNES_API_KEY/);
 });
 
 test('muse-client targets the Meta API with the Standard model and types HTTP errors', async () => {
@@ -122,8 +124,8 @@ test('muse-client targets the Meta API with the Standard model and types HTTP er
   assert.equal(playgroundFirst.calls[0].options.headers.Authorization, 'Bearer playground-key');
 });
 
-test('a valid Muse draft-edit response flows through validation into the standard contract', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+test('a valid draft-edit response flows through validation into the standard contract', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   stack.respond(okMuse({ reply: 'Love it — I will create that hero image for your stage.', changes: {}, manualSteps: [], needsClarification: false, action: { type: 'image', prompt: 'A neon game show stage with gold spotlights', sourceKey: null, voice: null, aspectRatio: '16:9' } }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Generate a hero image of a neon game show stage', history: [], project });
   assert.equal(response.status, 200);
@@ -142,7 +144,7 @@ test('a valid Muse draft-edit response flows through validation into the standar
 });
 
 test('a City Crime Scene tool action from a non-entitled user is rejected like in /api/ai', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' }, email: 'someone@example.com' });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' }, email: 'someone@example.com' });
   const ccss = { reply: 'I will add a City Crime Scene game.', changes: {}, manualSteps: [], needsClarification: false, action: { type: 'tool', toolType: 'city-crime-scene', name: 'Mystery Night', config: {} } };
   stack.respond(queueMuse([ccss, ccss]));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Add a city crime scene mystery game', history: [], project });
@@ -152,8 +154,8 @@ test('a City Crime Scene tool action from a non-entitled user is rejected like i
   assert.equal(stack.calls.length, 2, 'initial call plus exactly one validation retry');
 });
 
-test('a generationFeedback turn returns the adjusted action Muse chose', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+test('a generationFeedback turn returns the adjusted action the assistant chose', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   stack.respond(okMuse({ reply: 'Video is having a moment, so I made you a still frame of the same scene instead — you can animate it or use it with motion treatment.', changes: {}, manualSteps: [], needsClarification: false, action: { type: 'image', prompt: 'A neon-lit still frame of a dancing cat mid-leap, wide shot', sourceKey: null, voice: null, aspectRatio: '16:9' } }));
   const response = await post(stack.route, {
     mode: 'draft-edit', request: 'The video generation you asked for failed. Decide the next step.', history: [], project,
@@ -172,7 +174,7 @@ test('a generationFeedback turn returns the adjusted action Muse chose', async (
 });
 
 test('an identical resubmission of the failed generation is rejected, then the adjusted retry succeeds', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   const identical = { reply: 'Trying that video again.', changes: {}, manualSteps: [], needsClarification: false, action: { type: 'video', prompt: 'A dancing cat in neon lights', sourceKey: null, voice: null, durationSeconds: 5 } };
   const adjusted = { reply: 'Simplifying it instead.', changes: {}, manualSteps: [], needsClarification: false, action: { type: 'video', prompt: 'A cat dancing under neon lights, simple loop', sourceKey: null, voice: null, durationSeconds: 5 } };
   stack.respond(queueMuse([identical, adjusted]));
@@ -187,42 +189,39 @@ test('an identical resubmission of the failed generation is rejected, then the a
   assert.equal(stack.calls.length, 2, 'identical answer triggered exactly one validation retry');
 });
 
-test('a Muse credit failure with no fallback configured alerts the admin and returns the generic unavailable response', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+test('an engine credit failure alerts the admin and returns the generic unavailable response', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'agnes-key' } });
   stack.respond(async () => ({ ok: false, status: 402, json: async () => ({ error: { message: 'Insufficient credit balance for this account' } }) }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Make a wheel', history: [], project });
   assert.equal(response.status, 502);
   const data = await response.json();
   assert.equal(data.error, 'The AI assistant is temporarily unavailable. The site administrator has been notified. No changes were made.');
   assert.equal(stack.alerts.length, 1);
-  assert.equal(stack.alerts[0].source, 'jewel/muse');
+  assert.equal(stack.alerts[0].source, 'jewel');
 });
 
-test('a Muse credit failure falls back to the original AI chat, and the admin credit alert still fires once', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key', AGNES_API_KEY: 'agnes-key' } });
+test('the assistant engine serves Jewel with the same messages and contract, and Muse is never called', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'agnes-key' } });
   stack.respond(byProvider({
-    muse: creditDown,
-    agnes: okMuse(answer('The fallback kept your streak going.')),
+    agnes: okMuse(answer('The engine kept your streak going.')),
   }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Give me an encouraging line for my show open', history: [], project });
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.configured, true);
   assert.equal(data.outcome, 'answer');
-  assert.equal(data.reply, 'The fallback kept your streak going.');
+  assert.equal(data.reply, 'The engine kept your streak going.');
   assert.deepEqual(data.changes, {});
   assert.equal(data.action, null);
-  assert.equal(stack.alerts.length, 1, 'the credit alert fires once even though the fallback served the creator');
-  assert.equal(stack.alerts[0].source, 'jewel/muse');
-  const metaCall = stack.calls.find((call) => call.url === META_URL);
+  assert.equal(stack.alerts.length, 0, 'a served request raises no credit alert');
+  assert.equal(stack.calls.filter((call) => call.url === META_URL).length, 0, 'Muse is never called — it is out of the chain');
   const agnesCall = stack.calls.find((call) => call.url === AGNES_URL);
-  assert.ok(metaCall && agnesCall, 'Muse was tried and the fallback was called');
-  assert.ok(stack.calls.indexOf(metaCall) < stack.calls.indexOf(agnesCall), 'Muse first, fallback second');
+  assert.ok(agnesCall, 'the assistant engine was called');
   assert.equal(agnesCall.options.headers.Authorization, 'Bearer agnes-key');
-  const sentToFallback = JSON.parse(agnesCall.options.body);
-  assert.match(sentToFallback.messages[0].content, /You are Jewel/, 'the fallback receives the same Jewel system prompt');
-  assert.equal(sentToFallback.model, 'agnes-2.5-flash');
-  assert.deepEqual(sentToFallback.response_format, { type: 'json_object' });
+  const sentToEngine = JSON.parse(agnesCall.options.body);
+  assert.match(sentToEngine.messages[0].content, /You are Jewel/, 'the engine receives the same Jewel system prompt');
+  assert.equal(sentToEngine.model, 'agnes-2.5-flash', 'the chain head serves first when it is healthy');
+  assert.deepEqual(sentToEngine.response_format, { type: 'json_object' });
 });
 
 test('with no Meta key configured, the original AI chat serves Jewel and GET reports configured', async () => {
@@ -239,41 +238,36 @@ test('with no Meta key configured, the original AI chat serves Jewel and GET rep
   assert.equal(stack.alerts.length, 0);
 });
 
-test('a Muse connection failure falls back to the original AI chat without an admin alert', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key', AGNES_API_KEY: 'agnes-key' } });
-  stack.respond(byProvider({
-    muse: async () => { throw new Error('socket hang up'); },
-    agnes: okMuse(answer('Still here — the fallback answered.')),
-  }));
+test('an engine connection failure returns the did-not-respond response without an admin alert', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'agnes-key' } });
+  stack.respond(async () => { throw new Error('socket hang up'); });
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Give me an encouraging line for my show open', history: [], project });
-  assert.equal(response.status, 200);
+  assert.equal(response.status, 504);
   const data = await response.json();
-  assert.equal(data.reply, 'Still here — the fallback answered.');
+  assert.equal(data.error, 'The AI service did not respond in time. No changes were made. Please try your request again.');
   assert.equal(stack.alerts.length, 0, 'connection failures never raised a credit alert');
 });
 
-test('when both providers fail on credit, the route keeps the unavailable response and alerts exactly once', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key', AGNES_API_KEY: 'agnes-key' } });
-  stack.respond(byProvider({ muse: creditDown, agnes: creditDown }));
+test('a non-credit engine failure surfaces its provider message and raises no alert', async () => {
+  const stack = makeStack({ env: { AGNES_API_KEY: 'agnes-key' } });
+  stack.respond(async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API key provided' } }) }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Make a wheel', history: [], project });
-  assert.equal(response.status, 502);
+  assert.equal(response.status, 401, 'the provider status passes through');
   const data = await response.json();
-  assert.equal(data.error, 'The AI assistant is temporarily unavailable. The site administrator has been notified. No changes were made.');
-  assert.equal(stack.alerts.length, 1);
-  assert.equal(stack.alerts[0].source, 'jewel/muse');
+  assert.equal(data.error, 'Jewel request failed: Invalid API key provided');
+  assert.equal(stack.alerts.length, 0);
 });
 
-test('when Muse answers, the fallback provider is never called', async () => {
+test('Muse is never called, even when a Meta key is present in the environment', async () => {
   const stack = makeStack({ env: { META_API_KEY: 'test-key', AGNES_API_KEY: 'agnes-key' } });
   stack.respond(byProvider({
-    muse: okMuse(answer('Muse handled this one.')),
-    agnes: okMuse(answer('The fallback must not answer.')),
+    agnes: okMuse(answer('The engine handled this one.')),
   }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'Give me an encouraging line for my show open', history: [], project });
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.equal(data.reply, 'Muse handled this one.');
-  assert.equal(stack.calls.filter((call) => call.url === AGNES_URL).length, 0, 'the fallback stays idle while Muse is healthy');
+  assert.equal(data.reply, 'The engine handled this one.');
+  assert.equal(stack.calls.filter((call) => call.url === META_URL).length, 0, 'no call ever goes to the Meta API');
   assert.equal(stack.alerts.length, 0);
 });
 
@@ -284,7 +278,7 @@ const layeredProject = { id: 'project-1', controls: [], gameTools: [], assets: [
 const editResultBody = (overrides = {}) => ({ mode: 'draft-edit', request: 'Step 1 of the video edit is finished and saved as "Intro-edited.mp4". Continue with the next step of my original request, or finish with a brief summary if every change is done.', history: [], project: layeredProject, selectedAssetKey: 'intro-edited.mp4', editResult: { sourceKey: 'intro.mp4', prompt: 'Make it black and white', resultKey: 'intro-edited.mp4', resultName: 'Intro-edited.mp4', layer: 1 }, ...overrides });
 
 test("Jewel's prompt carries the layering and act-don't-just-talk guidance; the shared draft prompt is untouched", async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   stack.respond(okMuse({ reply: 'Try the Workshop tab.', changes: {}, manualSteps: [], needsClarification: false, outcome: 'answer', action: null }));
   const response = await post(stack.route, { mode: 'draft-edit', request: 'How do I add a logo?', history: [], project });
   assert.equal(response.status, 200);
@@ -304,7 +298,7 @@ test("Jewel's prompt carries the layering and act-don't-just-talk guidance; the 
 });
 
 test('an edit result turn returns the next layer against the newest saved video', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   stack.respond(okMuse({ reply: 'Now the title text.', changes: {}, manualSteps: [], needsClarification: false, outcome: 'action', action: { type: 'edit-video', sourceKey: 'intro-edited.mp4', prompt: 'Add the title text' } }));
   const response = await post(stack.route, editResultBody());
   assert.equal(response.status, 200);
@@ -320,20 +314,20 @@ test('an edit result turn returns the next layer against the newest saved video'
 });
 
 test('a byte-identical repeated layer is corrected once, then dropped instead of looping', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   const repeat = { reply: 'Applying that step.', changes: {}, manualSteps: [], needsClarification: false, outcome: 'action', action: { type: 'edit-video', sourceKey: 'intro.mp4', prompt: 'Make it black and white' } };
   stack.respond(queueMuse([repeat, repeat]));
   const response = await post(stack.route, editResultBody());
   assert.equal(response.status, 200);
   const data = await response.json();
-  assert.equal(stack.calls.length, 2, 'the first repeat is a validation error Muse gets one chance to correct');
+  assert.equal(stack.calls.length, 2, 'the first repeat is a validation error the model gets one chance to correct');
   assert.equal(data.action, null, 'a second identical repeat is dropped so the chain ends instead of resubmitting forever');
   const retryMessages = JSON.parse(stack.calls[1].options.body).messages;
   assert.match(retryMessages[3].content, /Never resubmit the completed step/);
 });
 
 test('the fifth layer is the last: a further edit action is dropped at the cap', async () => {
-  const stack = makeStack({ env: { META_API_KEY: 'test-key' } });
+  const stack = makeStack({ env: { AGNES_API_KEY: 'test-key' } });
   stack.respond(okMuse({ reply: 'One more step.', changes: {}, manualSteps: [], needsClarification: false, outcome: 'action', action: { type: 'edit-video', sourceKey: 'intro-edited.mp4', prompt: 'Add a soft glow' } }));
   const response = await post(stack.route, editResultBody({ editResult: { sourceKey: 'intro.mp4', prompt: 'Make it black and white', resultKey: 'intro-edited.mp4', resultName: 'Intro-edited.mp4', layer: 5 } }));
   assert.equal(response.status, 200);
