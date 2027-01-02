@@ -104,7 +104,7 @@ function loadModule(file, sandbox, stubs) {
   const badEdit = { reply: 'I will make that change.', changes: { gameTools: [{ id: 'ghost-tool', config: { seconds: 45 } }] }, manualSteps: [], needsClarification: false, outcome: 'edit', action: null };
   const queue = [badEdit, badEdit];
   const sandbox = {
-    process: { env: { META_API_KEY: 'test-key' } },
+    process: { env: { AGNES_API_KEY: 'test-key' } },
     fetch: async (url, options) => {
       calls.push({ url: String(url), options });
       const next = queue.shift();

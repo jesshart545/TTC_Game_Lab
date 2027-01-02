@@ -16,8 +16,7 @@ import { requireCreator } from "../../../lib/auth/server";
 import { canUseCityCrimeScene, checkedCcssAttach } from "../../../lib/city-crime-scene";
 import { getAuthDb, getDb } from "../../../lib/db";
 import { getGameTemplate } from "../../../lib/game-templates";
-import { MuseApiError, MuseConnectionError, museChatCompletion, museConfigured } from "../../../lib/muse-client";
-import { AssistantApiError, assistantChatCompletion, assistantConfigured } from "../../../lib/assistant-provider";
+import { AssistantApiError, AssistantConnectionError, assistantChatCompletion, assistantConfigured } from "../../../lib/assistant-provider";
 import { evaluateWorkflow, validateNavigate, workflowContextBlock } from "../../../lib/workflow-progress";
 import { assetPromptText, backgroundAssets, findSignAsset, promptAsset } from "../../../lib/backdrop-text";
 import { deckMomentStaged } from "../../../lib/stage-review";
@@ -28,16 +27,20 @@ import { checkedCharacterAttach } from "../../../lib/characters";
 import { GENERATOR_VOICES } from "../../../lib/generator-voices";
 
 /**
- * Jewel — the conversational creative mode (Muse Wonder via the Meta Model
- * API). This route deliberately mirrors /api/ai's draft-edit behavior: the
- * same draft context, the same system prompt (DRAFT_SYSTEM below is a
- * verbatim copy of the one in app/api/ai/route.ts), and the same validation
- * pipeline, so responses use the identical contract and the existing client
- * executor works unchanged. When Muse cannot produce a message, the route
- * falls back to the original Agnes-backed AI chat with the same messages, so
- * creators are still served during a Muse outage. The differences are the provider (Muse instead
- * of Agnes), the Jewel persona/fallback addendum appended to the system
- * prompt, and support for generationFeedback turns and editResult turns
+ * Jewel — the conversational creative mode. This route deliberately
+ * mirrors /api/ai's draft-edit behavior: the same draft context, the
+ * same system prompt (DRAFT_SYSTEM below is a verbatim copy of the one
+ * in app/api/ai/route.ts), and the same validation pipeline, so
+ * responses use the identical contract and the existing client executor
+ * works unchanged. Jewel's engine is the Agnes-backed assistant
+ * provider (lib/assistant-provider.ts): its model chain fails over from
+ * one model to the next, so a single model being unavailable never
+ * leaves the creator unserved. (Muse was removed from this route's
+ * completion chain on 2027-01-01 at the owner's direction — every Muse
+ * call carried a per-pull charge; lib/muse-client.ts remains in place
+ * for its other consumers.) The differences from /api/ai are the Jewel
+ * persona/fallback addendum appended to the system prompt, and support
+ * for generationFeedback turns and editResult turns
  * (layered video edits: Jewel splits a multi-change edit into sequential
  * single-change edit-video actions, one per turn, each aimed at the newest
  * saved copy — see JEWEL_LAYERING_ADDENDUM and lib/edit-layer-chain.ts).
@@ -210,7 +213,7 @@ EDIT RESULT — This request includes editResult: one step of a layered video ed
 export const maxDuration = 180;
 
 export async function GET() {
-  return NextResponse.json({ configured: museConfigured() || assistantConfigured() });
+  return NextResponse.json({ configured: assistantConfigured() });
 }
 
 /**
@@ -291,7 +294,7 @@ function unaccountedRequestParts(requestText: string, project: any, parsed: any,
 }
 
 export async function POST(request: Request) {
-  if (!museConfigured() && !assistantConfigured()) return NextResponse.json({ configured: false, error: "META_API_KEY is not configured." }, { status: 503 });
+  if (!assistantConfigured()) return NextResponse.json({ configured: false, error: "AGNES_API_KEY is not configured." }, { status: 503 });
   const body = await request.json();
   if (Array.isArray(body.searchEvidence)) body.searchEvidence = body.searchEvidence.map((source: any, sourceId: number) => ({ ...source, sourceId }));
   // City Crime Scene is restricted to select accounts — and scoped to the
@@ -339,19 +342,17 @@ Attaching media to the case: media already saved in this project attaches by set
     ...(editResult ? { editResult } : {}),
   };
   if (!adviceOnlyRequest(String(body.request || "")) && body.project?.gameTools && body.project?.controls) { const timer = timerControlRequest(String(body.request || ""), body.history, body.project, body.selectedItem); if (timer) return NextResponse.json({ configured: true, ...timer }); const cycle = coinCycleRequest(String(body.request || ""), body.history, body.project, body.selectedItem); if (cycle) return NextResponse.json({ configured: true, ...cycle }); }
-  // Every model call goes through this helper: Muse first, and when Muse
-  // cannot produce a message (not configured, unreachable, or any provider
-  // HTTP failure) the original AI chat provider answers with the same
-  // messages instead, so a Muse outage never leaves the creator unserved.
-  // A Muse credit failure still alerts the admin — once per request, as
-  // before — even when the fallback goes on to serve the creator. When the
-  // fallback cannot produce a message either, the original Muse failure is
-  // rethrown so the error responses below keep their exact prior meaning.
-  // The fallback's own failure is recorded in the failure log first
-  // (source "jewel/fallback", with its status and provider message) — and
-  // so are its empty reply and its absence when Muse has failed — so a
-  // dead backup is never silent again. Recording never changes a response:
-  // recordFailure cannot throw.
+  // Every model call goes through this helper: the assistant provider
+  // chain is Jewel's engine. assistantChatCompletion iterates the
+  // chain's models — an unavailable model, a 429, or a 5xx moves on to
+  // the next model — so one model being down never leaves the creator
+  // unserved. When the chain cannot produce a message (it throws, or it
+  // answers empty), the failure is recorded in the failure log here
+  // (kind "jewel", source "jewel", with its status and provider
+  // message) before the error responses below translate it, so a dead
+  // engine is never silent. A credit/billing failure still alerts the
+  // admin — once per request — as it did when Muse headed the chain.
+  // Recording never changes a response: recordFailure cannot throw.
   // Failure-log context (2026-11-30): Jewel's failures are recorded
   // for the admin's 4-hour failure audit with the account and project
   // when known. Recording never changes any response below.
@@ -361,45 +362,28 @@ Attaching media to the case: media already saved in this project attaches by set
     completionMessages: { role: "system" | "user" | "assistant"; content: string }[],
     completionOptions: { jsonObject: boolean; temperature: number; maxTokens: number; timeoutMs: number },
   ): Promise<string> => {
-    let museError: unknown = null;
-    if (museConfigured()) {
-      try {
-        return await museChatCompletion(completionMessages, completionOptions);
-      } catch (error) {
-        museError = error;
-        if (!creditAlertSent && error instanceof MuseApiError) {
-          const providerMessage = error.providerMessage || error.message;
-          if (isCreditError(error.status, String(providerMessage))) {
-            creditAlertSent = true;
-            await notifyAdminOfCreditIssue("jewel/muse", `Muse request failed (HTTP ${error.status || "unknown"}): ${providerMessage}`, { ...failureContext, status: error.status });
-          }
-        }
+    let message: string;
+    try {
+      message = await assistantChatCompletion(completionMessages, completionOptions);
+    } catch (error) {
+      // The engine failed: record its status and provider message so
+      // the failure is never silent, then let the caller translate the
+      // error into its response. Recording happens here, once, so the
+      // error responses below never record the same failure twice.
+      const status = error instanceof AssistantApiError ? error.status : error instanceof AssistantConnectionError ? 504 : undefined;
+      const providerMessage = error instanceof AssistantApiError ? (error.providerMessage || error.message) : (error instanceof Error ? error.message : String(error));
+      await recordFailure({ kind: "jewel", source: "jewel", status, message: String(providerMessage), ...failureContext });
+      if (!creditAlertSent && error instanceof AssistantApiError && isCreditError(error.status, String(providerMessage))) {
+        creditAlertSent = true;
+        await notifyAdminOfCreditIssue("jewel", `AI request failed (HTTP ${error.status || "unknown"}): ${providerMessage}`, { ...failureContext, status: error.status });
       }
+      throw error;
     }
-    if (assistantConfigured()) {
-      try {
-        const fallbackMessage = await assistantChatCompletion(completionMessages, completionOptions);
-        if (fallbackMessage) return fallbackMessage;
-        // The fallback answered with nothing usable: record it before
-        // the original Muse failure decides the response, so a backup
-        // that replies empty is visible instead of silent.
-        await recordFailure({ kind: "jewel", source: "jewel/fallback", message: "The fallback AI provider returned an empty reply.", ...failureContext });
-      } catch (fallbackError) {
-        // The fallback failed too: record ITS status and provider
-        // message before the original Muse failure decides the
-        // response, so a dead backup never fails silently.
-        const status = fallbackError instanceof AssistantApiError ? fallbackError.status : undefined;
-        const providerMessage = fallbackError instanceof AssistantApiError ? (fallbackError.providerMessage || fallbackError.message) : (fallbackError instanceof Error ? fallbackError.message : String(fallbackError));
-        await recordFailure({ kind: "jewel", source: "jewel/fallback", status, message: String(providerMessage), ...failureContext });
-      }
-    } else if (museError) {
-      // Muse failed and no fallback is configured at all: record the
-      // missing backup alongside the Muse failure, so the absence of
-      // a safety net is visible too.
-      await recordFailure({ kind: "jewel", source: "jewel/fallback", status: 503, message: "The fallback AI provider is not configured, so no backup could answer.", ...failureContext });
-    }
-    if (museError) throw museError;
-    throw new MuseApiError("META_API_KEY is not configured.", 503);
+    if (message) return message;
+    // The engine answered with nothing usable: record it too, so an
+    // empty reply is visible instead of silent.
+    await recordFailure({ kind: "jewel", source: "jewel", message: "The AI provider returned an empty reply.", ...failureContext });
+    throw new AssistantApiError("The AI provider returned an empty reply.", 502);
   };
   let message = "";
   try {
@@ -408,13 +392,15 @@ Attaching media to the case: media already saved in this project attaches by set
       { jsonObject: true, temperature: 0.3, maxTokens: 16384, timeoutMs: 85000 },
     );
   } catch (error) {
-    if (error instanceof MuseConnectionError) { await recordFailure({ kind: "jewel", source: "jewel/muse", status: 504, message: error.message, ...failureContext }); return NextResponse.json({ configured: true, error: "The AI service did not respond in time. No changes were made. Please try your request again." }, { status: 504 }); }
-    if (error instanceof MuseApiError) {
+    // The failure was already recorded inside jewelChatCompletion;
+    // these branches only translate it into the creator's response,
+    // with the same wording the Muse-headed chain produced.
+    if (error instanceof AssistantConnectionError) { return NextResponse.json({ configured: true, error: "The AI service did not respond in time. No changes were made. Please try your request again." }, { status: 504 }); }
+    if (error instanceof AssistantApiError) {
       const providerMessage = error.providerMessage || error.message;
       if (isCreditError(error.status, String(providerMessage))) {
         return NextResponse.json({ configured: true, error: "The AI assistant is temporarily unavailable. The site administrator has been notified. No changes were made." }, { status: 502 });
       }
-      await recordFailure({ kind: "jewel", source: "jewel/muse", status: error.status, message: String(providerMessage), ...failureContext });
       return NextResponse.json({ configured: true, error: `Jewel request failed: ${providerMessage}` }, { status: error.status || 502 });
     }
     throw error;
