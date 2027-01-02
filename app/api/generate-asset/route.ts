@@ -5,6 +5,7 @@ import { signedInUserMayGenerate } from "../../../lib/membership-server";
 import { SUBSCRIBE_PATH, subscriptionRequiredMessage } from "../../../lib/membership";
 import { noteOperationSuccess, recordFailure } from "../../../lib/failure-log";
 import { ACE_STEP_MODEL, KOKORO_MODEL, generateKokoroVoice, submitAceStepMusic } from "../../../lib/gradio-space";
+import { buildVoiceToolRequest, generatorVoiceTool, voiceToolAudioUrl } from "../../../lib/generator-voices";
 import { AGNES_IMAGE_MODEL, AGNES_VIDEO_MODEL, encodeAgnesImageResultId, generateAgnesImage, submitAgnesVideo } from "../../../lib/agnes-media";
 import { MUSE_IMAGE_MODEL, generateMuseImage } from "../../../lib/muse-media";
 import { NextResponse } from "next/server";
@@ -490,8 +491,59 @@ export async function POST(request: Request) {
     const key = readSecret("FAL_KEY");
     if (!key) return jsonError("FAL_KEY is not configured in Vercel.", 503);
 
-    const model = "fal-ai/elevenlabs/tts/eleven-v3";
+    // One shared voice source (lib/generator-voices.ts): the tool named
+    // in the request picks the fal model and the request shape. No tool
+    // named is the Eleven v3 route this branch has always run.
+    const tool = generatorVoiceTool(body?.voiceTool);
     const voice = typeof body?.voice === "string" && body.voice.trim() ? body.voice.trim() : "Aria";
+
+    if (tool.kind === "clone") {
+      // Voice cloning (F5-TTS): the prompt is spoken in the voice of a
+      // reference clip from the creator's own library, given the clip's
+      // URL and the exact words spoken in it. There is no preset-voice
+      // substitute for a clone — Kokoro cannot copy a real voice — so a
+      // provider failure takes this route's usual never-show-the-creator
+      // path: the admin is alerted on a billing failure, the failure is
+      // recorded, and the creator sees the generic unavailable message.
+      const cloneBody = buildVoiceToolRequest(tool, {
+        text: prompt,
+        referenceAudioUrl: typeof body?.referenceAudioUrl === "string" ? body.referenceAudioUrl : "",
+        referenceText: typeof body?.referenceText === "string" ? body.referenceText : "",
+      });
+      if (!cloneBody) return jsonError("Voice cloning needs a reference clip and the exact words spoken in it.", 400);
+      let cloneResponse: Response | null = null;
+      let clonePayload: any = {};
+      let cloneConnectionFailed = false;
+      try {
+        cloneResponse = await fetch(`https://fal.run/${tool.model}`, {
+          method: "POST",
+          headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" },
+          body: JSON.stringify(cloneBody),
+          cache: "no-store",
+        });
+        clonePayload = await cloneResponse.json().catch(() => ({}));
+      } catch { cloneConnectionFailed = true; }
+      if (cloneConnectionFailed || !cloneResponse || !cloneResponse.ok) {
+        const status = cloneResponse?.status ?? 0;
+        const message = providerMessage(clonePayload);
+        const billingFailure = isCreditError(status, message) || isLockError(message);
+        if (cloneConnectionFailed || isProviderOutage(status, message)) {
+          if (billingFailure) {
+            await notifyAdminOfCreditIssue("generate-asset/voice", `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
+          } else {
+            await recordGenerationFailure("voice", cloneConnectionFailed ? 504 : status, `fal.ai request failed (HTTP ${status}): ${message || "no detail"}`);
+          }
+          return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
+        }
+        return falError("voice", status, clonePayload, "Voice cloning through fal failed.");
+      }
+      const cloneUrl = voiceToolAudioUrl(clonePayload);
+      if (!cloneUrl) { await recordGenerationFailure("voice", 502, "Voice cloning returned no audio output."); return jsonError("Voice cloning returned no audio output.", 502); }
+      await noteGenerationSuccess("voice");
+      return NextResponse.json({ type, url: cloneUrl, model: tool.model, provider: tool.provider });
+    }
+
+    const model = tool.model;
     let response: Response | null = null;
     let payload: any = {};
     let connectionFailed = false;
@@ -499,13 +551,11 @@ export async function POST(request: Request) {
       response = await fetch(`https://fal.run/${model}`, {
         method: "POST",
         headers: { Authorization: `Key ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(buildVoiceToolRequest(tool, {
           text: prompt,
           voice,
-          stability: typeof body?.stability === "number" ? body.stability : 0.4,
-          language_code: "en",
-          apply_text_normalization: "auto",
-        }),
+          stability: typeof body?.stability === "number" ? body.stability : undefined,
+        })),
         cache: "no-store",
       });
       payload = await response.json().catch(() => ({}));
@@ -531,12 +581,12 @@ export async function POST(request: Request) {
           return jsonError("This generation is temporarily unavailable. The site administrator has been notified.", 502);
         }
       }
-      return falError("voice", status, payload, "Eleven v3 voice generation through fal failed.");
+      return falError("voice", status, payload, `${tool.label} voice generation through fal failed.`);
     }
-    const url = payload?.audio?.url || "";
-    if (!url) { await recordGenerationFailure("voice", 502, "Eleven v3 returned no audio output."); return jsonError("Eleven v3 returned no audio output.", 502); }
+    const url = voiceToolAudioUrl(payload);
+    if (!url) { await recordGenerationFailure("voice", 502, `${tool.label} returned no audio output.`); return jsonError(`${tool.label} returned no audio output.`, 502); }
     await noteGenerationSuccess("voice");
-    return NextResponse.json({ type, url, voice, model, provider: "fal-elevenlabs" });
+    return NextResponse.json({ type, url, voice, model, provider: tool.provider });
   }
 
   if (type === "sfx") {

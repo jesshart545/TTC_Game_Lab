@@ -41,7 +41,7 @@ import { ChangeEvent, FormEvent, cloneElement, useEffect, useMemo, useRef, useSt
 import { AssetComposition, createProject, deleteProjectFromServer, Project, ProjectAsset, ProjectAssetGeneration, saveProjectToServer, loadProjectFromServer, titleFromProjectTools, GameTool, GameToolType, YIPPEE_KI_YAY_PROJECT_ID } from "../../../lib/project";
 import { realProjectTools, libraryItemCount } from "../../../lib/tool-content";
 
-type GenerateOptions = { sourceKey?: string | null; voice?: string | null; baseProject?: Project; durationSeconds?: number; lyrics?: string; instrumental?: boolean; aspectRatio?: string; stability?: number; pendingVideo?: NonNullable<Project["pendingVideos"]>[number]; forCaseItem?: boolean; referenceUrl?: string | null; backdropEligible?: boolean };
+type GenerateOptions = { sourceKey?: string | null; voice?: string | null; voiceTool?: string | null; referenceText?: string | null; baseProject?: Project; durationSeconds?: number; lyrics?: string; instrumental?: boolean; aspectRatio?: string; stability?: number; pendingVideo?: NonNullable<Project["pendingVideos"]>[number]; forCaseItem?: boolean; referenceUrl?: string | null; backdropEligible?: boolean };
 import { deleteStoredAsset, hydrateAsset, hydrateProjectAssets, storeGeneratedAsset, storeUploadedAsset } from "../../../lib/asset-store";
 import { assetKey, deleteLibraryAsset, resolveAssetIndex } from "../../../lib/asset-deletion";
 import { reattachDeckOrphans } from "../../../lib/deck-orphans";
@@ -1601,6 +1601,23 @@ export default function ProjectWorkspace() {
     // generate route accepts an HTTPS reference on both image rungs
     // (fal's edit model and the Agnes fallback alike).
     if (!promptImage && type === "image" && options?.referenceUrl) promptImage = options.referenceUrl;
+    // Voice cloning: when a voice generation names one of the project's
+    // own saved audio or video clips as its source, hydrate that clip to
+    // the URL the clone tool reads. The page passes the tool name and
+    // the transcript through untouched — the shared voice registry is
+    // read by Jewel's action checker and the generate route, never by
+    // this page.
+    let referenceAudioUrl = "";
+    if (type === "voice" && referenceKey) {
+      const selectedAsset = project.assets.find(asset => (asset.storageKey || asset.name) === referenceKey);
+      if (selectedAsset && (isAudio(selectedAsset) || isVideo(selectedAsset))) {
+        try {
+          const hydrated = await hydrateAsset(selectedAsset);
+          referenceAudioUrl = hydrated.url || "";
+        } catch {}
+        if (!referenceAudioUrl) { setAssetStatus("The reference clip could not be loaded. Refresh the project and try again."); return; }
+      }
+    }
     const requested = (explicitPrompt || "").trim();
     if (!requested) { setAssetStatus(`Describe the ${type} you want to generate.`); return; }
     setAssetBusy(true);
@@ -1614,7 +1631,7 @@ export default function ProjectWorkspace() {
         signal: AbortSignal.timeout(type === "video" ? 60000 : 180000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: type === "video" ? `${requested.trim()} Avoid any readable text, words, letters, numbers, logos or signage in the scene.` : requested.trim(), type, ...(promptImage ? { promptImage } : {}), ...(type === "image" ? { aspectRatio: options?.aspectRatio || "16:9" } : {}), ...(options?.voice ? { voice: options.voice } : {}), ...(typeof options?.stability === "number" ? { stability: options.stability } : {}), ...(type === "video" ? { durationSeconds: options?.durationSeconds } : {}), ...(type === "sfx" ? { durationSeconds: options?.durationSeconds } : {}), ...(type === "music" ? { durationSeconds: options?.durationSeconds, lyrics: options?.lyrics, instrumental: options?.instrumental } : {}) }),
+        body: JSON.stringify({ prompt: type === "video" ? `${requested.trim()} Avoid any readable text, words, letters, numbers, logos or signage in the scene.` : requested.trim(), type, ...(promptImage ? { promptImage } : {}), ...(type === "image" ? { aspectRatio: options?.aspectRatio || "16:9" } : {}), ...(options?.voice ? { voice: options.voice } : {}), ...(options?.voiceTool ? { voiceTool: options.voiceTool } : {}), ...(referenceAudioUrl ? { referenceAudioUrl } : {}), ...(type === "voice" && options?.referenceText ? { referenceText: options.referenceText } : {}), ...(typeof options?.stability === "number" ? { stability: options.stability } : {}), ...(type === "video" ? { durationSeconds: options?.durationSeconds } : {}), ...(type === "sfx" ? { durationSeconds: options?.durationSeconds } : {}), ...(type === "music" ? { durationSeconds: options?.durationSeconds, lyrics: options?.lyrics, instrumental: options?.instrumental } : {}) }),
       });
       data = await response.json();
       if (!response.ok) throw new Error(data.error || `${type} generation failed.`);
@@ -1671,7 +1688,7 @@ export default function ProjectWorkspace() {
       setAssetStatus(`Saving generated ${type} to your assets…`);
       const storedAsset = await storeGeneratedAsset(project.id, generatedAsset);
       checkGenerationScope();
-      const generation: ProjectAssetGeneration = { type, prompt: requested, ...(options?.aspectRatio ? { aspectRatio: options.aspectRatio } : {}), ...(options?.durationSeconds ? { durationSeconds: options.durationSeconds } : {}), ...(options?.lyrics ? { lyrics: options.lyrics } : {}), ...(options?.instrumental ? { instrumental: true } : {}), ...(options?.voice ? { voice: options.voice } : {}), ...(typeof options?.stability === "number" ? { stability: options.stability } : {}), ...(referenceKey ? { sourceKey: referenceKey } : {}) };
+      const generation: ProjectAssetGeneration = { type, prompt: requested, ...(options?.aspectRatio ? { aspectRatio: options.aspectRatio } : {}), ...(options?.durationSeconds ? { durationSeconds: options.durationSeconds } : {}), ...(options?.lyrics ? { lyrics: options.lyrics } : {}), ...(options?.instrumental ? { instrumental: true } : {}), ...(options?.voice ? { voice: options.voice } : {}), ...(options?.voiceTool ? { voiceTool: options.voiceTool } : {}), ...(options?.referenceText ? { referenceText: options.referenceText } : {}), ...(typeof options?.stability === "number" ? { stability: options.stability } : {}), ...(referenceKey ? { sourceKey: referenceKey } : {}) };
       const fittedAsset: ProjectAsset = type === "image" || type === "video" ? { ...storedAsset, generation, edits: { ...storedAsset.edits, fit: "contain" } } : { ...storedAsset, generation };
       const currentAfterStore = projectRef.current || latest;
       // Media generated inside a project is filed INTO that project at
@@ -2381,8 +2398,22 @@ export default function ProjectWorkspace() {
           return complete(reply);
         }
         if (!["image","video","voice","music","sfx"].includes(action.type) || !action.prompt?.trim()) throw new Error("That generation request could not be understood.");
-        if (action.sourceKey && !updated.assets.some(asset => (asset.storageKey || asset.name) === action.sourceKey && isImage(asset))) throw new Error("Please identify an existing image for that request.");
-        if (action.type === "voice" && !action.voice) {
+        // A voice action whose sourceKey names a saved audio or video
+        // clip is a voice-clone request — the clip is the reference, not
+        // an image; every other action's sourceKey keeps the image rule
+        // it has always had. (The page never reads the voice registry:
+        // a clip reference is recognizable from the asset itself, and
+        // the tool name passes through to the route untouched.)
+        const voiceReference = action.type === "voice" && action.sourceKey
+          ? updated.assets.find(asset => (asset.storageKey || asset.name) === action.sourceKey)
+          : undefined;
+        const voiceClone = Boolean(voiceReference && (isAudio(voiceReference) || isVideo(voiceReference)));
+        if (action.sourceKey && !voiceClone && !updated.assets.some(asset => (asset.storageKey || asset.name) === action.sourceKey && isImage(asset))) throw new Error("Please identify an existing image for that request.");
+        if (voiceClone && !(action as any).referenceText) {
+          persist({ ...(projectRef.current || updated), messages: [...updated.messages, { role: "assistant", text: "What are the exact words spoken in that clip? I need them word for word to copy its voice." }] });
+          return complete("What are the exact words spoken in that clip? I need them word for word to copy its voice.", false, "clarification");
+        }
+        if (action.type === "voice" && !action.voice && !voiceClone) {
           persist({ ...(projectRef.current || updated), messages: [...updated.messages, { role: "assistant", text: "What kind of voice would you like—female or male?" }] });
           return complete("What kind of voice would you like—female or male?", false, "clarification");
         }
@@ -2393,7 +2424,7 @@ export default function ProjectWorkspace() {
         let generationFailure = "";
         const attemptGeneration = async (mediaAction: typeof action) => {
           try {
-            const attempt = await generateAsset(mediaAction.type as GeneratorType, mediaAction.prompt, { sourceKey: mediaAction.sourceKey, voice: mediaAction.voice, baseProject: working, durationSeconds: mediaAction.durationSeconds, lyrics: mediaAction.lyrics, aspectRatio: mediaAction.aspectRatio, stability: mediaAction.stability, instrumental: mediaAction.instrumental, forCaseItem: Boolean((mediaAction as any)?.ccssAttach || (mediaAction as any)?.characterAttach) });
+            const attempt = await generateAsset(mediaAction.type as GeneratorType, mediaAction.prompt, { sourceKey: mediaAction.sourceKey, voice: mediaAction.voice, voiceTool: (mediaAction as any).voiceTool, referenceText: (mediaAction as any).referenceText, baseProject: working, durationSeconds: mediaAction.durationSeconds, lyrics: mediaAction.lyrics, aspectRatio: mediaAction.aspectRatio, stability: mediaAction.stability, instrumental: mediaAction.instrumental, forCaseItem: Boolean((mediaAction as any)?.ccssAttach || (mediaAction as any)?.characterAttach) });
             if (!attempt) throw new Error("Generation could not start. Check whether another generation is already running.");
             return attempt;
           } catch (generationError) {
