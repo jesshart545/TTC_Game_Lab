@@ -104,14 +104,14 @@ function readSecret(name: string) {
  * queue.fal.run and polled here until it completes: the voice branch's
  * client contract is a finished audio URL in this response, unlike
  * image/music, whose clients poll their own status routes. The poll
- * waits ~2s between status reads and gives up at ~50s, inside this
+ * waits ~2s between status reads and gives up at ~240s, inside this
  * route's 300s ceiling. The submit payload's status/result URLs are
  * used only when they point back at the queue host for this request
  * (the image-status route's validation); the constructed queue URLs
  * are the fallback.
  */
 const FAL_CLONE_QUEUE_POLL_DEFAULT_MS = 2000;
-const FAL_CLONE_QUEUE_DEADLINE_DEFAULT_MS = 50000;
+const FAL_CLONE_QUEUE_DEADLINE_DEFAULT_MS = 240000;
 
 function falCloneQueueTiming(): { pollMs: number; deadlineMs: number } {
   // FAL_CLONE_QUEUE_POLL_MS / FAL_CLONE_QUEUE_DEADLINE_MS override the
